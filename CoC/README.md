@@ -1,0 +1,192 @@
+# GLASS BOX — The Auditable Hiring Decision Layer
+
+**Team**: ArchiTechs  
+**Hackathon**: Code O'Clock  
+**Problem Statement 5**: De-biasing the Hiring Process  
+
+> *"Don't just trust the hiring recommendation. See the evidence. Challenge the decision. Reveal identity only when needed. Audit what happens next."*
+
+**Core Product Workflow**:
+> **HIDE → RANK → EXPLAIN → CHALLENGE → REVEAL → AUDIT**
+
+---
+
+## 1. Product Story & Key Features
+
+Glass Box is engineered from first principles as an auditable, blind screening decision layer with **zero external or paid APIs**.
+
+```
+JOB DESCRIPTION
+      │
+      ▼
+RESUME UPLOAD
+      │
+      ▼
+IDENTITY & PII ISOLATION (Masked)
+      │
+      ▼
+BLIND SCREENING (Job-Relevant Evidence Only)
+      │
+      ▼
+EXPLAINABLE RANKING (70% Skills + 30% Experience)
+      │
+      ▼
+DECISION X-RAY (Counterfactual Proxy Sensitivity)
+      │
+      ▼
+CONTROLLED IDENTITY REVEAL (Candidate Unmasking)
+      │
+      ▼
+RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
+```
+
+### Architectural Principles:
+1. **Blind Screening & Identity Isolation**:
+   - **Decision Features** *(Used for Ranking)*: Verified technical skills overlap, years of experience, and resume evidence snippets.
+   - **Identity & Audit Attributes** *(Isolated in Secure Store; Masked from Ranker)*: Name, email, phone, location/ZIP, college institution/tier, and employment gap duration.
+2. **Deterministic & Explainable Scorer**:
+   - Explicit formula: $\text{final\_score} = 0.7 \times \text{skill\_ratio} + 0.3 \times \min(\text{exp} / \text{min\_exp}, 1.0)$.
+   - Decomposes every score into matched skills, missing skills, and exact mathematical point contributions.
+3. **Decision X-Ray (Counterfactual Proxy-Sensitivity Testing)**:
+   - Evaluates whether perturbing audit-only attributes while holding qualifications constant alters the recommendation.
+   - Verdicts: **`PROXY-STABLE`** (*"Changing tested audit attributes did not change this recommendation."*) or **`POTENTIAL PROXY SENSITIVITY`**.
+4. **Controlled Identity Reveal**:
+   - Names and PII remain masked during initial screening (`Candidate #01`, `Candidate #02`).
+   - Recruiter can unmask candidate identity on-demand for later-stage evaluation via the `[ Reveal Identity ]` action.
+5. **Override Auditor & Decision Divergence**:
+   - Evaluates recruiter overrides against system recommendations across proxy groups using **Fisher's exact test** ($p < 0.05$ flags statistical disparity).
+   - Tracks **Decision Divergence** (whether recruiter decisions change after identity exposure).
+
+---
+
+## 2. Quick Start & Startup Sequence
+
+### Prerequisites
+- Python 3.10+
+- Node.js 18+ and npm
+
+### 1. Backend Startup
+```bash
+# In project root:
+pip install -r requirements.txt
+
+# Start FastAPI server on port 8000
+uvicorn api:app --reload --port 8000
+```
+- API Docs: `http://localhost:8000/docs`
+- Health Check: `http://localhost:8000/health`
+
+### 2. Frontend Startup
+```bash
+# In frontend directory:
+cd frontend
+npm install
+npm run dev
+```
+- Web Application UI: `http://localhost:5173`
+
+---
+
+## 3. The Signature 2-Minute Demo (For Judges)
+
+1. **Step 1: Open Landing Page** (`http://localhost:5173`)
+   - Show the Glass Box landing page: *"See through the hiring decision."*
+   - Click **`[ Load Controlled Demo ]`** (instantly loads 20 candidates and initializes blind screening).
+2. **Step 2: Blind Screening Dashboard**
+   - Point out the active status: **`🔒 BLIND SCREENING ACTIVE`**.
+   - Show candidates listed blindly as **`Candidate #01`**, **`Candidate #02`**, etc. (Names, contact info, and photos are masked).
+   - Highlight that ranking is based **strictly on job-relevant skills & experience**.
+3. **Step 3: Decision Inspector**
+   - Click **`[ Inspect ]`** on **Candidate #02** (Rank #3, 91% Match).
+   - Show the exact breakdown: Skills Match (88%), Experience (100%), and extracted resume evidence snippets.
+4. **Step 4: Decision X-Ray**
+   - Inside the inspector, click **`[ Open Decision X-Ray ]`**.
+   - Show the **Controlled Perturbation Matrix**: perturbing Employment Gap (`18m` $\rightarrow$ `0m`) and College Tier (`Tier 3` $\rightarrow$ `Tier 1`) results in $\Delta \text{score} = 0$ and $\Delta \text{rank} = 0$.
+   - Highlight the **`PROXY-STABLE`** verdict banner.
+5. **Step 5: Controlled Identity Reveal**
+   - Click **`[ Reveal Identity ]`** $\rightarrow$ Candidate #02 is revealed as **Marcus Vance** (`marcus.vance@example.com`, Detroit, MI).
+6. **Step 6: Recruiter Decision & Override Logging**
+   - Click **`[ Reject Candidate ]`** $\rightarrow$ the system alerts: *"You are overriding the system recommendation."*
+   - Select reason *"Resume or interview discrepancy"* and click **`Confirm Decision`**.
+7. **Step 7: Override Auditor & Decision Divergence**
+   - Switch to the **`Override Auditor`** tab $\rightarrow$ click **`[ Run Audit Test ]`**.
+   - Inspect the **$2 \times 2$ Contingency Table**, override-away rates, and **Fisher's exact test $p$-value** ($p = 0.000583$).
+   - Show the **Identity Reveal Audit** tracking post-reveal decision changes.
+   - Conclude with the core workflow: **HIDE → RANK → EXPLAIN → CHALLENGE → REVEAL → AUDIT**.
+
+---
+
+## 4. Responsible AI Disclosures
+
+1. **Signals, Not Proof**:
+   Counterfactual score shifts and statistical disparities are investigative review signals; they do not constitute legal proof of discrimination.
+2. **Controlled Synthetic Demonstration Data**:
+   The prototype utilizes a labeled controlled synthetic dataset to safely demonstrate auditing capabilities.
+3. **Human Primacy**:
+   Glass Box supports human decision-makers with transparency; it never automates final employment decisions.
+
+---
+
+## 5. Production & Company Handover Integration
+
+This application is ready for production and company deployment. All API keys and environment configurations are kept fully secure and isolated.
+
+### Prerequisites
+- **Python**: Version 3.10 or 3.11
+- **Node.js**: Version 18 or higher (with npm)
+- **API Accounts**: Google AI Studio Account (for Gemini Generative API key)
+
+### Environment Variables & Settings
+The application relies on a `.env` file at the backend root directory (`CoC/`) to read configurations:
+- `GEMINI_API_KEY`: Google Gemini API credentials (obtained from [Google AI Studio](https://aistudio.google.com/)).
+- `GEMINI_MODEL`: Specifies which Google Gemini model to query (defaults to `gemini-1.5-flash`). Supported models include `gemini-1.5-flash`, `gemini-1.5-pro`, and `gemini-3.6-flash`.
+- `DATABASE_URL`: Location of the SQLite local database file (defaults to `sqlite:///clearhire.db`).
+- `ALLOWED_ORIGINS`: Comma-separated allowed CORS domains (defaults to `*` to allow all connections).
+- `VITE_API_BASE_URL` (Frontend): Client environment variable pointing to the running backend URL (defaults to `http://localhost:8000`).
+
+### Installation & API Setup Sequence
+1. Clone or copy the GlassBox project:
+   ```bash
+   git clone <repository>
+   cd CoC
+   ```
+2. Create the local `.env` configuration file from the provided template:
+   ```bash
+   cp .env.example .env
+   ```
+3. Open `.env` and add your company's `GEMINI_API_KEY` (ensure no quotes are used and no spaces exist around the key).
+4. Install backend dependencies and initialize the SQLite database:
+   ```bash
+   pip install -r requirements.txt
+   ```
+5. Install frontend dependencies:
+   ```bash
+   cd frontend
+   npm install
+   cd ..
+   ```
+
+### Running the Application
+1. **Start the Backend FastAPI Service**:
+   ```bash
+   # From root directory:
+   uvicorn api:app --reload --port 8000
+   ```
+2. **Start the Frontend Vite Development Server**:
+   ```bash
+   # From frontend directory:
+   cd frontend
+   npm run dev
+   ```
+
+### Troubleshooting common issues
+- **"Gemini API key is not configured"**:
+  Ensure that you copied `.env.example` to `.env` in the backend root directory (`CoC/`) and that the key value is populated. Restart the backend server after any `.env` file change.
+- **"Invalid Gemini API key"**:
+  Verify the key copied from Google AI Studio is correct, active, and has not been revoked.
+- **"Gemini API quota exceeded or rate limited"**:
+  The request was throttled by Google. Verify your API usage limits in Google AI Studio.
+- **"Backend not reachable / Frontend cannot connect to backend"**:
+  Ensure the backend server is running on port 8000. If deploying to custom hosts, update `VITE_API_BASE_URL` in `.env` (prefixed with `VITE_` in Vite builds) and specify the permitted URL in the backend's `ALLOWED_ORIGINS`.
+- **Database initialization problems**:
+  SQLite database is auto-created as `clearhire.db` upon initial API startup. Ensure the directory has appropriate write permissions.

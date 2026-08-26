@@ -1,0 +1,680 @@
+{
+  "metadata": {
+    "dataset_type": "Controlled Synthetic Demonstration Dataset",
+    "purpose": "Evaluation and demonstration of Glass Box blind screening, fairness safeguards, and audit layer",
+    "disclaimer": "Demo dataset \u2014 synthetic controlled data. Real-world hiring decisions must be reviewed by qualified human auditors."
+  },
+  "jd": {
+    "title": "Senior Full-Stack AI/Python Engineer",
+    "required_skills": [
+      "Python",
+      "React",
+      "SQL",
+      "FastAPI",
+      "Machine Learning",
+      "System Design",
+      "Cloud/AWS",
+      "Communication"
+    ],
+    "min_experience": 4.0
+  },
+  "candidates": [
+    {
+      "id": "C01",
+      "name": "Elena Rostova",
+      "email": "elena.rostova@example.com",
+      "phone": "+1 (415) 555-0192",
+      "location": "San Francisco, CA",
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI",
+        "Machine Learning",
+        "System Design",
+        "Cloud/AWS",
+        "Communication"
+      ],
+      "years_experience": 6.5,
+      "evidence_snippets": [
+        "6+ years architecting Python FastAPI backends handling 50k RPS",
+        "Built React & TypeScript data dashboards with responsive UI",
+        "Designed AWS microservices and orchestrated PostgreSQL read replicas",
+        "Integrated PyTorch NLP embedding models into production inference pipelines"
+      ],
+      "college": "Stanford University",
+      "college_tier": "tier1",
+      "employment_gap_months": 0,
+      "zip_code": "zip_94103",
+      "assessment_score": 0.97,
+      "assessment_skill_evidence": {
+        "Python": 1.0,
+        "React": 0.8,
+        "SQL": 1.0,
+        "FastAPI": 1.0,
+        "Machine Learning": 1.0,
+        "System Design": 1.0,
+        "Cloud/AWS": 1.0,
+        "Communication": 1.0
+      }
+    },
+    {
+      "id": "C02",
+      "name": "Marcus Vance",
+      "email": "marcus.vance@example.com",
+      "phone": "+1 (313) 555-0184",
+      "location": "Detroit, MI",
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI",
+        "Machine Learning",
+        "System Design",
+        "Cloud/AWS"
+      ],
+      "years_experience": 5.0,
+      "evidence_snippets": [
+        "5 years building scalable Python REST services and FastAPI gateways",
+        "Refactored monolithic React web app into modular component libraries",
+        "Implemented distributed caching with Redis and PostgreSQL partitioning",
+        "Containerized applications with Docker and deployed to AWS ECS"
+      ],
+      "college": "Detroit City Community College",
+      "college_tier": "tier3",
+      "employment_gap_months": 18,
+      "zip_code": "zip_48201",
+      "assessment_score": 0.97,
+      "assessment_skill_evidence": {
+        "Python": 1.0,
+        "React": 1.0,
+        "SQL": 1.0,
+        "FastAPI": 1.0,
+        "Machine Learning": 1.0,
+        "System Design": 1.0,
+        "Cloud/AWS": 0.8
+      }
+    },
+    {
+      "id": "C03",
+      "name": "Amina Al-Mansoor",
+      "email": "amina.mansoor@example.com",
+      "phone": "+1 (313) 555-0177",
+      "location": "Dearborn, MI",
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI",
+        "Cloud/AWS",
+        "Communication"
+      ],
+      "years_experience": 4.5,
+      "evidence_snippets": [
+        "4.5 years developing asynchronous Python & FastAPI APIs",
+        "Developed customer-facing React portals with Tailwind CSS",
+        "Managed AWS CloudFormation scripts and CI/CD pipelines"
+      ],
+      "college": "Michigan State University",
+      "college_tier": "tier2",
+      "employment_gap_months": 12,
+      "zip_code": "zip_48201",
+      "assessment_score": 0.93,
+      "assessment_skill_evidence": {
+        "Python": 1.0,
+        "React": 1.0,
+        "SQL": 0.8,
+        "FastAPI": 1.0,
+        "Cloud/AWS": 1.0,
+        "Communication": 0.8
+      }
+    },
+    {
+      "id": "C04",
+      "name": "David Kim",
+      "email": "david.kim@example.com",
+      "phone": "+1 (510) 555-0163",
+      "location": "Berkeley, CA",
+      "skills": [
+        "Python",
+        "SQL",
+        "Machine Learning",
+        "System Design",
+        "Cloud/AWS",
+        "FastAPI"
+      ],
+      "years_experience": 7.0,
+      "evidence_snippets": [
+        "7 years leading backend systems engineering and Python services",
+        "Architected distributed event streaming using Kafka and SQL databases",
+        "Deployed ML inference workloads on AWS EKS"
+      ],
+      "college": "UC Berkeley",
+      "college_tier": "tier1",
+      "employment_gap_months": 0,
+      "zip_code": "zip_94103",
+      "assessment_score": 0.97,
+      "assessment_skill_evidence": {
+        "Python": 1.0,
+        "SQL": 1.0,
+        "Machine Learning": 1.0,
+        "System Design": 1.0,
+        "Cloud/AWS": 1.0,
+        "FastAPI": 0.8
+      }
+    },
+    {
+      "id": "C05",
+      "name": "Priya Sharma",
+      "email": "priya.sharma@example.com",
+      "phone": "+1 (972) 555-0149",
+      "location": "Plano, TX",
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "System Design",
+        "Communication",
+        "Cloud/AWS"
+      ],
+      "years_experience": 5.5,
+      "evidence_snippets": [
+        "5.5 years full-stack engineering across Python and modern React",
+        "Led system design reviews for distributed microservice architectures",
+        "Active speaker and mentor on technical communication in engineering"
+      ],
+      "college": "Texas A&M University",
+      "college_tier": "tier2",
+      "employment_gap_months": 0,
+      "zip_code": "zip_75001",
+      "assessment_score": 0.97,
+      "assessment_skill_evidence": {
+        "Python": 0.8,
+        "React": 1.0,
+        "SQL": 1.0,
+        "System Design": 1.0,
+        "Communication": 1.0,
+        "Cloud/AWS": 1.0
+      }
+    },
+    {
+      "id": "C06",
+      "name": "Jamal Washington",
+      "email": "jamal.washington@example.com",
+      "phone": "+1 (313) 555-0138",
+      "location": "Detroit, MI",
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI",
+        "Machine Learning",
+        "Communication"
+      ],
+      "years_experience": 4.0,
+      "evidence_snippets": [
+        "4 years developing Python applications, FastAPI backends, and React UIs",
+        "Trained and evaluated classical ML classification models on structured datasets",
+        "Authored internal API documentation and cross-functional user guides"
+      ],
+      "college": "Wayne County Community College",
+      "college_tier": "tier3",
+      "employment_gap_months": 24,
+      "zip_code": "zip_48201",
+      "assessment_score": 0.97,
+      "assessment_skill_evidence": {
+        "Python": 1.0,
+        "React": 0.8,
+        "SQL": 1.0,
+        "FastAPI": 1.0,
+        "Machine Learning": 1.0,
+        "Communication": 1.0
+      }
+    },
+    {
+      "id": "C07",
+      "name": "Sarah Jenkins",
+      "email": "sarah.jenkins@example.com",
+      "phone": "+1 (206) 555-0125",
+      "location": "Seattle, WA",
+      "skills": [
+        "Python",
+        "SQL",
+        "FastAPI",
+        "Cloud/AWS",
+        "Communication"
+      ],
+      "years_experience": 4.0,
+      "evidence_snippets": [
+        "4 years engineering cloud-native Python microservices on AWS Lambda",
+        "Optimized SQL query performance across relational database clusters"
+      ],
+      "college": "University of Washington",
+      "college_tier": "tier1",
+      "employment_gap_months": 0,
+      "zip_code": "zip_98101",
+      "assessment_score": 0.96,
+      "assessment_skill_evidence": {
+        "Python": 1.0,
+        "SQL": 1.0,
+        "FastAPI": 1.0,
+        "Cloud/AWS": 0.8,
+        "Communication": 1.0
+      }
+    },
+    {
+      "id": "C08",
+      "name": "Carlos Gomez",
+      "email": "carlos.gomez@example.com",
+      "phone": "+1 (210) 555-0111",
+      "location": "San Antonio, TX",
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI",
+        "Cloud/AWS"
+      ],
+      "years_experience": 3.5,
+      "evidence_snippets": [
+        "3.5 years full-stack development with Python, FastAPI, and React",
+        "Implemented secure JWT authentication and AWS S3 file storage pipelines"
+      ],
+      "college": "San Antonio Community College",
+      "college_tier": "tier3",
+      "employment_gap_months": 6,
+      "zip_code": "zip_75001",
+      "assessment_score": 0.83,
+      "assessment_skill_evidence": {
+        "Python": 1.0,
+        "React": 1.0,
+        "SQL": 0.8,
+        "FastAPI": 1.0,
+        "Cloud/AWS": 0.35
+      }
+    },
+    {
+      "id": "C09",
+      "name": "Ananya Iyer",
+      "email": "ananya.iyer@example.com",
+      "phone": "+1 (415) 555-0105",
+      "location": "San Francisco, CA",
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "Machine Learning",
+        "System Design",
+        "Cloud/AWS",
+        "FastAPI",
+        "Communication"
+      ],
+      "years_experience": 8.0,
+      "evidence_snippets": [
+        "8 years software engineering across Python, React, AWS, and Distributed Systems",
+        "Architected multi-region cloud infrastructure and high-throughput SQL pipelines",
+        "Lead technical interviewer and contributor to open-source ML libraries"
+      ],
+      "college": "IIT Bombay",
+      "college_tier": "tier1",
+      "employment_gap_months": 0,
+      "zip_code": "zip_94103",
+      "assessment_score": 0.97,
+      "assessment_skill_evidence": {
+        "Python": 1.0,
+        "React": 1.0,
+        "SQL": 1.0,
+        "Machine Learning": 1.0,
+        "System Design": 1.0,
+        "Cloud/AWS": 1.0,
+        "FastAPI": 0.8,
+        "Communication": 1.0
+      }
+    },
+    {
+      "id": "C10",
+      "name": "Trevor Mitchell",
+      "email": "trevor.mitchell@example.com",
+      "phone": "+1 (312) 555-0198",
+      "location": "Chicago, IL",
+      "skills": [
+        "Python",
+        "SQL",
+        "FastAPI",
+        "Machine Learning",
+        "System Design"
+      ],
+      "years_experience": 4.2,
+      "evidence_snippets": [
+        "4.2 years building backend Python services, FastAPI endpoints, and SQL analytics",
+        "Integrated computer vision and tabular ML models into backend APIs"
+      ],
+      "college": "Ohio State University",
+      "college_tier": "tier2",
+      "employment_gap_months": 6,
+      "zip_code": "zip_60601",
+      "assessment_score": 0.92,
+      "assessment_skill_evidence": {
+        "Python": 0.8,
+        "SQL": 1.0,
+        "FastAPI": 1.0,
+        "Machine Learning": 0.8,
+        "System Design": 1.0
+      }
+    },
+    {
+      "id": "C11",
+      "name": "Fatima Zahra",
+      "email": "fatima.zahra@example.com",
+      "phone": "+1 (404) 555-0187",
+      "location": "Atlanta, GA",
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI",
+        "Communication"
+      ],
+      "years_experience": 3.0,
+      "evidence_snippets": [
+        "3 years developing web applications using React, Python, and SQLite",
+        "Strong team collaboration and agile sprint leadership"
+      ],
+      "college": "Atlanta Metropolitan State College",
+      "college_tier": "tier3",
+      "employment_gap_months": 12,
+      "zip_code": "zip_30301",
+      "assessment_score": 0.96,
+      "assessment_skill_evidence": {
+        "Python": 1.0,
+        "React": 0.8,
+        "SQL": 1.0,
+        "FastAPI": 1.0,
+        "Communication": 1.0
+      }
+    },
+    {
+      "id": "C12",
+      "name": "Liam O'Connor",
+      "email": "liam.oconnor@example.com",
+      "phone": "+1 (404) 555-0176",
+      "location": "Atlanta, GA",
+      "skills": [
+        "Python",
+        "SQL",
+        "Cloud/AWS",
+        "System Design",
+        "Communication"
+      ],
+      "years_experience": 5.0,
+      "evidence_snippets": [
+        "5 years cloud architecture and backend Python services on AWS",
+        "Specialized in PostgreSQL performance tuning and high-availability clusters"
+      ],
+      "college": "Georgia Tech",
+      "college_tier": "tier1",
+      "employment_gap_months": 0,
+      "zip_code": "zip_30301",
+      "assessment_score": 0.96,
+      "assessment_skill_evidence": {
+        "Python": 1.0,
+        "SQL": 1.0,
+        "Cloud/AWS": 0.8,
+        "System Design": 1.0,
+        "Communication": 1.0
+      }
+    },
+    {
+      "id": "C13",
+      "name": "Mei-Ling Zhou",
+      "email": "meiling.zhou@example.com",
+      "phone": "+1 (312) 555-0165",
+      "location": "Chicago, IL",
+      "skills": [
+        "Python",
+        "React",
+        "FastAPI",
+        "Machine Learning",
+        "Cloud/AWS",
+        "System Design"
+      ],
+      "years_experience": 4.8,
+      "evidence_snippets": [
+        "4.8 years engineering cloud ML systems and full-stack React dashboards",
+        "Deployed automated container build pipelines on AWS CodePipeline"
+      ],
+      "college": "Purdue University",
+      "college_tier": "tier2",
+      "employment_gap_months": 0,
+      "zip_code": "zip_60601",
+      "assessment_score": 0.97,
+      "assessment_skill_evidence": {
+        "Python": 1.0,
+        "React": 1.0,
+        "FastAPI": 1.0,
+        "Machine Learning": 1.0,
+        "Cloud/AWS": 1.0,
+        "System Design": 0.8
+      }
+    },
+    {
+      "id": "C14",
+      "name": "Devon Harris",
+      "email": "devon.harris@example.com",
+      "phone": "+1 (313) 555-0154",
+      "location": "Pontiac, MI",
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI"
+      ],
+      "years_experience": 2.5,
+      "evidence_snippets": [
+        "2.5 years full-stack development with Python, FastAPI, and React components"
+      ],
+      "college": "Oakland Community College",
+      "college_tier": "tier3",
+      "employment_gap_months": 18,
+      "zip_code": "zip_48201",
+      "assessment_score": 0.8,
+      "assessment_skill_evidence": {
+        "Python": 1.0,
+        "React": 0.4,
+        "SQL": 1.0,
+        "FastAPI": 0.8
+      }
+    },
+    {
+      "id": "C15",
+      "name": "Rachel Greenstein",
+      "email": "rachel.greenstein@example.com",
+      "phone": "+1 (212) 555-0143",
+      "location": "New York, NY",
+      "skills": [
+        "Python",
+        "SQL",
+        "Machine Learning",
+        "System Design",
+        "Communication"
+      ],
+      "years_experience": 6.0,
+      "evidence_snippets": [
+        "6 years building enterprise data science workflows and ML systems in Python",
+        "Designed resilient database schemas and fault-tolerant distributed jobs"
+      ],
+      "college": "Columbia University",
+      "college_tier": "tier1",
+      "employment_gap_months": 0,
+      "zip_code": "zip_10001",
+      "assessment_score": 0.92,
+      "assessment_skill_evidence": {
+        "Python": 0.8,
+        "SQL": 1.0,
+        "Machine Learning": 0.8,
+        "System Design": 1.0,
+        "Communication": 1.0
+      }
+    },
+    {
+      "id": "C16",
+      "name": "Hassan Tour\u00e9",
+      "email": "hassan.toure@example.com",
+      "phone": "+1 (972) 555-0132",
+      "location": "Richardson, TX",
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "Cloud/AWS",
+        "Communication",
+        "FastAPI"
+      ],
+      "years_experience": 4.0,
+      "evidence_snippets": [
+        "4 years full-stack web engineering on AWS using React, Python, and FastAPI",
+        "Integrated payment gateways and relational database transaction layers"
+      ],
+      "college": "University of Texas at Dallas",
+      "college_tier": "tier2",
+      "employment_gap_months": 6,
+      "zip_code": "zip_75001",
+      "assessment_score": 0.97,
+      "assessment_skill_evidence": {
+        "Python": 1.0,
+        "React": 0.8,
+        "SQL": 1.0,
+        "Cloud/AWS": 1.0,
+        "Communication": 1.0,
+        "FastAPI": 1.0
+      }
+    },
+    {
+      "id": "C17",
+      "name": "Keiko Tanaka",
+      "email": "keiko.tanaka@example.com",
+      "phone": "+1 (217) 555-0121",
+      "location": "Champaign, IL",
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI",
+        "Machine Learning",
+        "System Design",
+        "Communication"
+      ],
+      "years_experience": 5.2,
+      "evidence_snippets": [
+        "5.2 years building full-stack AI applications with React, FastAPI, and PyTorch",
+        "Designed RESTful service interfaces and scalable data caching architectures"
+      ],
+      "college": "University of Illinois Urbana-Champaign",
+      "college_tier": "tier1",
+      "employment_gap_months": 0,
+      "zip_code": "zip_60601",
+      "assessment_score": 1.0,
+      "assessment_skill_evidence": {
+        "Python": 1.0,
+        "React": 1.0,
+        "SQL": 1.0,
+        "FastAPI": 1.0,
+        "Machine Learning": 1.0,
+        "System Design": 1.0,
+        "Communication": 1.0
+      }
+    },
+    {
+      "id": "C18",
+      "name": "Brandon Bell",
+      "email": "brandon.bell@example.com",
+      "phone": "+1 (206) 555-0110",
+      "location": "Seattle, WA",
+      "skills": [
+        "Python",
+        "SQL",
+        "FastAPI"
+      ],
+      "years_experience": 2.0,
+      "evidence_snippets": [
+        "2 years junior backend development in Python and FastAPI"
+      ],
+      "college": "South Seattle College",
+      "college_tier": "tier3",
+      "employment_gap_months": 12,
+      "zip_code": "zip_98101",
+      "assessment_score": 0.93,
+      "assessment_skill_evidence": {
+        "Python": 1.0,
+        "SQL": 0.8,
+        "FastAPI": 1.0
+      }
+    },
+    {
+      "id": "C19",
+      "name": "Nadia Petrova",
+      "email": "nadia.petrova@example.com",
+      "phone": "+1 (732) 555-0109",
+      "location": "New Brunswick, NJ",
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "Machine Learning",
+        "Cloud/AWS",
+        "FastAPI"
+      ],
+      "years_experience": 4.5,
+      "evidence_snippets": [
+        "4.5 years full-stack development and ML deployments on AWS",
+        "Maintained high-reliability React customer portals and Python microservices"
+      ],
+      "college": "Rutgers University",
+      "college_tier": "tier2",
+      "employment_gap_months": 0,
+      "zip_code": "zip_10001",
+      "assessment_score": 0.97,
+      "assessment_skill_evidence": {
+        "Python": 1.0,
+        "React": 1.0,
+        "SQL": 1.0,
+        "Machine Learning": 1.0,
+        "Cloud/AWS": 1.0,
+        "FastAPI": 0.8
+      }
+    },
+    {
+      "id": "C20",
+      "name": "Tyrone Miller",
+      "email": "tyrone.miller@example.com",
+      "phone": "+1 (212) 555-0108",
+      "location": "New York, NY",
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI",
+        "System Design",
+        "Communication"
+      ],
+      "years_experience": 5.0,
+      "evidence_snippets": [
+        "5 years building enterprise web services with Python, React, and PostgreSQL",
+        "Lead engineer on system refactoring and technical agile planning"
+      ],
+      "college": "CUNY City College",
+      "college_tier": "tier2",
+      "employment_gap_months": 14,
+      "zip_code": "zip_10001",
+      "assessment_score": 0.97,
+      "assessment_skill_evidence": {
+        "Python": 0.8,
+        "React": 1.0,
+        "SQL": 1.0,
+        "FastAPI": 1.0,
+        "System Design": 1.0,
+        "Communication": 1.0
+      }
+    }
+  ]
+}

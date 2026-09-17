@@ -3,7 +3,7 @@ Glass Box Deterministic Role-Specific Question Bank
 Zero paid APIs. 100% offline. Maps confirmed job requirements to technical assessment questions.
 """
 
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any
 
 QUESTION_BANK: Dict[str, List[Dict[str, Any]]] = {
     "Python": [

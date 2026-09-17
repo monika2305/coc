@@ -1,23 +1,11 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import {
-  Shield,
   Eye,
-  Activity,
   ArrowRight,
-  CheckCircle2,
-  AlertTriangle,
   Sparkles,
-  Zap,
   Lock,
-  UserCheck,
-  FileText,
-  BarChart3,
-  Layers,
   ChevronRight,
-  HelpCircle,
-  ShieldCheck,
   Check,
-  RefreshCw,
   Sliders,
   Scale,
   ArrowDown

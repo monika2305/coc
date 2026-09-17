@@ -5,7 +5,6 @@ Enforces that the LLM functions strictly as an evidence extraction and understan
 """
 import os
 import json
-import re
 from typing import Optional, Dict, Any, List
 from dotenv import load_dotenv
 
@@ -17,7 +16,7 @@ from ai.schemas import (
 from ai.prompts import JD_ANALYSIS_PROMPT, RESUME_ANALYSIS_PROMPT, SKILL_INTELLIGENCE_PROMPT, FEEDBACK_LEARNING_PROMPT
 
 # Load backend environment variables from root .env
-load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"), override=True)
+load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"), override=False)
 
 class AIServiceUnavailableError(Exception):
     """Raised when the LLM API is unconfigured, unreachable, or returns an invalid response."""

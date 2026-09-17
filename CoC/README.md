@@ -28,7 +28,7 @@ IDENTITY & PII ISOLATION (Masked)
 BLIND SCREENING (Job-Relevant Evidence Only)
       │
       ▼
-EXPLAINABLE RANKING (70% Skills + 30% Experience)
+EXPLAINABLE RANKING (50% Resume Skills + 30% Assessment + 20% Experience)
       │
       ▼
 DECISION X-RAY (Counterfactual Proxy Sensitivity)
@@ -45,7 +45,7 @@ RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
    - **Decision Features** *(Used for Ranking)*: Verified technical skills overlap, years of experience, and resume evidence snippets.
    - **Identity & Audit Attributes** *(Isolated in Secure Store; Masked from Ranker)*: Name, email, phone, location/ZIP, college institution/tier, and employment gap duration.
 2. **Deterministic & Explainable Scorer**:
-   - Explicit formula: $\text{final\_score} = 0.7 \times \text{skill\_ratio} + 0.3 \times \min(\text{exp} / \text{min\_exp}, 1.0)$.
+   - Explicit formula: $\text{final\_score} = 0.50 \times \text{resume\_skill\_match} + 0.30 \times \text{assessment\_score} + 0.20 \times \min(\text{exp} / \text{min\_exp}, 1.0)$ (weights from `EvaluationCriteria` in `engine.py`).
    - Decomposes every score into matched skills, missing skills, and exact mathematical point contributions.
 3. **Decision X-Ray (Counterfactual Proxy-Sensitivity Testing)**:
    - Evaluates whether perturbing audit-only attributes while holding qualifications constant alters the recommendation.

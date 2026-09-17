@@ -11,46 +11,50 @@ Docs: http://localhost:8000/docs
 import json
 import sqlite3
 import re
+import csv
+import io
+import secrets
+import time
+from datetime import datetime, timezone
+from html import escape as html_escape
+from urllib.parse import urlencode
 from pathlib import Path
 from typing import List, Optional, Dict, Any
 import os
 from dotenv import load_dotenv
 
-load_dotenv(override=True)
+# Real environment variables (e.g. set by the hosting platform) take precedence;
+# .env only fills in values that are not already set.
+load_dotenv(override=False)
 
 from fastapi import FastAPI, HTTPException, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 import pymupdf  # Local PDF resume parser
+import requests  # Outbound HTTP for the LinkedIn OpenID Connect token + userinfo calls
 
 from engine import (
     Candidate, JobDescription, EvaluationCriteria, OverrideEvent,
-    score_candidate, rank_candidates, decision_xray, override_bias_test,
-    evaluate_evidence_consistency, detect_close_matches
+    rank_candidates, decision_xray, override_bias_test,
 )
 from conflict_detector import (
-    init_evidence_conflicts_table,
     detect_evidence_conflicts_for_candidate,
     sync_conflicts_to_db,
     get_candidate_conflicts_from_db
 )
 from assessment_bank import generate_assessment_for_jd, score_assessment_submission
-from nlp_matcher import compute_detailed_semantic_evidence_matches, compute_semantic_skill_matches
+from nlp_matcher import compute_detailed_semantic_evidence_matches
 from ai.llm_service import (
     analyze_job_description as ai_llm_analyze_jd,
-    analyze_resume as ai_llm_analyze_resume,    generate_skill_intelligence as ai_llm_skill_intelligence,
+    analyze_resume as ai_llm_analyze_resume,
+    generate_skill_intelligence as ai_llm_skill_intelligence,
     summarize_feedback_patterns as ai_llm_summarize_feedback,
     is_gemini_configured,
     AIServiceUnavailableError
 )
-from ai.schemas import (
-    JDAnalysisRequest, JDAnalysisResponse,
-    ResumeAnalysisRequest, ResumeAnalysisResponse,
-    RequirementMatchDetail, SemanticMatchBreakdownResponse,    SkillIntelligenceRequest, SkillIntelligenceResponse,
-    FeedbackSubmissionRequest, FeedbackItemResponse,
-    RecurringIssueItem, LearningAnalysisResponse
-)
+from ai.schemas import SkillIntelligenceRequest, FeedbackSubmissionRequest
 
 # Database path configuration
 db_url_env = os.getenv("DATABASE_URL")
@@ -63,6 +67,33 @@ else:
     DB_PATH = Path(__file__).parent / "clearhire.db"
 
 SAMPLE_DATA_PATH = Path(__file__).parent / "sample_data.json"
+
+# ---------------------------------------------------------------------------
+# Sign In with LinkedIn using OpenID Connect — configuration
+#
+# NOTE ON WORDING: per LinkedIn's own documentation, "Sign In with LinkedIn
+# using OpenID Connect does not verify user identities and should not be
+# marketed as such." User-facing copy for this step therefore says
+# "LinkedIn Sign-In Confirmed" / "Account Confirmed", never "Verified".
+# The linkedin_verifications table and its identity_status values are left
+# unchanged for backwards compatibility.
+# ---------------------------------------------------------------------------
+LINKEDIN_CLIENT_ID = (os.getenv("LINKEDIN_CLIENT_ID") or "").strip()
+LINKEDIN_CLIENT_SECRET = (os.getenv("LINKEDIN_CLIENT_SECRET") or "").strip()
+LINKEDIN_REDIRECT_URI = (os.getenv("LINKEDIN_REDIRECT_URI") or "http://localhost:8000/auth/linkedin/callback").strip()
+FRONTEND_URL = ((os.getenv("FRONTEND_URL") or "http://localhost:5173").strip()).rstrip("/")
+
+LINKEDIN_AUTH_URL = "https://www.linkedin.com/oauth/v2/authorization"
+LINKEDIN_TOKEN_URL = "https://www.linkedin.com/oauth/v2/accessToken"
+LINKEDIN_USERINFO_URL = "https://api.linkedin.com/v2/userinfo"
+LINKEDIN_SCOPE = "openid profile email"
+LINKEDIN_STATE_TTL_SECONDS = 600  # unused state tokens expire after 10 minutes
+
+
+def linkedin_is_configured() -> bool:
+    """True only when both halves of the OAuth client credential are present."""
+    return bool(LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET)
+
 
 app = FastAPI(
     title="Glass Box API",
@@ -79,7 +110,9 @@ else:
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
-    allow_credentials=True,
+    # Browsers reject credentialed requests against a "*" origin, so only allow
+    # credentials when explicit origins are configured via ALLOWED_ORIGINS.
+    allow_credentials=origins != ["*"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -107,7 +140,9 @@ def init_db():
             years_experience REAL,
             evidence_snippets TEXT,
             assessment_score REAL DEFAULT 0.85,
-            assessment_skill_evidence TEXT DEFAULT '{}'
+            assessment_skill_evidence TEXT DEFAULT '{}',
+            parsing_integrity_status TEXT DEFAULT 'OK',
+            parsing_integrity_reasons TEXT DEFAULT '[]'
         )
     """)
 
@@ -356,6 +391,18 @@ def init_db():
         )
     """)
 
+    # 17b. LinkedIn OAuth State Tokens (CSRF protection, short-lived)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS linkedin_oauth_states (
+            state TEXT PRIMARY KEY,
+            verification_request_id INTEGER NOT NULL,
+            created_at REAL NOT NULL,
+            expires_at REAL NOT NULL,
+            used INTEGER DEFAULT 0,
+            FOREIGN KEY (verification_request_id) REFERENCES verification_requests(id)
+        )
+    """)
+
     # 18. Supporting Documents Table
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS supporting_documents (
@@ -392,12 +439,17 @@ def init_db():
         ("candidate_core", "assessment_score REAL DEFAULT 0.85"),
         ("candidate_core", "assessment_skill_evidence TEXT DEFAULT '{}'"),
         ("candidate_core", "raw_resume_text TEXT DEFAULT ''"),
+        ("candidate_core", "parsing_integrity_status TEXT DEFAULT 'OK'"),
+        ("candidate_core", "parsing_integrity_reasons TEXT DEFAULT '[]'"),
         ("candidate_audit", "job_id TEXT DEFAULT 'job_001'"),
         ("candidate_audit", "name TEXT DEFAULT ''"),
         ("candidate_audit", "email TEXT DEFAULT ''"),
         ("candidate_audit", "phone TEXT DEFAULT ''"),
         ("candidate_audit", "location TEXT DEFAULT ''"),
         ("candidate_audit", "identity_revealed INTEGER DEFAULT 0"),
+        ("linkedin_verifications", "linkedin_sub TEXT DEFAULT ''"),
+        ("linkedin_verifications", "picture_url TEXT DEFAULT ''"),
+        ("linkedin_verifications", "auth_method TEXT DEFAULT 'mock'"),
         ("override_events", "job_id TEXT DEFAULT 'job_001'"),
         ("override_events", "reason TEXT DEFAULT ''"),
         ("override_events", "revealed_at_decision INTEGER DEFAULT 0"),
@@ -704,6 +756,32 @@ def ai_analyze_resume_text(text: str) -> Dict[str, Any]:
         "raw_character_count": len(text)
     }
 
+# Embedding memo for compute_semantic_match().
+#
+# rank() calls compute_semantic_match() once per candidate per requirement, and
+# each call used to re-encode both the requirement AND that candidate's entire
+# evidence corpus -- ~160 full encodes per /rank request for 20 candidates x 8
+# requirements, repeated identically on every page load (10-20s each).
+#
+# model.encode() is deterministic, so identical inputs are served from memory.
+# Keys use the exact same argument shape the original calls used (a single
+# string, or the full sentence list as a tuple), so the cached arrays are the
+# same arrays the uncached path would produce and scores are unchanged.
+_ST_EMBED_CACHE: Dict[Any, Any] = {}
+_ST_EMBED_CACHE_MAX = 4096
+
+
+def _cached_st_encode(st_model, texts):
+    key = texts if isinstance(texts, str) else ("__list__",) + tuple(texts)
+    hit = _ST_EMBED_CACHE.get(key)
+    if hit is None:
+        if len(_ST_EMBED_CACHE) >= _ST_EMBED_CACHE_MAX:
+            _ST_EMBED_CACHE.clear()
+        hit = st_model.encode(texts)
+        _ST_EMBED_CACHE[key] = hit
+    return hit
+
+
 def compute_semantic_match(requirement: str, resume_sentences: List[str], st_model = None):
     import math, numpy as np
     if not resume_sentences:
@@ -711,8 +789,8 @@ def compute_semantic_match(requirement: str, resume_sentences: List[str], st_mod
 
     if st_model is not None:
         try:
-            req_emb = st_model.encode(requirement)
-            sent_embs = st_model.encode(resume_sentences)
+            req_emb = _cached_st_encode(st_model, requirement)
+            sent_embs = _cached_st_encode(st_model, resume_sentences)
             sims = [compute_cosine_similarity(req_emb, s_emb) for s_emb in sent_embs]
             best_idx = int(np.argmax(sims))
             raw_sim = sims[best_idx]
@@ -810,10 +888,16 @@ def load_evaluation_criteria() -> EvaluationCriteria:
     )
 
 
-def load_candidates_from_db() -> List[Candidate]:
+def load_candidates_from_db(job_id: Optional[str] = None) -> List[Candidate]:
+    """Load candidates for scoring.
+
+    With job_id, only that role's applicants are returned (matched by the job's id
+    or job_code, since both forms have been stored historically). Without it, all
+    candidates are returned, as before.
+    """
     conn = get_conn()
     cursor = conn.cursor()
-    rows = cursor.execute("""
+    query = """
         SELECT 
             c.id, c.skills, c.years_experience, c.evidence_snippets,
             c.assessment_score, c.assessment_skill_evidence,
@@ -821,7 +905,17 @@ def load_candidates_from_db() -> List[Candidate]:
             a.employment_gap_months, a.zip_code, a.identity_revealed
         FROM candidate_core c
         LEFT JOIN candidate_audit a ON c.id = a.candidate_id
-    """).fetchall()
+    """
+    params: tuple = ()
+    if job_id:
+        job_row = cursor.execute(
+            "SELECT id, job_code FROM job_openings WHERE id = ? OR job_code = ?", (job_id, job_id)
+        ).fetchone()
+        keys = {job_id} | ({job_row["id"], job_row["job_code"]} if job_row else set())
+        keys.discard(None)
+        query += " WHERE c.job_id IN (%s)" % ",".join("?" for _ in keys)
+        params = tuple(sorted(keys))
+    rows = cursor.execute(query, params).fetchall()
     conn.close()
 
     candidates = []
@@ -850,6 +944,7 @@ def load_candidate_records_dict() -> Dict[str, Dict[str, Any]]:
         SELECT 
             c.id, c.skills, c.years_experience, c.evidence_snippets,
             c.assessment_score, c.assessment_skill_evidence,
+            c.parsing_integrity_status, c.parsing_integrity_reasons,
             a.name, a.email, a.phone, a.location, a.college, a.college_tier,
             a.employment_gap_months, a.zip_code, a.identity_revealed
         FROM candidate_core c
@@ -866,6 +961,9 @@ def load_candidate_records_dict() -> Dict[str, Dict[str, Any]]:
             "evidence_snippets": json.loads(r["evidence_snippets"]) if r["evidence_snippets"] else [],
             "assessment_score": float(r["assessment_score"] if r["assessment_score"] is not None else 0.85),
             "assessment_skill_evidence": json.loads(r["assessment_skill_evidence"]) if r["assessment_skill_evidence"] else {},
+            # Input-quality annotation. Exposed for display only; never read by the scorer.
+            "parsing_integrity_status": r["parsing_integrity_status"] or "OK",
+            "parsing_integrity_reasons": json.loads(r["parsing_integrity_reasons"]) if r["parsing_integrity_reasons"] else [],
             "identity": {
                 "name": r["name"] or f"Candidate {r['id']}",
                 "email": r["email"] or f"{r['id'].lower()}@example.com",
@@ -893,6 +991,38 @@ def load_jd_from_db() -> Optional[JobDescription]:
         required_skills=json.loads(row["required_skills"]),
         min_experience=float(row["min_experience"]),
     )
+
+
+def load_jd_for_job(job_ref: Optional[str]) -> Optional[JobDescription]:
+    """The JobDescription for one opening (by id or job_code); falls back to the global JD."""
+    if job_ref:
+        conn = get_conn()
+        row = conn.execute(
+            "SELECT * FROM job_openings WHERE id = ? OR job_code = ?", (job_ref, job_ref)
+        ).fetchone()
+        conn.close()
+        if row:
+            return JobDescription(
+                title=row["title"],
+                required_skills=json.loads(row["required_skills"]) if row["required_skills"] else [],
+                min_experience=float(row["min_experience"]),
+            )
+    return load_jd_from_db()
+
+
+def load_jd_for_candidate(candidate_id: str) -> Optional[JobDescription]:
+    """The JobDescription for the role this candidate applied to."""
+    conn = get_conn()
+    row = conn.execute("SELECT job_id FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
+    conn.close()
+    return load_jd_for_job(row["job_id"] if row else None)
+
+
+def candidate_job_id(candidate_id: str) -> Optional[str]:
+    conn = get_conn()
+    row = conn.execute("SELECT job_id FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
+    conn.close()
+    return row["job_id"] if row else None
 
 
 # ---------------------------------------------------------------------------
@@ -1022,6 +1152,98 @@ KNOWN_SKILLS = [
 ]
 
 
+# ---------------------------------------------------------------------------
+# PARSING INTEGRITY CHECK
+#
+# Both upload paths stuff extraction failures into extracted_text as a string
+# ("PDF parsing notice: ...") and carry on, so junk silently reaches skill
+# extraction and corrupts that candidate's score with no visible signal. This
+# runs between extraction and extract_candidate_from_text() to flag suspect
+# input. It only FLAGS -- it never rejects, never mutates the text, and never
+# changes how good input is processed. The recruiter decides what to do.
+# ---------------------------------------------------------------------------
+
+# Error strings the existing extraction blocks write into extracted_text.
+PARSING_ERROR_MARKERS = ("PDF parsing notice:", "Error reading PDF:")
+
+MIN_RESUME_CHARS = 50          # below this there is no usable resume content
+MIN_ALPHA_RATIO = 0.30         # letters / total chars; catches binary-ish garble
+MIN_UNIQUE_WORD_RATIO = 0.20   # distinct / total words; catches repeated junk
+MIN_WORDS_FOR_REPETITION = 20  # don't judge repetition on a handful of words
+
+
+def check_parsing_integrity(extracted_text: str, filename: str) -> dict:
+    """
+    Assess whether extracted resume text looks like real resume content.
+
+    Returns {"status": "OK"|"LOW_CONFIDENCE", "reasons": [...], "char_count": N,
+    "alpha_ratio": 0.xx, ...}. Reasons are recruiter-facing sentences, not codes.
+    Never raises -- a check that throws would reintroduce the silent failure.
+    """
+    try:
+        text = (extracted_text or "").strip()
+        reasons = []
+
+        char_count = len(text)
+        alpha_count = sum(1 for ch in text if ch.isalpha())
+        alpha_ratio = round(alpha_count / char_count, 4) if char_count else 0.0
+
+        words = re.findall(r"[A-Za-z']+", text.lower())
+        total_words = len(words)
+        unique_words = len(set(words))
+        unique_word_ratio = round(unique_words / total_words, 4) if total_words else 0.0
+
+        # (b) An extraction error was recorded instead of resume text.
+        # Checked first: it is the most specific and most actionable reason.
+        if any(text.startswith(m) for m in PARSING_ERROR_MARKERS):
+            reasons.append(
+                "The file could not be read; a parser error was recorded instead of resume text."
+            )
+
+        # (a) Empty, or far too short to be a resume.
+        if char_count == 0:
+            reasons.append("No text could be extracted from the file.")
+        elif char_count < MIN_RESUME_CHARS:
+            reasons.append(
+                f"Only {char_count} characters of text were extracted "
+                f"(a readable resume should have at least {MIN_RESUME_CHARS})."
+            )
+        # (c) Low alphabetic ratio => garbled output, or an image-only scan.
+        # In the elif so a too-short resume isn't flagged twice for the same cause.
+        elif alpha_ratio < MIN_ALPHA_RATIO:
+            reasons.append(
+                f"Only {alpha_ratio:.0%} of the extracted characters are letters, which suggests "
+                f"garbled output or a scanned/image-only PDF with no text layer."
+            )
+
+        # (d) Very few distinct words => repeated filler / junk.
+        if total_words >= MIN_WORDS_FOR_REPETITION and unique_word_ratio < MIN_UNIQUE_WORD_RATIO:
+            reasons.append(
+                f"The extracted text is highly repetitive ({unique_words} distinct words "
+                f"across {total_words}), which usually indicates junk output."
+            )
+
+        return {
+            "status": "LOW_CONFIDENCE" if reasons else "OK",
+            "reasons": reasons,
+            "char_count": char_count,
+            "alpha_ratio": alpha_ratio,
+            "unique_word_ratio": unique_word_ratio,
+            "filename": filename,
+        }
+    except Exception as e:
+        # A crash here must not take the upload down, but it also must not look
+        # like a clean pass -- report it as low confidence.
+        return {
+            "status": "LOW_CONFIDENCE",
+            "reasons": [f"The parsing integrity check could not complete ({type(e).__name__})."],
+            "char_count": 0,
+            "alpha_ratio": 0.0,
+            "unique_word_ratio": 0.0,
+            "filename": filename,
+        }
+
+
 def extract_candidate_from_text(text: str, candidate_id: str, candidate_name: str = "") -> Dict[str, Any]:
     lower_text = text.lower()
 
@@ -1089,18 +1311,106 @@ def extract_candidate_from_text(text: str, candidate_id: str, candidate_name: st
 # GENERAL API ENDPOINTS
 # ---------------------------------------------------------------------------
 
+@app.on_event("startup")
+def _warm_ranking_cache():
+    """Pre-compute rankings in the background so the first click isn't the slow one.
+
+    Loads the embedding model and fills _ST_EMBED_CACHE for every job without
+    blocking server startup. Failures are ignored -- the normal request path
+    simply computes on demand, exactly as before.
+    """
+    import threading
+
+    def _warm():
+        try:
+            conn = get_conn()
+            job_ids = [r["id"] for r in conn.execute("SELECT id FROM job_openings").fetchall()]
+            conn.close()
+            rank()
+            for jid in job_ids:
+                rank(job_id=jid)
+        except Exception:
+            pass
+
+    threading.Thread(target=_warm, name="glassbox-rank-warmup", daemon=True).start()
+
+
 @app.get("/health")
 def health():
-    candidates = load_candidates_from_db()
-    jd = load_jd_from_db()
-    criteria = load_evaluation_criteria()
-    conn = get_conn()
-    override_count = conn.execute("SELECT COUNT(*) as c FROM override_events").fetchone()["c"]
-    revealed_count = conn.execute("SELECT COUNT(*) as c FROM candidate_audit WHERE identity_revealed = 1").fetchone()["c"]
-    submissions_count = conn.execute("SELECT COUNT(*) as c FROM assessment_submissions").fetchone()["c"]
-    conn.close()
+    """
+    Liveness + dependency health for the demo status indicator.
+
+    Extends the original payload (every previous key is still present) with a
+    per-dependency `checks` block. This endpoint must never raise: each check is
+    isolated so a failing dependency is reported as ok=false rather than a 500,
+    which is the whole point of surfacing it during a live demo.
+    """
+    checks = {}
+
+    # --- Database connectivity -------------------------------------------------
+    # Trivial SELECT 1 first, so a connection failure is distinguishable from a
+    # schema/query problem in the richer stats below.
+    db_ok = False
+    candidates = []
+    jd = None
+    criteria = None
+    override_count = None
+    revealed_count = None
+    submissions_count = None
+
+    try:
+        conn = get_conn()
+        try:
+            conn.execute("SELECT 1").fetchone()
+            db_ok = True
+            override_count = conn.execute("SELECT COUNT(*) as c FROM override_events").fetchone()["c"]
+            revealed_count = conn.execute(
+                "SELECT COUNT(*) as c FROM candidate_audit WHERE identity_revealed = 1"
+            ).fetchone()["c"]
+            submissions_count = conn.execute("SELECT COUNT(*) as c FROM assessment_submissions").fetchone()["c"]
+        finally:
+            conn.close()
+        checks["database"] = {"ok": True, "detail": f"SQLite connection OK ({DB_PATH.name})"}
+    except Exception as e:
+        checks["database"] = {
+            "ok": False,
+            # Exception type only — the message can contain absolute paths.
+            "detail": f"SQLite unavailable ({type(e).__name__})",
+        }
+
+    # Loader helpers touch the DB too; keep them from breaking the endpoint.
+    if db_ok:
+        try:
+            candidates = load_candidates_from_db()
+            jd = load_jd_from_db()
+            criteria = load_evaluation_criteria()
+        except Exception:
+            pass
+
+    # --- Gemini API configuration ---------------------------------------------
+    # Reuses ai.llm_service.is_gemini_configured(): presence + format only.
+    # Deliberately does NOT make a live call, so polling never burns quota.
+    try:
+        gemini_ok = is_gemini_configured()
+        checks["gemini_api"] = {
+            "ok": gemini_ok,
+            "detail": (
+                "API key present and well-formed (not validated against the live API)"
+                if gemini_ok
+                else "GEMINI_API_KEY is missing or still a placeholder"
+            ),
+        }
+    except Exception as e:
+        checks["gemini_api"] = {"ok": False, "detail": f"Configuration check failed ({type(e).__name__})"}
+
+    overall = "healthy" if all(c["ok"] for c in checks.values()) else "degraded"
+
     return {
-        "status": "ok",
+        # NOTE: previously the literal "ok"; now "healthy" / "degraded" so a
+        # caller can distinguish a reachable-but-impaired backend.
+        "status": overall,
+        "checks": checks,
+        "timestamp": datetime.now(timezone.utc).isoformat(),
         "brand": "Glass Box",
         "team": "ArchiTechs",
         "db_path": str(DB_PATH),
@@ -1109,7 +1419,7 @@ def health():
         "identities_revealed_count": revealed_count,
         "assessment_submissions_count": submissions_count,
         "has_jd": jd is not None,
-        "evaluation_criteria_locked": criteria.is_locked,
+        "evaluation_criteria_locked": criteria.is_locked if criteria else None,
         "mode": "offline-deterministic-blind",
     }
 
@@ -1125,14 +1435,9 @@ def seed_sample():
     conn = get_conn()
     cursor = conn.cursor()
 
-    cursor.execute("DELETE FROM candidate_core")
-    cursor.execute("DELETE FROM candidate_audit")
-    cursor.execute("DELETE FROM job_descriptions")
-    cursor.execute("DELETE FROM job_openings")
-    cursor.execute("DELETE FROM override_events")
-    cursor.execute("DELETE FROM assessment_submissions")
-    cursor.execute("DELETE FROM candidate_timeline")
-    cursor.execute("DELETE FROM ai_feedback")
+    # Clear every table of candidate history, not just the ones seeded below,
+    # so reseeded C01..C20 start clean. Job-level question banks are left alone.
+    _clear_tables(cursor, CANDIDATE_HISTORY_TABLES + ["job_descriptions", "job_openings"])
 
     # Seed initial quality feedback events + 1 flagged proxy bias item for demonstration
     sample_feedbacks = [
@@ -1229,20 +1534,48 @@ def seed_sample():
     }
 
 
+def next_candidate_index(conn) -> int:
+    """Next free numeric suffix for a generated candidate ID (C01, C02, ...).
+
+    Uses the highest existing C<number> rather than the row count, so gaps or
+    explicitly numbered imports can never cause a generated ID to collide.
+    """
+    highest = 0
+    for row in conn.execute("SELECT id FROM candidate_core").fetchall():
+        m = re.fullmatch(r"C(\d+)", row["id"] or "")
+        if m:
+            highest = max(highest, int(m.group(1)))
+    return highest + 1
+
+
+# Tables holding history that belongs to a specific candidate. Candidate IDs are
+# reused across resets/seeds, so all of these must be cleared together or a new
+# candidate silently inherits an old candidate's consent, sign-in and decisions.
+CANDIDATE_HISTORY_TABLES = [
+    "candidate_core", "candidate_audit", "candidate_timeline", "candidate_selection",
+    "override_events", "assessment_submissions", "assessment_results", "ai_feedback",
+    "ai_reanalysis_audit", "ai_analysis_logs", "resume_evidence", "evidence_conflicts",
+    "verification_audit_events", "linkedin_verifications", "supporting_documents",
+    "verification_requests", "linkedin_oauth_states",
+]
+
+
+def _clear_tables(cursor, tables):
+    """DELETE from each table, skipping any not created yet (some are created lazily)."""
+    existing = {r[0] for r in cursor.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    for table in tables:
+        if table in existing:
+            cursor.execute(f"DELETE FROM {table}")
+
+
 @app.post("/reset")
 def reset_database():
     """Wipes all jobs, candidates, decisions, overrides, and timeline for a fresh assessment."""
     conn = get_conn()
     cursor = conn.cursor()
-    cursor.execute("DELETE FROM candidate_core")
-    cursor.execute("DELETE FROM candidate_audit")
-    cursor.execute("DELETE FROM job_descriptions")
-    cursor.execute("DELETE FROM job_openings")
-    cursor.execute("DELETE FROM override_events")
-    cursor.execute("DELETE FROM assessment_submissions")
-    cursor.execute("DELETE FROM candidate_timeline")
-    cursor.execute("DELETE FROM candidate_selection")
-    cursor.execute("DELETE FROM ai_feedback")
+    _clear_tables(cursor, CANDIDATE_HISTORY_TABLES + [
+        "job_descriptions", "job_openings", "job_requirements", "assessment_questions",
+    ])
     conn.commit()
     conn.close()
     return {
@@ -1437,8 +1770,7 @@ async def candidate_apply(
     Parses resume locally, separates decision features from PII, logs timeline.
     """
     conn = get_conn()
-    current_count = conn.execute("SELECT COUNT(*) as c FROM candidate_core").fetchone()["c"]
-    candidate_id = f"C{current_count + 1:02d}"
+    candidate_id = f"C{next_candidate_index(conn):02d}"
 
     extracted_text = resume_text or ""
     if resume_file:
@@ -1454,16 +1786,24 @@ async def candidate_apply(
         else:
             extracted_text = content.decode("utf-8", errors="ignore")
 
+    # Flag suspect extraction BEFORE the text reaches skill/evidence parsing.
+    # This only annotates; extraction itself is unchanged either way.
+    integrity = check_parsing_integrity(
+        extracted_text, resume_file.filename if resume_file else "pasted-text"
+    )
+
     cand_parsed = extract_candidate_from_text(extracted_text, candidate_id=candidate_id, candidate_name=name)
     projects_detected = max(1, len(cand_parsed.get("evidence_snippets", [])))
 
     cursor = conn.cursor()
     cursor.execute(
         """INSERT INTO candidate_core 
-           (id, job_id, skills, years_experience, evidence_snippets, assessment_score, assessment_skill_evidence, raw_resume_text) 
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+           (id, job_id, skills, years_experience, evidence_snippets, assessment_score, assessment_skill_evidence, raw_resume_text,
+            parsing_integrity_status, parsing_integrity_reasons) 
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (candidate_id, job_id or "job_001", json.dumps(cand_parsed["skills"]), cand_parsed["years_experience"],
-         json.dumps(cand_parsed["evidence_snippets"]), 0.0, "{}", extracted_text)
+         json.dumps(cand_parsed["evidence_snippets"]), 0.0, "{}", extracted_text,
+         integrity["status"], json.dumps(integrity["reasons"]))
     )
     cursor.execute(
         """INSERT INTO candidate_audit 
@@ -1486,6 +1826,13 @@ async def candidate_apply(
         (candidate_id, "Assessment Pending", "In Progress", "Awaiting role-specific technical assessment submission.")
     )
 
+    # Submission is never blocked -- the flag is recorded for the recruiter.
+    if integrity["status"] == "LOW_CONFIDENCE":
+        cursor.execute(
+            "INSERT INTO candidate_timeline (candidate_id, step_name, status, description) VALUES (?, ?, ?, ?)",
+            (candidate_id, "Parsing Integrity Warning", "Flagged", " ".join(integrity["reasons"]))
+        )
+
     conn.commit()
     conn.close()
 
@@ -1498,14 +1845,22 @@ async def candidate_apply(
         "projects_detected": projects_detected,
         "evidence_snippets": cand_parsed["evidence_snippets"],
         "college": cand_parsed.get("college", "State University"),
+        "parsing_integrity": integrity,
         "message": "Resume analyzed successfully. Please review the extracted qualifications and continue to the assessment."
     }
 
 
 @app.get("/candidate/assessment")
-def get_candidate_assessment():
-    """Returns the 5-8 question role-specific technical assessment based on the confirmed JD."""
-    jd = load_jd_from_db()
+def get_candidate_assessment(candidate_id: Optional[str] = None, job_id: Optional[str] = None):
+    """Returns the 5-8 question role-specific technical assessment.
+
+    Uses the candidate's own role (or the given job) when provided; otherwise the
+    global JD, as before.
+    """
+    if candidate_id:
+        jd = load_jd_for_candidate(candidate_id)
+    else:
+        jd = load_jd_for_job(job_id)
     if not jd:
         jd = JobDescription(
             title="Senior Full-Stack AI/Python Engineer",
@@ -1540,7 +1895,9 @@ def submit_candidate_assessment(req: AssessmentSubmitIn):
     Evaluates candidate assessment answers deterministically.
     Updates candidate core record with verified skill evidence and logs timeline.
     """
-    jd = load_jd_from_db()
+    # Score against the SAME question set the candidate was shown: the one built
+    # from their own role's required skills (see GET /job/{job_id}/assessment).
+    jd = load_jd_for_candidate(req.candidate_id)
     if not jd:
         raise HTTPException(400, "No active job description found.")
 
@@ -1595,8 +1952,8 @@ def get_candidate_status(candidate_id: str):
     conn = get_conn()
     cand = conn.execute("SELECT * FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
     sub = conn.execute("SELECT * FROM assessment_submissions WHERE candidate_id = ?", (candidate_id,)).fetchone()
-    jd = load_jd_from_db()
     conn.close()
+    jd = load_jd_for_candidate(candidate_id)
 
     if not cand:
         raise HTTPException(404, f"Candidate {candidate_id} not found.")
@@ -1781,8 +2138,9 @@ async def ai_analyze_resume_endpoint(
     # 1. Isolate PII: Only sanitized text goes to the LLM
     identity_record, sanitized_text = isolate_pii(raw_text)
 
-    # 2. Fetch current JD requirements for context
-    jd = load_jd_from_db()
+    # 2. Requirements of the relevant role: the candidate's own role when
+    #    analysing a stored candidate, otherwise the job_id supplied with the upload.
+    jd = load_jd_for_candidate(cand_id) if cand_id else load_jd_for_job(job_id)
     req_skills = jd.required_skills if jd else ["Python", "React", "SQL", "FastAPI", "System Design"]
 
     # 3. Call Gemini LLM for structured evidence extraction
@@ -1860,7 +2218,7 @@ def get_candidate_ai_evidence(candidate_id: str):
     c_row = conn.execute("SELECT * FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
     a_row = conn.execute("SELECT * FROM candidate_audit WHERE candidate_id = ?", (candidate_id,)).fetchone()
     sub_row = conn.execute("SELECT * FROM assessment_submissions WHERE candidate_id = ?", (candidate_id,)).fetchone()
-    jd = load_jd_from_db()
+    jd = load_jd_for_job(c_row["job_id"] if c_row else None)
     criteria = load_evaluation_criteria()
     conn.close()
 
@@ -1929,6 +2287,185 @@ def get_candidate_ai_evidence(candidate_id: str):
     }
 
 
+@app.get("/candidates/compare")
+def compare_candidates(candidate_a: str, candidate_b: str):
+    """
+    Close-Match Evidence Diff: two candidates' evidence payloads side by side.
+
+    Reuses get_candidate_ai_evidence() directly for both candidates -- the
+    semantic matching and decision-logic computation are not duplicated here.
+    The "diff" section is plain comparison and subtraction over those two
+    payloads; no new scoring happens.
+
+    Works for ANY two candidates, not only close-matched pairs: is_close_match
+    is reported for context but never gates the comparison.
+    """
+    if candidate_a == candidate_b:
+        raise HTTPException(status_code=400, detail="Provide two different candidates to compare.")
+
+    conn = get_conn()
+    rows = {
+        cid: conn.execute(
+            "SELECT id, job_id FROM candidate_core WHERE id = ?", (cid,)
+        ).fetchone()
+        for cid in (candidate_a, candidate_b)
+    }
+    conn.close()
+
+    missing = [cid for cid, row in rows.items() if row is None]
+    if missing:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Candidate(s) not found: {', '.join(missing)}."
+        )
+
+    # Job scoping is enforced elsewhere in the codebase (ranking, selections,
+    # override events are all per-job), and a per-requirement diff is only
+    # meaningful against a single requirement set.
+    # Resolve each stored job reference (older rows may hold the job_code rather
+    # than the id) to the canonical job id before comparing.
+    def _canonical_job(ref):
+        conn = get_conn()
+        row = conn.execute("SELECT id FROM job_openings WHERE id = ? OR job_code = ?", (ref, ref)).fetchone()
+        conn.close()
+        return row["id"] if row else ref
+
+    job_a = _canonical_job(rows[candidate_a]["job_id"])
+    job_b = _canonical_job(rows[candidate_b]["job_id"])
+    if job_a != job_b:
+        raise HTTPException(
+            status_code=400,
+            detail=(
+                f"Candidates belong to different jobs ({candidate_a}: {job_a}, "
+                f"{candidate_b}: {job_b}). Comparison requires a shared requirement set."
+            ),
+        )
+
+    # Same function that powers GET /candidate/{id}/evidence, called twice.
+    evidence_a = get_candidate_ai_evidence(candidate_a)
+    evidence_b = get_candidate_ai_evidence(candidate_b)
+
+    # --- per-requirement diff ------------------------------------------------
+    matches_a = {m.get("requirement"): m for m in evidence_a["ai_evidence"]["semantic_matches"]}
+    matches_b = {m.get("requirement"): m for m in evidence_b["ai_evidence"]["semantic_matches"]}
+
+    # Preserve A's requirement order, then append anything only B has.
+    requirements = [m.get("requirement") for m in evidence_a["ai_evidence"]["semantic_matches"]]
+    for req_name in matches_b:
+        if req_name not in requirements:
+            requirements.append(req_name)
+
+    requirement_diffs = []
+    for req_name in requirements:
+        ma = matches_a.get(req_name)
+        mb = matches_b.get(req_name)
+        state_a = (ma or {}).get("state")
+        state_b = (mb or {}).get("state")
+        conf_a = float((ma or {}).get("confidence") or 0.0)
+        conf_b = float((mb or {}).get("confidence") or 0.0)
+        requirement_diffs.append({
+            "requirement": req_name,
+            "candidate_a": {
+                "state": state_a,
+                "confidence": round(conf_a, 3),
+                "candidate_evidence": (ma or {}).get("candidate_evidence") or "",
+                "reason": (ma or {}).get("reason") or "",
+            },
+            "candidate_b": {
+                "state": state_b,
+                "confidence": round(conf_b, 3),
+                "candidate_evidence": (mb or {}).get("candidate_evidence") or "",
+                "reason": (mb or {}).get("reason") or "",
+            },
+            "states_differ": state_a != state_b,
+            "confidence_delta": round(conf_a - conf_b, 3),
+            # Which side is stronger on this requirement, for at-a-glance scanning.
+            "stronger": (
+                "a" if conf_a > conf_b else "b" if conf_b > conf_a else "tie"
+            ),
+        })
+
+    # --- decision-logic diff -------------------------------------------------
+    comp_a = evidence_a["decision_logic"]["components"]
+    comp_b = evidence_b["decision_logic"]["components"]
+    weights = evidence_a["decision_logic"]["weights"]
+
+    # Component -> the weight it carries in the final score.
+    COMPONENT_WEIGHTS = {
+        "skill_evidence_match": "resume_skill_evidence",
+        "technical_assessment_score": "technical_assessment",
+        "experience_match_score": "relevant_experience",
+    }
+
+    component_diffs = []
+    for component, weight_key in COMPONENT_WEIGHTS.items():
+        va = float(comp_a.get(component) or 0.0)
+        vb = float(comp_b.get(component) or 0.0)
+        weight = float(weights.get(weight_key) or 0.0)
+        delta = va - vb
+        component_diffs.append({
+            "component": component,
+            "weight": weight,
+            "candidate_a": round(va, 3),
+            "candidate_b": round(vb, 3),
+            "delta": round(delta, 3),
+            # How much of the final-score gap this component actually accounts for.
+            "weighted_delta": round(delta * weight, 4),
+        })
+
+    final_a = float(comp_a.get("final_score") or 0.0)
+    final_b = float(comp_b.get("final_score") or 0.0)
+
+    # The component with the largest absolute weighted delta is what drove the gap.
+    driver = max(component_diffs, key=lambda d: abs(d["weighted_delta"])) if component_diffs else None
+    score_driver = None
+    if driver and abs(driver["weighted_delta"]) > 0:
+        score_driver = {
+            "component": driver["component"],
+            "weighted_delta": driver["weighted_delta"],
+            "favors": "a" if driver["weighted_delta"] > 0 else "b",
+        }
+
+    # --- close-match context (reported, never enforced) ----------------------
+    is_close_match = False
+    try:
+        ranking = rank(job_id=job_a)
+        by_id = {r.get("candidate_id"): r for r in (ranking.get("results") or [])}
+        ra = by_id.get(candidate_a) or {}
+        is_close_match = bool(
+            ra.get("is_close_match") and ra.get("close_match_with") == candidate_b
+        ) or bool(
+            (by_id.get(candidate_b) or {}).get("is_close_match")
+            and (by_id.get(candidate_b) or {}).get("close_match_with") == candidate_a
+        )
+    except Exception:
+        is_close_match = False
+
+    differing = [d for d in requirement_diffs if d["states_differ"]]
+
+    return {
+        "job_id": job_a,
+        "candidate_a": evidence_a,
+        "candidate_b": evidence_b,
+        "is_close_match": is_close_match,
+        "diff": {
+            "requirement_diffs": requirement_diffs,
+            "requirements_compared": len(requirement_diffs),
+            "requirements_differing": len(differing),
+            "differing_requirements": [d["requirement"] for d in differing],
+            "decision_logic_diff": {
+                "components": component_diffs,
+                "final_score": {
+                    "candidate_a": round(final_a, 3),
+                    "candidate_b": round(final_b, 3),
+                    "delta": round(final_a - final_b, 3),
+                },
+                "score_driver": score_driver,
+            },
+        },
+    }
+
+
 @app.post("/ai/skill-intelligence")
 def ai_skill_intelligence_endpoint(req: SkillIntelligenceRequest):
     """
@@ -1937,7 +2474,7 @@ def ai_skill_intelligence_endpoint(req: SkillIntelligenceRequest):
     """
     conn = get_conn()
     c_row = conn.execute("SELECT * FROM candidate_core WHERE id = ?", (req.candidate_id,)).fetchone()
-    jd = load_jd_from_db()
+    jd = load_jd_for_job(c_row["job_id"] if c_row else None)
     conn.close()
 
     if not c_row:
@@ -1968,6 +2505,27 @@ def ai_skill_intelligence_endpoint(req: SkillIntelligenceRequest):
         raise HTTPException(500, f"AI skill intelligence error: {str(e)}")
 
 
+def _clean_evidence_snippets(snippets: List[str]) -> List[str]:
+    """Normalise evidence snippets before they are stored.
+
+    Splits on real or literal-escaped newlines, strips list bullets, drops empty
+    lines and section headers (lines ending in ':'), and de-duplicates while
+    preserving order. Clean input passes through unchanged.
+    """
+    cleaned: List[str] = []
+    for snip in snippets or []:
+        text = str(snip or "").replace("\\r\\n", "\n").replace("\\n", "\n").replace("\r\n", "\n")
+        for line in text.split("\n"):
+            line = line.strip()
+            if line.startswith(("- ", "* ", "\u2022 ")):
+                line = line[2:].strip()
+            if not line or line.endswith(":"):
+                continue
+            if line not in cleaned:
+                cleaned.append(line)
+    return cleaned
+
+
 @app.post("/candidate/{candidate_id}/reanalyze")
 def reanalyze_candidate_ai(candidate_id: str):
     """
@@ -1981,8 +2539,8 @@ def reanalyze_candidate_ai(candidate_id: str):
         conn.close()
         raise HTTPException(404, f"Candidate {candidate_id} not found.")
 
-    # 1. Fetch current JD
-    jd = load_jd_from_db()
+    # 1. Fetch the JD of the role this candidate applied to
+    jd = load_jd_for_candidate(candidate_id)
     if not jd:
         jd = JobDescription(
             title="Senior Full-Stack AI/Python Engineer",
@@ -2015,7 +2573,7 @@ def reanalyze_candidate_ai(candidate_id: str):
     raw_text = c_row["raw_resume_text"] if "raw_resume_text" in c_row.keys() and c_row["raw_resume_text"] else ""
     if not raw_text or len(raw_text.strip()) < 20:
         # Reconstruct resume text from skills and snippets
-        raw_text = f"Candidate Profile\\nExperience: {old_exp} years in software engineering.\\nSkills: {', '.join(old_skills)}.\\nProjects and technical experience:\\n" + "\\n".join(f"- {sn}" for sn in old_snippets)
+        raw_text = f"Candidate Profile\nExperience: {old_exp} years in software engineering.\nSkills: {', '.join(old_skills)}.\nProjects and technical experience:\n" + "\n".join(f"- {sn}" for sn in old_snippets)
 
     # 3. LLM / AI Resume Analysis against current JD (without PII)
     identity_rec, sanitized_resume = isolate_pii(raw_text)
@@ -2023,7 +2581,17 @@ def reanalyze_candidate_ai(candidate_id: str):
     
     # Extract newly identified skills or updated competencies
     new_skills = [s["name"] for s in new_qualifications.get("skills", [])]
-    new_snippets = [p.get("summary", "") for p in new_qualifications.get("projects", [])]
+    # Only sentences actually found in the resume. ai_analyze_resume_text() falls
+    # back to generic placeholder projects (confidence "Medium") when no sentence
+    # matches its verb list; those are not evidence and must never be stored.
+    extracted_snippets = [
+        p.get("summary", "") for p in new_qualifications.get("projects", [])
+        if p.get("confidence") == "High"
+    ]
+    # Re-analysis refreshes evidence but must not silently discard existing lines:
+    # the extractor only keeps sentences containing a handful of verbs, so a
+    # line like "Integrated PyTorch models..." would otherwise be lost.
+    new_snippets = _clean_evidence_snippets(list(old_snippets) + extracted_snippets)
     if not new_snippets and old_snippets:
         new_snippets = old_snippets
     new_exp = float(new_qualifications.get("experience_years", old_exp))
@@ -2096,7 +2664,8 @@ def reanalyze_candidate_ai(candidate_id: str):
         """UPDATE candidate_core 
            SET skills = ?, years_experience = ?, evidence_snippets = ? 
            WHERE id = ?""",
-        (json.dumps(new_skills if new_skills else old_skills), new_exp, json.dumps(new_snippets if new_snippets else old_snippets), candidate_id)
+        (json.dumps(new_skills if new_skills else old_skills), new_exp,
+         json.dumps(_clean_evidence_snippets(new_snippets if new_snippets else old_snippets)), candidate_id)
     )
 
     # 7. Audit Trail Logging
@@ -2222,7 +2791,9 @@ def rank(job_id: Optional[str] = None):
     else:
         jd = load_jd_from_db()
 
-    candidates = load_candidates_from_db()
+    # Rank only this role's applicants. Previously every role ranked every
+    # candidate in the database against its own requirements.
+    candidates = load_candidates_from_db(row["id"] if row else None)
     criteria = load_evaluation_criteria()
 
     if not candidates:
@@ -2306,6 +2877,10 @@ def rank(job_id: Optional[str] = None):
             "consistency": r["consistency"],
             "is_close_match": r.get("is_close_match", False),
             "close_match_with": r.get("close_match_with"),
+
+            # Input-quality flag (display only; not a scoring input).
+            "parsing_integrity_status": rec.get("parsing_integrity_status", "OK"),
+            "parsing_integrity_reasons": rec.get("parsing_integrity_reasons", []),
             "ai_recommended": r["rank"] <= 8,
             "match_tier": "Strong Match" if r["final_score"] >= 0.85 else "Good Match" if r["final_score"] >= 0.70 else "Potential Match",
             "identity_revealed": is_revealed
@@ -2317,7 +2892,8 @@ def rank(job_id: Optional[str] = None):
 
     return {
         "job_title": jd.title,
-        "job_code": (row["job_code"] if job_id and row else ("GH-2026-002" if job_id == "job_002" else "GH-2026-001")),
+        # Only report a job code for a job that actually exists; never guess one.
+        "job_code": row["job_code"] if row else None,
         "required_skills": jd.required_skills,
         "min_experience": jd.min_experience,
         "criteria": {
@@ -2355,6 +2931,589 @@ def get_candidate_identity(candidate_id: str):
         "college": row["college"],
         "identity_revealed": bool(row["identity_revealed"])
     }
+
+
+# ---------------------------------------------------------------------------
+# AUDIT REPORT EXPORT
+#
+# Compiles the audit trail that currently lives across candidate_timeline,
+# override_events, verification_requests / verification_audit_events,
+# candidate_selection and candidate_audit into one report, and renders it as
+# PDF or CSV.
+#
+# Read-and-format only: ranking numbers come from rank(), the disparity test
+# comes from engine.override_bias_test(). Nothing here computes a new score,
+# a new ranking, or a new statistic.
+#
+# Wording: the LinkedIn step reports "Confirmed" / "Not confirmed", never
+# "Verified", matching the convention used in the verification UI.
+# ---------------------------------------------------------------------------
+
+AUDIT_REPORT_DISCLAIMER = (
+    "This report contains audit signals for human review. Statistical disparities "
+    "and evidence flags are not proof of discrimination or misconduct."
+)
+
+
+def _json_safe(value):
+    """Recursively convert numpy scalars/arrays to plain Python types."""
+    if isinstance(value, dict):
+        return {k: _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    item = getattr(value, "item", None)
+    if callable(item) and hasattr(value, "dtype"):
+        try:
+            return value.item()
+        except Exception:
+            return str(value)
+    return value
+
+
+def _compile_audit_report(job_id: str) -> Dict[str, Any]:
+    """Gather every audit-relevant record for one job into a single structure."""
+    # Ranking numbers are reused wholesale -- never recomputed here.
+    ranking = rank(job_id=job_id)
+    results = ranking.get("results") or []
+
+    conn = get_conn()
+
+    # Resolve the job's canonical id so the per-job tables can be filtered.
+    j_row = conn.execute(
+        "SELECT * FROM job_openings WHERE id = ? OR job_code = ?", (job_id, job_id)
+    ).fetchone()
+    resolved_job_id = j_row["id"] if j_row else job_id
+
+    timeline_rows = conn.execute(
+        "SELECT * FROM candidate_timeline ORDER BY datetime(created_at) ASC, id ASC"
+    ).fetchall()
+    override_rows = conn.execute(
+        "SELECT * FROM override_events WHERE job_id = ? ORDER BY datetime(created_at) ASC", (resolved_job_id,)
+    ).fetchall()
+    selection_rows = conn.execute(
+        "SELECT * FROM candidate_selection WHERE job_id = ?", (resolved_job_id,)
+    ).fetchall()
+    vreq_rows = conn.execute(
+        "SELECT * FROM verification_requests WHERE job_id = ?", (resolved_job_id,)
+    ).fetchall()
+    audit_rows = conn.execute("SELECT * FROM candidate_audit").fetchall()
+
+    vreq_by_candidate = {r["candidate_id"]: r for r in vreq_rows}
+    vevents_by_request = {}
+    for vr in vreq_rows:
+        vevents_by_request[vr["id"]] = conn.execute(
+            "SELECT * FROM verification_audit_events WHERE verification_request_id = ? "
+            "ORDER BY datetime(timestamp) ASC, id ASC",
+            (vr["id"],)
+        ).fetchall()
+    linkedin_by_request = {
+        vr["id"]: conn.execute(
+            "SELECT * FROM linkedin_verifications WHERE verification_request_id = ?", (vr["id"],)
+        ).fetchone()
+        for vr in vreq_rows
+    }
+    conn.close()
+
+    timeline_by_candidate = {}
+    for t in timeline_rows:
+        timeline_by_candidate.setdefault(t["candidate_id"], []).append(t)
+
+    overrides_by_candidate = {}
+    for o in override_rows:
+        overrides_by_candidate.setdefault(o["candidate_id"], []).append(o)
+
+    selection_by_candidate = {r["candidate_id"]: r for r in selection_rows}
+    revealed_flag = {r["candidate_id"]: bool(r["identity_revealed"]) for r in audit_rows}
+
+    candidates = []
+    for r in results:
+        cid = r.get("candidate_id")
+
+        timeline = [
+            {
+                "step_name": t["step_name"],
+                "status": t["status"],
+                "description": t["description"],
+                "created_at": t["created_at"],
+            }
+            for t in timeline_by_candidate.get(cid, [])
+        ]
+
+        overrides = [
+            {
+                "ai_rank": o["ai_rank"],
+                "ai_recommended": bool(o["ai_recommended"]),
+                "recruiter_decision": bool(o["recruiter_decision"]),
+                "proxy_group": o["proxy_group"],
+                "reason": o["reason"] or "",
+                "revealed_at_decision": bool(o["revealed_at_decision"]),
+                "created_at": o["created_at"],
+                # An override is a recruiter decision that departs from the recommendation.
+                "is_override": bool(o["ai_recommended"]) != bool(o["recruiter_decision"]),
+            }
+            for o in overrides_by_candidate.get(cid, [])
+        ]
+
+        vreq = vreq_by_candidate.get(cid)
+        if vreq:
+            li = linkedin_by_request.get(vreq["id"])
+            # DB value stays 'Verified'; the label shown is "Confirmed".
+            li_confirmed = bool(li and li["identity_status"] == "Verified")
+            verification = {
+                "requested": True,
+                "status": vreq["status"],
+                "consent_status": vreq["consent_status"],
+                "consent_timestamp": vreq["consent_timestamp"],
+                "linkedin_signin": "Confirmed" if li_confirmed else "Not confirmed",
+                "events": [
+                    {
+                        "event_type": e["event_type"],
+                        "actor": e["actor"],
+                        "timestamp": e["timestamp"],
+                    }
+                    for e in vevents_by_request.get(vreq["id"], [])
+                ],
+            }
+        else:
+            verification = {
+                "requested": False,
+                "status": "Not Requested",
+                "consent_status": "Not Requested",
+                "consent_timestamp": None,
+                "linkedin_signin": "Not confirmed",
+                "events": [],
+            }
+
+        # Reveal timing: prefer the selection row, else look for the timeline event.
+        sel = selection_by_candidate.get(cid)
+        revealed_at = sel["identity_revealed_at"] if sel else None
+        if not revealed_at:
+            for t in timeline_by_candidate.get(cid, []):
+                if "reveal" in (t["step_name"] or "").lower():
+                    revealed_at = t["created_at"]
+                    break
+
+        candidates.append({
+            "candidate_id": cid,
+            "blind_label": r.get("blind_label"),
+            "rank": r.get("rank"),
+            "final_score": r.get("final_score"),
+            "matched_skills": r.get("matched_skills") or [],
+            "missing_skills": r.get("missing_skills") or [],
+            "identity_revealed": revealed_flag.get(cid, False),
+            "identity_revealed_at": revealed_at,
+            "final_decision": (sel["final_decision"] if sel else None),
+            "selection_status": (sel["status"] if sel else None),
+            "timeline": timeline,
+            "overrides": overrides,
+            "verification": verification,
+        })
+
+    # --- job-level summary --------------------------------------------------
+    override_count = sum(
+        1 for o in override_rows if bool(o["ai_recommended"]) != bool(o["recruiter_decision"])
+    )
+
+    # Reuse engine.override_bias_test() -- the statistics are not reimplemented.
+    group_counts = {}
+    for o in override_rows:
+        if o["proxy_group"]:
+            group_counts[o["proxy_group"]] = group_counts.get(o["proxy_group"], 0) + 1
+
+    bias_test = None
+    if len(group_counts) >= 2:
+        top_two = sorted(group_counts.items(), key=lambda kv: (-kv[1], kv[0]))[:2]
+        events = [
+            OverrideEvent(
+                candidate_id=o["candidate_id"],
+                ai_rank=o["ai_rank"],
+                ai_recommended=bool(o["ai_recommended"]),
+                recruiter_decision=bool(o["recruiter_decision"]),
+                proxy_group=o["proxy_group"],
+                reason=o["reason"] or "",
+                revealed_at_decision=bool(o["revealed_at_decision"]),
+            )
+            for o in override_rows
+        ]
+        try:
+            # scipy returns numpy scalars (e.g. numpy.bool_ for is_significant),
+            # which FastAPI's JSON encoder rejects. Coerce to plain Python types
+            # for the report payload; override_bias_test() itself is untouched.
+            bias_test = _json_safe(override_bias_test(events, top_two[0][0], top_two[1][0]))
+        except Exception as e:
+            bias_test = None
+
+    return {
+        "job_id": job_id,
+        "resolved_job_id": resolved_job_id,
+        "job_title": ranking.get("job_title"),
+        "job_code": ranking.get("job_code"),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "disclaimer": AUDIT_REPORT_DISCLAIMER,
+        "summary": {
+            "total_candidates": len(candidates),
+            "total_override_events": len(override_rows),
+            "overrides_occurred": override_count,
+            "identities_revealed": sum(1 for c in candidates if c["identity_revealed"]),
+            "verifications_requested": sum(1 for c in candidates if c["verification"]["requested"]),
+            "linkedin_confirmed": sum(
+                1 for c in candidates if c["verification"]["linkedin_signin"] == "Confirmed"
+            ),
+            "proxy_groups_observed": sorted(group_counts.keys()),
+        },
+        "bias_test": bias_test,
+        "candidates": candidates,
+    }
+
+
+def _audit_report_csv(report: Dict[str, Any]) -> str:
+    """Quick-scan view: one row per candidate with flattened key fields."""
+    buf = io.StringIO()
+    # QUOTE_ALL so free-text reasons containing commas/newlines stay in one field.
+    writer = csv.writer(buf, quoting=csv.QUOTE_ALL, lineterminator="\n")
+
+    writer.writerow([
+        "candidate_id", "blind_label", "rank", "final_score",
+        "matched_skills", "missing_skills",
+        "override_occurred", "override_count", "proxy_group", "override_reason",
+        "verification_status", "consent_status", "linkedin_signin",
+        "identity_revealed", "identity_revealed_at",
+        "final_decision", "timeline_event_count",
+    ])
+
+    for c in report["candidates"]:
+        overrides = c["overrides"]
+        occurred = any(o["is_override"] for o in overrides)
+        writer.writerow([
+            c["candidate_id"],
+            c["blind_label"],
+            c["rank"],
+            c["final_score"],
+            "; ".join(c["matched_skills"]),
+            "; ".join(c["missing_skills"]),
+            "Y" if occurred else "N",
+            len(overrides),
+            "; ".join(sorted({o["proxy_group"] for o in overrides if o["proxy_group"]})),
+            " | ".join(o["reason"] for o in overrides if o["reason"]),
+            c["verification"]["status"],
+            c["verification"]["consent_status"],
+            c["verification"]["linkedin_signin"],
+            "Y" if c["identity_revealed"] else "N",
+            c["identity_revealed_at"] or "",
+            c["final_decision"] or "",
+            len(c["timeline"]),
+        ])
+
+    return buf.getvalue()
+
+
+def _audit_report_html(report: Dict[str, Any]) -> str:
+    """Build the report as HTML for pymupdf's Story renderer.
+
+    Every interpolated value is HTML-escaped: descriptions and override reasons
+    are recruiter-entered free text and must not be able to inject markup.
+    """
+    e = lambda v: html_escape(str(v if v is not None else ""), quote=True)
+    summary = report["summary"]
+
+    parts = ["""<style>
+      body { font-family: sans-serif; color: #172033; }
+      h1 { font-size: 20pt; margin-bottom: 2pt; }
+      h2 { font-size: 13pt; color: #312E81; margin-top: 14pt; margin-bottom: 3pt; }
+      h3 { font-size: 11pt; margin-top: 9pt; margin-bottom: 2pt; }
+      p, td, th, li { font-size: 8.5pt; line-height: 1.35; }
+      .muted { color: #667085; }
+      .disclaimer { background-color: #F8EDE4; color: #9C5821; padding: 6pt; }
+      table { width: 100%; border-collapse: collapse; margin-top: 3pt; }
+      th { background-color: #F6F8FC; color: #667085; text-align: left; padding: 3pt; }
+      td { padding: 3pt; border-bottom: 1px solid #E4E7EC; vertical-align: top; }
+    </style>"""]
+
+    # --- cover --------------------------------------------------------------
+    parts.append("<h1>GlassBox Audit Report</h1>")
+    parts.append(
+        f'<p class="muted">{e(report["job_title"])}'
+        f'{" &bull; " + e(report["job_code"]) if report.get("job_code") else ""}'
+        f' &bull; Job ID {e(report["job_id"])}</p>'
+    )
+    parts.append(f'<p class="muted">Generated {e(report["generated_at"])} (UTC)</p>')
+    parts.append(f'<p class="disclaimer"><b>Disclaimer:</b> {e(report["disclaimer"])}</p>')
+
+    # --- summary ------------------------------------------------------------
+    parts.append("<h2>Summary</h2><table>")
+    parts.append("<tr><th>Metric</th><th>Value</th></tr>")
+    for label, key in [
+        ("Total candidates", "total_candidates"),
+        ("Override events recorded", "total_override_events"),
+        ("Overrides (decision differed from recommendation)", "overrides_occurred"),
+        ("Identities revealed", "identities_revealed"),
+        ("Verifications requested", "verifications_requested"),
+        ("LinkedIn sign-in confirmed", "linkedin_confirmed"),
+    ]:
+        parts.append(f"<tr><td>{e(label)}</td><td>{e(summary[key])}</td></tr>")
+    parts.append(
+        f'<tr><td>Proxy groups observed</td><td>{e(", ".join(summary["proxy_groups_observed"]) or "None")}</td></tr>'
+    )
+    parts.append("</table>")
+
+    # --- disparity test -----------------------------------------------------
+    parts.append("<h2>Override Disparity Test</h2>")
+    bt = report.get("bias_test")
+    if not bt:
+        parts.append(
+            '<p class="muted">Not run: fewer than two proxy groups with recorded override '
+            "events. Never interpret the absence of data as evidence of fairness.</p>"
+        )
+    else:
+        parts.append("<table>")
+        parts.append(f'<tr><th>Comparison</th><td>{e(bt.get("group_a"))} vs {e(bt.get("group_b"))}</td></tr>')
+        parts.append(f'<tr><th>Flag</th><td>{e(bt.get("flag"))}</td></tr>')
+        pv = bt.get("p_value")
+        parts.append(f'<tr><th>p-value</th><td>{e(pv) if pv is not None else "Not available (insufficient sample)"}</td></tr>')
+        parts.append("</table>")
+        parts.append(f'<p>{e(bt.get("interpretation"))}</p>')
+
+    # --- per candidate ------------------------------------------------------
+    parts.append("<h2>Candidate Audit Trail</h2>")
+    for c in report["candidates"]:
+        score = c["final_score"]
+        score_txt = f"{round(float(score) * 100, 1)}%" if isinstance(score, (int, float)) else "n/a"
+        parts.append(
+            f'<h3>#{e(c["rank"])} &bull; {e(c["blind_label"])} '
+            f'<span class="muted">({e(c["candidate_id"])})</span></h3>'
+        )
+        parts.append(
+            f'<p class="muted">Score {e(score_txt)} &bull; '
+            f'Identity revealed: {"Yes" if c["identity_revealed"] else "No"}'
+            f'{" (" + e(c["identity_revealed_at"]) + ")" if c["identity_revealed"] and c["identity_revealed_at"] else ""}'
+            f' &bull; Verification: {e(c["verification"]["status"])} &bull; '
+            f'Consent: {e(c["verification"]["consent_status"])} &bull; '
+            f'LinkedIn sign-in: {e(c["verification"]["linkedin_signin"])}</p>'
+        )
+        if c["matched_skills"] or c["missing_skills"]:
+            parts.append(
+                f'<p><b>Matched:</b> {e(", ".join(c["matched_skills"]) or "None")}<br/>'
+                f'<b>Missing:</b> {e(", ".join(c["missing_skills"]) or "None")}</p>'
+            )
+
+        if c["overrides"]:
+            parts.append("<table><tr><th>When</th><th>Recommended</th><th>Recruiter</th><th>Proxy group</th><th>Reason</th></tr>")
+            for o in c["overrides"]:
+                parts.append(
+                    f'<tr><td>{e(o["created_at"])}</td>'
+                    f'<td>{"Advance" if o["ai_recommended"] else "Do not advance"}</td>'
+                    f'<td>{"Advance" if o["recruiter_decision"] else "Do not advance"}'
+                    f'{" (override)" if o["is_override"] else ""}</td>'
+                    f'<td>{e(o["proxy_group"])}</td><td>{e(o["reason"])}</td></tr>'
+                )
+            parts.append("</table>")
+
+        if c["timeline"]:
+            parts.append("<table><tr><th>When</th><th>Step</th><th>Status</th><th>Detail</th></tr>")
+            for t in c["timeline"]:
+                parts.append(
+                    f'<tr><td>{e(t["created_at"])}</td><td>{e(t["step_name"])}</td>'
+                    f'<td>{e(t["status"])}</td><td>{e(t["description"])}</td></tr>'
+                )
+            parts.append("</table>")
+        else:
+            parts.append('<p class="muted">No timeline events recorded.</p>')
+
+        if c["verification"]["events"]:
+            parts.append("<table><tr><th>When</th><th>Verification event</th><th>Actor</th></tr>")
+            for v in c["verification"]["events"]:
+                parts.append(
+                    f'<tr><td>{e(v["timestamp"])}</td><td>{e(v["event_type"])}</td><td>{e(v["actor"])}</td></tr>'
+                )
+            parts.append("</table>")
+
+    parts.append(f'<p class="muted">{e(report["disclaimer"])}</p>')
+    return "".join(parts)
+
+
+def _audit_report_pdf(report: Dict[str, Any]) -> bytes:
+    """Render the report HTML to a paginated PDF using pymupdf's Story API.
+
+    pymupdf is already a project dependency (resume parsing), so no additional
+    PDF library is introduced.
+    """
+    html = _audit_report_html(report)
+    buf = io.BytesIO()
+    writer = pymupdf.DocumentWriter(buf)
+    page_rect = pymupdf.paper_rect("letter")
+    content_rect = page_rect + (56, 56, -56, -56)
+
+    story = pymupdf.Story(html=html)
+    more = 1
+    guard = 0
+    while more and guard < 500:  # hard stop; a malformed story must not spin forever
+        device = writer.begin_page(page_rect)
+        more, _ = story.place(content_rect)
+        story.draw(device)
+        writer.end_page()
+        guard += 1
+    writer.close()
+    return buf.getvalue()
+
+
+@app.get("/job/{job_id}/audit-report")
+def audit_report(job_id: str, format: str = "pdf"):
+    """
+    Single compiled audit report for one job, as PDF (default) or CSV.
+
+    Read-and-format only. Ranking values come from rank(); the disparity test
+    comes from engine.override_bias_test(). No scoring or statistics here.
+    """
+    fmt = (format or "pdf").strip().lower()
+    if fmt not in ("pdf", "csv"):
+        raise HTTPException(status_code=400, detail="format must be 'pdf' or 'csv'.")
+
+    report = _compile_audit_report(job_id)
+
+    # Filename-safe job id, so a job_code with slashes can't break the header.
+    safe_job = re.sub(r"[^A-Za-z0-9_.-]", "-", str(job_id)) or "job"
+    stamp = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    filename = f"glassbox-audit-{safe_job}-{stamp}.{fmt}"
+    headers = {"Content-Disposition": f'attachment; filename="{filename}"'}
+
+    if fmt == "csv":
+        payload = _audit_report_csv(report).encode("utf-8-sig")  # BOM so Excel reads UTF-8
+        return StreamingResponse(
+            io.BytesIO(payload), media_type="text/csv; charset=utf-8", headers=headers
+        )
+
+    payload = _audit_report_pdf(report)
+    return StreamingResponse(
+        io.BytesIO(payload), media_type="application/pdf", headers=headers
+    )
+
+
+@app.get("/job/{job_id}/audit-report/preview")
+def audit_report_preview(job_id: str):
+    """JSON form of the same compiled report -- useful for debugging the export."""
+    return _compile_audit_report(job_id)
+
+
+@app.get("/job/{job_id}/semantic-heatmap")
+def semantic_match_heatmap(job_id: str):
+    """
+    Semantic Match Heatmap: every ranked candidate x every required skill.
+
+    Reuses rank() for both the job's required_skills and the candidate set, so
+    ranking logic lives in exactly one place. Per candidate it makes a single
+    call to compute_detailed_semantic_evidence_matches() with the same argument
+    pattern as the existing per-candidate call sites.
+
+    Cost note: this is N candidates x M requirements. nlp_matcher already caches
+    requirement-side embeddings in its module-level _EMBED_CACHE via
+    get_cached_embedding(), and because every candidate is evaluated against the
+    SAME required_skills list, those M query embeddings are computed once for the
+    whole matrix and reused for candidates 2..N. No new cache is introduced.
+
+    Identity stays masked: only candidate_id and blind_label are returned, never
+    name/email/PII, consistent with the rest of the blind-screening flow.
+    """
+    # Reuse the ranking endpoint's own computation (job resolution, JD fallback,
+    # candidate loading, blind labelling) rather than duplicating any of it.
+    ranking = rank(job_id=job_id)
+
+    required_skills = ranking.get("required_skills") or []
+    results = ranking.get("results") or []
+
+    base = {
+        "job_id": job_id,
+        "job_title": ranking.get("job_title"),
+        "job_code": ranking.get("job_code"),
+        "required_skills": required_skills,
+        "candidate_count": len(results),
+        "requirement_count": len(required_skills),
+    }
+
+    if not required_skills or not results:
+        return {
+            **base,
+            "candidates": [],
+            "message": (
+                "No required skills are defined for this job."
+                if not required_skills
+                else "No candidates have been ranked for this job yet."
+            ),
+        }
+
+    # One query for the evidence inputs; rank() does not carry raw_resume_text.
+    conn = get_conn()
+    rows = {
+        r["id"]: r
+        for r in conn.execute(
+            "SELECT id, skills, evidence_snippets, raw_resume_text FROM candidate_core"
+        ).fetchall()
+    }
+    conn.close()
+
+    candidates = []
+    for r in results:
+        cid = r.get("candidate_id")
+        row = rows.get(cid)
+
+        if row:
+            skills = json.loads(row["skills"]) if row["skills"] else []
+            evidence = json.loads(row["evidence_snippets"]) if row["evidence_snippets"] else []
+            raw_text = row["raw_resume_text"] or "" if "raw_resume_text" in row.keys() else ""
+        else:
+            skills = r.get("skills") or []
+            evidence = r.get("evidence_snippets") or []
+            raw_text = ""
+
+        try:
+            details = compute_detailed_semantic_evidence_matches(
+                required_skills=required_skills,
+                candidate_skills=skills,
+                candidate_evidence_snippets=evidence,
+                candidate_raw_text=raw_text,
+            )
+        except Exception as e:
+            # One candidate failing must not collapse the whole matrix.
+            details = []
+
+        by_requirement = {d.get("requirement"): d for d in details}
+
+        cells = []
+        for skill in required_skills:
+            d = by_requirement.get(skill)
+            if d:
+                cells.append({
+                    "requirement": skill,
+                    "state": d.get("state") or "UNCLEAR",
+                    "confidence": round(float(d.get("confidence") or 0.0), 3),
+                    "reason": d.get("reason") or "",
+                    "candidate_evidence": d.get("candidate_evidence") or "",
+                    "matched_subskills": d.get("matched_subskills") or [],
+                })
+            else:
+                cells.append({
+                    "requirement": skill,
+                    "state": "UNCLEAR",
+                    "confidence": 0.0,
+                    "reason": "No semantic evaluation was returned for this requirement.",
+                    "candidate_evidence": "",
+                    "matched_subskills": [],
+                })
+
+        candidates.append({
+            "candidate_id": cid,
+            # Blind label only -- no name/email, even for revealed candidates.
+            "blind_label": r.get("blind_label") or f"Candidate #{str(cid).replace('C', '')}",
+            "rank": r.get("rank"),
+            "cells": cells,
+            "summary": {
+                "matched": sum(1 for c in cells if c["state"] == "MATCHED"),
+                "partial": sum(1 for c in cells if c["state"] == "PARTIAL"),
+                "unclear": sum(1 for c in cells if c["state"] == "UNCLEAR"),
+                "missing": sum(1 for c in cells if c["state"] == "MISSING"),
+            },
+        })
+
+    return {**base, "candidates": candidates}
 
 
 @app.post("/candidate/{candidate_id}/reveal")
@@ -2408,8 +3567,10 @@ def get_candidate_timeline(candidate_id: str):
 @app.post("/xray/{candidate_id}")
 def xray(candidate_id: str):
     """Decision X-Ray (Counterfactual Proxy-Sensitivity Test)."""
-    candidates = load_candidates_from_db()
-    jd = load_jd_from_db()
+    # Counterfactual rank changes are measured within the candidate's own role.
+    job_ref = candidate_job_id(candidate_id)
+    candidates = load_candidates_from_db(job_ref)
+    jd = load_jd_for_job(job_ref)
     criteria = load_evaluation_criteria()
     if not candidates or not jd:
         raise HTTPException(400, "Database is empty. Please seed candidates first.")
@@ -2481,6 +3642,52 @@ def clear_overrides():
     return {"status": "cleared"}
 
 
+def _insufficient_override_audit_payload(group_a, group_b, interpretation: Optional[str] = None):
+    """The canonical 'not enough data' response shape for override auditing.
+
+    Extracted verbatim from POST /override-audit so that endpoint and the new
+    /override-audit/summary emit an identical structure. The default wording is
+    unchanged; callers may supply a more specific `interpretation`.
+    """
+    return {
+        "group_a": group_a,
+        "group_b": group_b,
+        "flag": "INSUFFICIENT DATA",
+        "insufficient_data": True,
+        "p_value": None,
+        "is_significant": False,
+        "interpretation": interpretation or (
+            "No recruiter decision events have been recorded yet. "
+            "Record real recruiter decisions (agree or override) through the screening interface "
+            "before running the Fisher's Exact Test. "
+            "Statistical tests require observations from both comparison groups."
+        ),
+        "disclaimer": "Never interpret the absence of data as evidence of fairness.",
+        "contingency_table": {
+            "group_a_overridden": 0, "group_a_concurred": 0,
+            "group_b_overridden": 0, "group_b_concurred": 0,
+        },
+    }
+
+
+def _load_override_events() -> List[OverrideEvent]:
+    """Load override_events as engine OverrideEvent objects (same mapping as /override-audit)."""
+    conn = get_conn()
+    rows = conn.execute("SELECT * FROM override_events").fetchall()
+    conn.close()
+    return [
+        OverrideEvent(
+            candidate_id=r["candidate_id"],
+            ai_rank=r["ai_rank"],
+            ai_recommended=bool(r["ai_recommended"]),
+            recruiter_decision=bool(r["recruiter_decision"]),
+            proxy_group=r["proxy_group"],
+            reason=r["reason"] or "",
+            revealed_at_decision=bool(r["revealed_at_decision"])
+        ) for r in rows
+    ]
+
+
 @app.post("/override-audit")
 def override_audit(req: OverrideAuditRequest):
     """Runs Fisher's exact test on recruiter override patterns across proxy groups."""
@@ -2501,27 +3708,13 @@ def override_audit(req: OverrideAuditRequest):
     ]
 
     if not events:
-        return {
-            "group_a": req.proxy_group_a,
-            "group_b": req.proxy_group_b,
-            "flag": "INSUFFICIENT DATA",
-            "insufficient_data": True,
-            "p_value": None,
-            "is_significant": False,
-            "interpretation": (
-                "No recruiter decision events have been recorded yet. "
-                "Record real recruiter decisions (agree or override) through the screening interface "
-                "before running the Fisher's Exact Test. "
-                "Statistical tests require observations from both comparison groups."
-            ),
-            "disclaimer": "Never interpret the absence of data as evidence of fairness.",
-            "contingency_table": {
-                "group_a_overridden": 0, "group_a_concurred": 0,
-                "group_b_overridden": 0, "group_b_concurred": 0,
-            },
-        }
+        return _insufficient_override_audit_payload(req.proxy_group_a, req.proxy_group_b)
 
-    result = override_bias_test(events, req.proxy_group_a, req.proxy_group_b)
+    # scipy comparisons yield numpy scalars (is_significant comes back as
+    # numpy.bool_), which FastAPI's JSON encoder rejects with a ValueError --
+    # a 500 on every run that has enough data to compute a real p-value.
+    # Coerced here at the API layer; override_bias_test() itself is unchanged.
+    result = _json_safe(override_bias_test(events, req.proxy_group_a, req.proxy_group_b))
 
     # Convert engine-level insufficient data to structured payload (not an error)
     if result.get("flag") == "INSUFFICIENT DATA":
@@ -2581,6 +3774,125 @@ def identity_reveal_audit():
     }
 
 
+@app.get("/override-audit/summary")
+def override_audit_summary():
+    """
+    Recruiter Bias Fingerprint: every meaningful proxy_group comparison at once.
+
+    Discovers the proxy_group values present in override_events, runs the
+    existing engine.override_bias_test() across each qualifying pair, and folds
+    in identity_reveal_audit()'s divergence figures so the dashboard needs one
+    request instead of many.
+
+    Purely an aggregation layer: the statistics come from override_bias_test()
+    unmodified, and each pairwise entry carries that function's own flag,
+    p_value, interpretation and disclaimer verbatim.
+    """
+    events = _load_override_events()
+
+    # Raw override rate per group, over ALL that group's decisions.
+    group_stats: Dict[str, Dict[str, Any]] = {}
+    for e in events:
+        label = e.proxy_group or "(unspecified)"
+        st = group_stats.setdefault(label, {
+            "proxy_group": label,
+            "total_decisions": 0,
+            "overrides": 0,
+            # Events where the system made a recommendation -- this is the
+            # denominator engine.override_bias_test() actually tests on.
+            "recommended_decisions": 0,
+        })
+        st["total_decisions"] += 1
+        if bool(e.ai_recommended) != bool(e.recruiter_decision):
+            st["overrides"] += 1
+        if e.ai_recommended:
+            st["recommended_decisions"] += 1
+
+    for st in group_stats.values():
+        st["override_rate"] = (
+            round(st["overrides"] / st["total_decisions"], 3) if st["total_decisions"] else 0.0
+        )
+
+    # Qualifying groups use the SAME minimum-sample rule the engine enforces
+    # (engine.override_bias_test: "at least 2 events per comparison group"),
+    # counted the same way -- over recommended decisions, not all decisions.
+    MIN_EVENTS_PER_GROUP = 2
+    qualifying = sorted(
+        g for g, st in group_stats.items() if st["recommended_decisions"] >= MIN_EVENTS_PER_GROUP
+    )
+
+    group_rates = sorted(
+        group_stats.values(), key=lambda st: (-st["override_rate"], st["proxy_group"])
+    )
+    for st in group_rates:
+        st["qualifies_for_testing"] = st["proxy_group"] in qualifying
+
+    divergence = _json_safe(identity_reveal_audit())
+
+    base = {
+        "proxy_groups_found": sorted(group_stats.keys()),
+        "qualifying_groups": qualifying,
+        "minimum_events_per_group": MIN_EVENTS_PER_GROUP,
+        "total_override_events": len(events),
+        "group_rates": group_rates,
+        "identity_reveal_divergence": divergence,
+    }
+
+    if len(qualifying) < 2:
+        # Same response shape /override-audit uses, nested under the pair list
+        # so the dashboard can render one consistent empty state.
+        return {
+            **base,
+            "insufficient_data": True,
+            "pairwise_results": [],
+            "insufficient_data_detail": _insufficient_override_audit_payload(
+                qualifying[0] if qualifying else None,
+                None,
+                interpretation=(
+                    f"Only {len(qualifying)} proxy group has at least {MIN_EVENTS_PER_GROUP} recorded "
+                    f"decisions where the system made a recommendation, so no comparison can be run. "
+                    f"A meaningful Fisher's Exact Test requires multiple recorded decisions across both "
+                    f"comparison groups. Never interpret the absence of data as evidence of fairness."
+                ),
+            ),
+        }
+
+    pairwise = []
+    for i in range(len(qualifying)):
+        for j in range(i + 1, len(qualifying)):
+            a, b = qualifying[i], qualifying[j]
+            try:
+                # Same function /override-audit calls; results are not reformatted.
+                # _json_safe for the same numpy.bool_ reason as the single-pair endpoint.
+                result = _json_safe(override_bias_test(events, a, b))
+            except Exception:
+                result = _insufficient_override_audit_payload(
+                    a, b, interpretation="This comparison could not be computed."
+                )
+            result["insufficient_data"] = result.get("flag") == "INSUFFICIENT DATA"
+            if result["insufficient_data"]:
+                result["p_value"] = None  # Never show p=1 as evidence of fairness
+                result.pop("error", None)
+            pairwise.append(result)
+
+    # Significant comparisons first so the dashboard leads with what needs review.
+    pairwise.sort(
+        key=lambda r: (
+            not bool(r.get("is_significant")),
+            r.get("p_value") if r.get("p_value") is not None else 2.0,
+            str(r.get("group_a")),
+        )
+    )
+
+    return {
+        **base,
+        "insufficient_data": False,
+        "pairs_tested": len(pairwise),
+        "significant_pairs": sum(1 for r in pairwise if r.get("is_significant")),
+        "pairwise_results": pairwise,
+    }
+
+
 @app.post("/candidates/bulk")
 async def bulk_upload_candidates(
     candidates_json: Optional[str] = Form(None),
@@ -2591,21 +3903,27 @@ async def bulk_upload_candidates(
     conn = get_conn()
     if clear_existing:
         cursor = conn.cursor()
-        cursor.execute("DELETE FROM candidate_core")
-        cursor.execute("DELETE FROM candidate_audit")
+        # Clear all candidate history, not just the core tables: generated IDs
+        # restart at C01, so leftovers would attach to the new candidates.
+        _clear_tables(cursor, CANDIDATE_HISTORY_TABLES)
         conn.commit()
 
     added_count = 0
-    current_count = conn.execute("SELECT COUNT(*) as c FROM candidate_core").fetchone()["c"]
-    next_idx = current_count + 1
+    flagged_count = 0
+    flagged_candidates = []
+    next_idx = next_candidate_index(conn)
 
     if candidates_json:
         try:
             parsed = json.loads(candidates_json)
             if isinstance(parsed, list):
                 for item in parsed:
-                    cid = item.get("id", f"C{next_idx:02d}")
-                    next_idx += 1
+                    if item.get("id"):
+                        cid = item["id"]
+                    else:
+                        next_idx = max(next_idx, next_candidate_index(conn))
+                        cid = f"C{next_idx:02d}"
+                        next_idx += 1
                     cursor = conn.cursor()
                     cursor.execute(
                         """INSERT OR REPLACE INTO candidate_core 
@@ -2632,6 +3950,7 @@ async def bulk_upload_candidates(
 
     if files:
         for file in files:
+            next_idx = max(next_idx, next_candidate_index(conn))
             cid = f"C{next_idx:02d}"
             next_idx += 1
             filename = file.filename or f"resume_{cid}"
@@ -2654,28 +3973,55 @@ async def bulk_upload_candidates(
                 except Exception:
                     extracted_text = "Plain text resume"
 
+            # Same pre-check as the single-upload path, before skill extraction.
+            integrity = check_parsing_integrity(extracted_text, filename)
+
             cand_dict = extract_candidate_from_text(extracted_text, candidate_id=cid, candidate_name=cand_name)
             cursor = conn.cursor()
             cursor.execute(
-                """INSERT OR REPLACE INTO candidate_core 
-                   (id, skills, years_experience, evidence_snippets, assessment_score, assessment_skill_evidence) 
-                   VALUES (?, ?, ?, ?, ?, ?)""",
+                """INSERT INTO candidate_core 
+                   (id, skills, years_experience, evidence_snippets, assessment_score, assessment_skill_evidence,
+                    parsing_integrity_status, parsing_integrity_reasons) 
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
                 (cid, json.dumps(cand_dict["skills"]), cand_dict["years_experience"],
-                 json.dumps(cand_dict["evidence_snippets"]), 0.85, "{}")
+                 json.dumps(cand_dict["evidence_snippets"]), 0.85, "{}",
+                 integrity["status"], json.dumps(integrity["reasons"]))
             )
             cursor.execute(
-                """INSERT OR REPLACE INTO candidate_audit 
+                """INSERT INTO candidate_audit 
                    (candidate_id, name, email, phone, location, college, college_tier, employment_gap_months, zip_code, identity_revealed) 
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
                 (cid, cand_dict["name"], cand_dict["email"], cand_dict["phone"], cand_dict["location"],
                  cand_dict["college"], cand_dict["college_tier"], cand_dict["employment_gap_months"],
                  cand_dict["zip_code"])
             )
+
+            if integrity["status"] == "LOW_CONFIDENCE":
+                flagged_count += 1
+                flagged_candidates.append({
+                    "candidate_id": cid,
+                    "filename": filename,
+                    "reasons": integrity["reasons"],
+                })
+                cursor.execute(
+                    "INSERT INTO candidate_timeline (candidate_id, step_name, status, description) VALUES (?, ?, ?, ?)",
+                    (cid, "Parsing Integrity Warning", "Flagged", " ".join(integrity["reasons"]))
+                )
+
             added_count += 1
         conn.commit()
 
     conn.close()
-    return {"status": "success", "added_candidates": added_count, "total_candidates": len(load_candidates_from_db())}
+    return {
+        "status": "success",
+        "added_candidates": added_count,
+        "added_count": added_count,
+        # Batch-level summary, so a 50-resume upload surfaces one number rather
+        # than per-candidate flags the recruiter would have to click through.
+        "flagged_count": flagged_count,
+        "flagged_candidates": flagged_candidates,
+        "total_candidates": len(load_candidates_from_db()),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -3118,9 +4464,9 @@ def get_job_selections(job_id: str):
             "selections": []
         }
 
-    # Fetch candidate scoring & audit records
-    candidates = load_candidates_from_db()
-    jd = load_jd_from_db()
+    # Fetch candidate scoring & audit records for this role only
+    candidates = load_candidates_from_db(j_id)
+    jd = load_jd_for_job(j_id)
     criteria = load_evaluation_criteria()
     ranked_list = rank_candidates(candidates, jd, criteria) if candidates and jd else []
     rank_map = {r["candidate_id"]: r for r in ranked_list}
@@ -3451,50 +4797,312 @@ def submit_consent(req_id: int, payload: ConsentPayload):
     return {"status": "success", "message": f"Consent recorded as {consent_str}."}
 
 
-@app.post("/verification/{req_id}/linkedin/connect")
-def connect_linkedin(req_id: int, name: str, email: str):
-    conn = get_conn()
-    cursor = conn.cursor()
-    
-    req = cursor.execute("SELECT * FROM verification_requests WHERE id = ?", (req_id,)).fetchone()
-    if not req:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Verification request not found.")
-        
-    if req["consent_status"] != "Granted":
-        conn.close()
-        raise HTTPException(status_code=400, detail="Candidate consent is required before connecting LinkedIn.")
-        
-    existing = cursor.execute("SELECT * FROM linkedin_verifications WHERE verification_request_id = ?", (req_id,)).fetchone()
+def _record_linkedin_confirmation(
+    cursor,
+    req,
+    name: str,
+    email: str,
+    picture_url: str = "",
+    linkedin_sub: str = "",
+    auth_method: str = "mock",
+    description: str = "LinkedIn Sign-In Confirmed via OpenID Connect.",
+):
+    """
+    Shared write path for a completed LinkedIn sign-in.
+
+    Writes the linkedin_verifications row plus the verification_requests status,
+    verification_audit_events and candidate_timeline entries. Both the legacy
+    manual endpoint and the real OpenID Connect callback funnel through here so
+    the audit trail is identical regardless of how the step was completed.
+
+    DB values (identity_status = 'Verified', event_type = 'LinkedIn Connected')
+    are intentionally left unchanged. Only the human-readable description uses
+    the "Sign-In Confirmed" wording required by LinkedIn's marketing terms.
+    """
+    req_id = req["id"]
+
+    existing = cursor.execute(
+        "SELECT * FROM linkedin_verifications WHERE verification_request_id = ?", (req_id,)
+    ).fetchone()
     if existing:
         cursor.execute(
-            "UPDATE linkedin_verifications SET identity_status = 'Verified', name = ?, email = ?, verified_at = CURRENT_TIMESTAMP WHERE id = ?",
-            (name, email, existing["id"])
+            "UPDATE linkedin_verifications SET identity_status = 'Verified', name = ?, email = ?, "
+            "picture_url = ?, linkedin_sub = ?, auth_method = ?, verified_at = CURRENT_TIMESTAMP WHERE id = ?",
+            (name, email, picture_url, linkedin_sub, auth_method, existing["id"])
         )
     else:
         cursor.execute(
-            "INSERT INTO linkedin_verifications (verification_request_id, candidate_id, provider, identity_status, name, email, verified_at) VALUES (?, ?, 'LinkedIn', 'Verified', ?, ?, CURRENT_TIMESTAMP)",
-            (req_id, req["candidate_id"], name, email)
+            "INSERT INTO linkedin_verifications "
+            "(verification_request_id, candidate_id, provider, identity_status, name, email, "
+            "picture_url, linkedin_sub, auth_method, verified_at) "
+            "VALUES (?, ?, 'LinkedIn', 'Verified', ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)",
+            (req_id, req["candidate_id"], name, email, picture_url, linkedin_sub, auth_method)
         )
-        
+
     cursor.execute(
         "UPDATE verification_requests SET status = 'LinkedIn Connected' WHERE id = ?",
         (req_id,)
     )
-    
+
+    # Audit metadata deliberately records only non-sensitive identity claims.
+    # Access tokens and the client secret are never persisted or logged.
     cursor.execute(
-        "INSERT INTO verification_audit_events (verification_request_id, event_type, actor, metadata) VALUES (?, 'LinkedIn Connected', 'Candidate', ?)",
-        (req_id, json.dumps({"name": name, "email": email}))
+        "INSERT INTO verification_audit_events (verification_request_id, event_type, actor, metadata) "
+        "VALUES (?, 'LinkedIn Connected', 'Candidate', ?)",
+        (req_id, json.dumps({
+            "event": "LinkedIn Sign-In Confirmed",
+            "name": name,
+            "email": email,
+            "linkedin_sub": linkedin_sub,
+            "auth_method": auth_method,
+        }))
     )
 
     cursor.execute(
-        "INSERT INTO candidate_timeline (candidate_id, step_name, status, description, job_id) VALUES (?, ?, ?, ?, ?)",
-        (req["candidate_id"], "LinkedIn Connected", "Completed", "LinkedIn identity confirmed via mock OAuth.", req["job_id"])
+        "INSERT INTO candidate_timeline (candidate_id, step_name, status, description, job_id) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (req["candidate_id"], "LinkedIn Sign-In Confirmed", "Completed", description, req["job_id"])
     )
-    
+
+
+def _load_consented_request(cursor, req_id: int):
+    """Fetch a verification request and enforce the consent gate. Returns the row."""
+    req = cursor.execute("SELECT * FROM verification_requests WHERE id = ?", (req_id,)).fetchone()
+    if not req:
+        raise HTTPException(status_code=404, detail="Verification request not found.")
+    if req["consent_status"] != "Granted":
+        raise HTTPException(status_code=400, detail="Candidate consent is required before connecting LinkedIn.")
+    return req
+
+
+@app.post("/verification/{req_id}/linkedin/connect")
+def connect_linkedin(req_id: int, name: str, email: str):
+    """Legacy/manual path: records a LinkedIn sign-in from supplied values."""
+    conn = get_conn()
+    cursor = conn.cursor()
+
+    try:
+        req = _load_consented_request(cursor, req_id)
+    except HTTPException:
+        conn.close()
+        raise
+
+    _record_linkedin_confirmation(
+        cursor, req, name, email,
+        auth_method="manual",
+        description="LinkedIn Sign-In Confirmed (manually recorded).",
+    )
+
     conn.commit()
     conn.close()
     return {"status": "success", "name": name, "email": email}
+
+
+# ---------------------------------------------------------------------------
+# SIGN IN WITH LINKEDIN USING OPENID CONNECT
+#
+# LinkedIn's docs state this flow "does not verify user identities and should
+# not be marketed as such." It confirms control of a LinkedIn account only.
+# All user-facing copy says "LinkedIn Sign-In Confirmed" / "Account Confirmed".
+# This signal is recorded for audit purposes and is never fed into scoring.
+# ---------------------------------------------------------------------------
+
+def _purge_expired_states(cursor):
+    cursor.execute("DELETE FROM linkedin_oauth_states WHERE expires_at < ?", (time.time(),))
+
+
+def _frontend_redirect(req_id, outcome: str, reason: str = "") -> RedirectResponse:
+    """Build the SPA redirect target for a finished (or failed) sign-in attempt."""
+    params = {"linkedin": outcome}
+    if reason:
+        params["reason"] = reason
+    return RedirectResponse(
+        url=f"{FRONTEND_URL}/hr/verification/{req_id}?{urlencode(params)}",
+        status_code=302,
+    )
+
+
+@app.get("/auth/linkedin/login")
+def linkedin_login(req_id: int):
+    """
+    Begin the OpenID Connect authorization flow for a consented verification request.
+
+    Returns 200 JSON with configured=false when no client credentials are present,
+    so the demo degrades to manual document verification instead of crashing.
+    """
+    conn = get_conn()
+    cursor = conn.cursor()
+
+    try:
+        _load_consented_request(cursor, req_id)
+    except HTTPException:
+        conn.close()
+        raise
+
+    if not linkedin_is_configured():
+        conn.close()
+        return {
+            "configured": False,
+            "message": "LinkedIn sign-in is not configured for this environment. "
+                       "Falling back to manual document verification."
+        }
+
+    state = secrets.token_urlsafe(32)
+    now = time.time()
+
+    _purge_expired_states(cursor)
+    cursor.execute(
+        "INSERT INTO linkedin_oauth_states (state, verification_request_id, created_at, expires_at, used) "
+        "VALUES (?, ?, ?, ?, 0)",
+        (state, req_id, now, now + LINKEDIN_STATE_TTL_SECONDS)
+    )
+    conn.commit()
+    conn.close()
+
+    query = urlencode({
+        "response_type": "code",
+        "client_id": LINKEDIN_CLIENT_ID,
+        "redirect_uri": LINKEDIN_REDIRECT_URI,
+        "scope": LINKEDIN_SCOPE,
+        "state": state,
+    })
+    return RedirectResponse(url=f"{LINKEDIN_AUTH_URL}?{query}", status_code=302)
+
+
+@app.get("/auth/linkedin/callback")
+def linkedin_callback(
+    code: Optional[str] = None,
+    state: Optional[str] = None,
+    error: Optional[str] = None,
+    error_description: Optional[str] = None,
+):
+    """
+    OpenID Connect redirect target. Always redirects back to the SPA - never
+    returns raw JSON and never raises an unhandled 500, since a browser lands here.
+    """
+    conn = get_conn()
+    cursor = conn.cursor()
+
+    # --- Validate state first (CSRF protection). Unknown/expired/reused => reject. ---
+    if not state:
+        conn.close()
+        return _frontend_redirect("unknown", "error", "missing_state")
+
+    _purge_expired_states(cursor)
+    row = cursor.execute(
+        "SELECT * FROM linkedin_oauth_states WHERE state = ?", (state,)
+    ).fetchone()
+
+    if not row or row["used"] or row["expires_at"] < time.time():
+        # Burn the token on any suspicious hit so it cannot be retried.
+        cursor.execute("DELETE FROM linkedin_oauth_states WHERE state = ?", (state,))
+        conn.commit()
+        conn.close()
+        return _frontend_redirect("unknown", "error", "invalid_state")
+
+    req_id = row["verification_request_id"]
+    # Single-use: consume the state immediately, before any network call.
+    cursor.execute("DELETE FROM linkedin_oauth_states WHERE state = ?", (state,))
+    conn.commit()
+
+    # --- Candidate declined on LinkedIn's consent screen, or LinkedIn errored. ---
+    if error or not code:
+        conn.close()
+        return _frontend_redirect(req_id, "error", error or "missing_code")
+
+    req = cursor.execute("SELECT * FROM verification_requests WHERE id = ?", (req_id,)).fetchone()
+    if not req:
+        conn.close()
+        return _frontend_redirect(req_id, "error", "request_not_found")
+    if req["consent_status"] != "Granted":
+        conn.close()
+        return _frontend_redirect(req_id, "error", "consent_not_granted")
+
+    # --- Exchange the authorization code for an access token. ---
+    try:
+        token_res = requests.post(
+            LINKEDIN_TOKEN_URL,
+            data={
+                "grant_type": "authorization_code",
+                "code": code,
+                "client_id": LINKEDIN_CLIENT_ID,
+                "client_secret": LINKEDIN_CLIENT_SECRET,
+                "redirect_uri": LINKEDIN_REDIRECT_URI,
+            },
+            headers={"Content-Type": "application/x-www-form-urlencoded"},
+            timeout=15,
+        )
+    except requests.RequestException:
+        conn.close()
+        return _frontend_redirect(req_id, "error", "token_request_failed")
+
+    if token_res.status_code != 200:
+        # Surface only LinkedIn's error code (e.g. invalid_grant), never the body,
+        # which can echo back request parameters.
+        try:
+            reason = (token_res.json() or {}).get("error") or "token_exchange_failed"
+        except ValueError:
+            reason = "token_exchange_failed"
+        conn.close()
+        return _frontend_redirect(req_id, "error", str(reason)[:64])
+
+    try:
+        access_token = (token_res.json() or {}).get("access_token")
+    except ValueError:
+        access_token = None
+    if not access_token:
+        conn.close()
+        return _frontend_redirect(req_id, "error", "no_access_token")
+
+    # --- Fetch the OIDC userinfo claims. The token is used, never stored or logged. ---
+    try:
+        info_res = requests.get(
+            LINKEDIN_USERINFO_URL,
+            headers={"Authorization": f"Bearer {access_token}"},
+            timeout=15,
+        )
+    except requests.RequestException:
+        conn.close()
+        return _frontend_redirect(req_id, "error", "userinfo_request_failed")
+
+    if info_res.status_code != 200:
+        conn.close()
+        return _frontend_redirect(req_id, "error", "userinfo_failed")
+
+    try:
+        claims = info_res.json() or {}
+    except ValueError:
+        conn.close()
+        return _frontend_redirect(req_id, "error", "userinfo_malformed")
+
+    name = (claims.get("name") or " ".join(
+        x for x in [claims.get("given_name"), claims.get("family_name")] if x
+    ) or "").strip()
+    email = (claims.get("email") or "").strip()
+    picture_url = (claims.get("picture") or "").strip()
+    linkedin_sub = (claims.get("sub") or "").strip()
+
+    if not linkedin_sub:
+        conn.close()
+        return _frontend_redirect(req_id, "error", "missing_subject")
+
+    try:
+        _record_linkedin_confirmation(
+            cursor, req, name, email,
+            picture_url=picture_url,
+            linkedin_sub=linkedin_sub,
+            auth_method="oidc",
+            description="LinkedIn Sign-In Confirmed via OpenID Connect. "
+                        "Confirms control of a LinkedIn account; not an identity verification.",
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        conn.close()
+        return _frontend_redirect(req_id, "error", "persist_failed")
+
+    conn.close()
+    return _frontend_redirect(req_id, "success")
 
 
 @app.post("/verification/{req_id}/document")
@@ -3689,6 +5297,26 @@ def get_verification_status(candidate_id: str, job_id: Optional[str] = "job_001"
     }
     conn.close()
     return res
+
+
+@app.get("/verification/by-request/{req_id}")
+def get_verification_status_by_request(req_id: int):
+    """
+    Same payload as GET /verification/{candidate_id}, addressed by verification
+    request id instead. The SPA's /verification/:id route needs this so a page
+    refresh (or the LinkedIn OAuth redirect landing cold) can rehydrate the
+    candidate verification screen without already knowing the candidate_id.
+    """
+    conn = get_conn()
+    req = conn.execute(
+        "SELECT candidate_id, job_id FROM verification_requests WHERE id = ?", (req_id,)
+    ).fetchone()
+    conn.close()
+
+    if not req:
+        raise HTTPException(status_code=404, detail="Verification request not found.")
+
+    return get_verification_status(req["candidate_id"], req["job_id"])
 
 
 @app.get("/verification/{req_id}/timeline")

@@ -45,6 +45,16 @@ from conflict_detector import (
     get_candidate_conflicts_from_db
 )
 from assessment_bank import generate_assessment_for_jd, score_assessment_submission
+from protected_attributes import (
+    CandidateProtectedAttributes,
+    COMMUNITY_CATEGORIES,
+    DISABILITY_STATUSES,
+    PROTECTED_FIELDS,
+    VERIFICATION_STATUSES,
+    assert_merit_only,
+    build_ai_candidate_payload,
+    resolve_verification_status,
+)
 from nlp_matcher import compute_detailed_semantic_evidence_matches
 from ai.llm_service import (
     analyze_job_description as ai_llm_analyze_jd,
@@ -401,6 +411,36 @@ def init_db():
             used INTEGER DEFAULT 0,
             FOREIGN KEY (verification_request_id) REFERENCES verification_requests(id)
         )
+    """)
+
+    # 17c. Protected Attributes (candidate-declared community / disability).
+    # Deliberately a SEPARATE table from candidate_core: nothing in the merit
+    # pipeline joins it, so these values cannot reach AI, matching, scoring or
+    # ranking. Populated only from what a candidate declares.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS candidate_protected_attributes (
+            candidate_id TEXT PRIMARY KEY,
+            community_category TEXT,
+            community_certificate_ref TEXT,
+            disability_status TEXT,
+            disability_category TEXT,
+            disability_percentage REAL,
+            udid_certificate_ref TEXT,
+            accommodation_request TEXT,
+            consent_given INTEGER DEFAULT 0,
+            verification_status TEXT DEFAULT 'Not provided',
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (candidate_id) REFERENCES candidate_core(id)
+        )
+    """)
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_protected_community
+        ON candidate_protected_attributes (community_category)
+    """)
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_protected_disability
+        ON candidate_protected_attributes (disability_status)
     """)
 
     # 18. Supporting Documents Table
@@ -1557,6 +1597,7 @@ CANDIDATE_HISTORY_TABLES = [
     "ai_reanalysis_audit", "ai_analysis_logs", "resume_evidence", "evidence_conflicts",
     "verification_audit_events", "linkedin_verifications", "supporting_documents",
     "verification_requests", "linkedin_oauth_states",
+    "candidate_protected_attributes",
 ]
 
 
@@ -1847,6 +1888,178 @@ async def candidate_apply(
         "college": cand_parsed.get("college", "State University"),
         "parsing_integrity": integrity,
         "message": "Resume analyzed successfully. Please review the extracted qualifications and continue to the assessment."
+    }
+
+
+# ---------------------------------------------------------------------------
+# PROTECTED ATTRIBUTE ENDPOINTS (compliance / accommodation pipeline)
+#
+# Deliberately separate from every merit endpoint. These values are stored in
+# their own table, are never joined into ranking, blind screening, candidate
+# cards or Gemini payloads, and are only ever populated from what a candidate
+# declares -- nothing here infers them.
+# ---------------------------------------------------------------------------
+
+class ProtectedAttributesIn(BaseModel):
+    """Candidate-declared protected attributes.
+
+    verification_status is intentionally absent: it is system-controlled and a
+    candidate cannot choose it.
+    """
+    community_category: Optional[str] = None
+    community_certificate_ref: Optional[str] = None
+    disability_status: Optional[str] = None
+    disability_category: Optional[str] = None
+    disability_percentage: Optional[float] = None
+    udid_certificate_ref: Optional[str] = None
+    accommodation_request: Optional[str] = None
+    consent_given: bool = False
+
+
+def _protected_row_to_model(row) -> CandidateProtectedAttributes:
+    return CandidateProtectedAttributes(
+        candidate_id=row["candidate_id"],
+        community_category=row["community_category"],
+        community_certificate_ref=row["community_certificate_ref"],
+        disability_status=row["disability_status"],
+        disability_category=row["disability_category"],
+        disability_percentage=row["disability_percentage"],
+        udid_certificate_ref=row["udid_certificate_ref"],
+        accommodation_request=row["accommodation_request"],
+        consent_given=bool(row["consent_given"]),
+        verification_status=row["verification_status"] or "Not provided",
+    )
+
+
+@app.post("/candidate/{candidate_id}/protected-attributes")
+def upsert_protected_attributes(candidate_id: str, payload: ProtectedAttributesIn):
+    """Create or update a candidate's declared protected attributes.
+
+    Consent is required when anything is actually declared. Choosing
+    "Prefer not to disclose" (or leaving fields blank) is always allowed and
+    needs no consent. Nothing is inferred from other candidate data.
+    """
+    conn = get_conn()
+    exists = conn.execute("SELECT id FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
+    if not exists:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found.")
+
+    try:
+        declared = CandidateProtectedAttributes(
+            candidate_id=candidate_id,
+            community_category=payload.community_category,
+            community_certificate_ref=payload.community_certificate_ref,
+            disability_status=payload.disability_status,
+            disability_category=payload.disability_category,
+            disability_percentage=payload.disability_percentage,
+            udid_certificate_ref=payload.udid_certificate_ref,
+            accommodation_request=payload.accommodation_request,
+            consent_given=bool(payload.consent_given),
+            # System-controlled; never taken from the request body.
+            verification_status=resolve_verification_status(
+                payload.community_certificate_ref, payload.udid_certificate_ref
+            ),
+        )
+    except ValueError as e:
+        conn.close()
+        raise HTTPException(status_code=422, detail=str(e))
+
+    if declared.has_declaration() and not declared.consent_given:
+        conn.close()
+        raise HTTPException(
+            status_code=400,
+            detail=("Consent is required to store community or disability information. "
+                    "You may instead select 'Prefer not to disclose'."),
+        )
+
+    conn.execute(
+        """INSERT INTO candidate_protected_attributes
+           (candidate_id, community_category, community_certificate_ref, disability_status,
+            disability_category, disability_percentage, udid_certificate_ref, accommodation_request,
+            consent_given, verification_status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+           ON CONFLICT(candidate_id) DO UPDATE SET
+               community_category = excluded.community_category,
+               community_certificate_ref = excluded.community_certificate_ref,
+               disability_status = excluded.disability_status,
+               disability_category = excluded.disability_category,
+               disability_percentage = excluded.disability_percentage,
+               udid_certificate_ref = excluded.udid_certificate_ref,
+               accommodation_request = excluded.accommodation_request,
+               consent_given = excluded.consent_given,
+               verification_status = excluded.verification_status,
+               updated_at = CURRENT_TIMESTAMP""",
+        (candidate_id, declared.community_category, declared.community_certificate_ref,
+         declared.disability_status, declared.disability_category, declared.disability_percentage,
+         declared.udid_certificate_ref, declared.accommodation_request,
+         1 if declared.consent_given else 0, declared.verification_status)
+    )
+
+    # Compliance trail only; the timeline never records the declared values.
+    conn.execute(
+        "INSERT INTO candidate_timeline (candidate_id, step_name, status, description) VALUES (?, ?, ?, ?)",
+        (candidate_id, "Protected Attributes Declared", "Recorded",
+         "Candidate declaration stored in the compliance pipeline. "
+         "Not used in screening, scoring or ranking.")
+    )
+    conn.commit()
+    conn.close()
+
+    return {
+        "status": "success",
+        "candidate_id": candidate_id,
+        "verification_status": declared.verification_status,
+        "consent_given": declared.consent_given,
+        "message": ("Declaration stored separately from merit evaluation. "
+                    "It is not used to calculate the screening score."),
+    }
+
+
+@app.get("/candidate/{candidate_id}/protected-attributes")
+def get_protected_attributes(candidate_id: str):
+    """Read a candidate's declared protected attributes (compliance use only)."""
+    conn = get_conn()
+    exists = conn.execute("SELECT id FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
+    row = conn.execute(
+        "SELECT * FROM candidate_protected_attributes WHERE candidate_id = ?", (candidate_id,)
+    ).fetchone()
+    conn.close()
+
+    if not exists:
+        raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found.")
+
+    if not row:
+        return {
+            "candidate_id": candidate_id,
+            "declared": False,
+            "verification_status": "Not provided",
+            "attributes": None,
+            "message": "No protected attributes declared for this candidate.",
+        }
+
+    declared = _protected_row_to_model(row)
+    return {
+        "candidate_id": candidate_id,
+        "declared": True,
+        "verification_status": declared.verification_status,
+        "attributes": declared.model_dump(),
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+        "message": "Compliance record. Excluded from screening, scoring and ranking.",
+    }
+
+
+@app.get("/protected-attributes/allowed-values")
+def protected_attribute_options():
+    """Options for the candidate-facing declaration form."""
+    return {
+        "community_categories": list(COMMUNITY_CATEGORIES),
+        "disability_statuses": list(DISABILITY_STATUSES),
+        "verification_statuses": list(VERIFICATION_STATUSES),
+        "protected_fields": sorted(PROTECTED_FIELDS),
+        "notice": ("Optional and confidential. This information is separated from merit "
+                   "evaluation and is not used to calculate your screening score."),
     }
 
 
@@ -2143,7 +2356,12 @@ async def ai_analyze_resume_endpoint(
     jd = load_jd_for_candidate(cand_id) if cand_id else load_jd_for_job(job_id)
     req_skills = jd.required_skills if jd else ["Python", "React", "SQL", "FastAPI", "System Design"]
 
-    # 3. Call Gemini LLM for structured evidence extraction
+    # 3. Call Gemini LLM for structured evidence extraction.
+    #    Guard first: nothing carrying protected attributes may reach Gemini.
+    assert_merit_only(
+        {"candidate_id": cand_id or "C01", "resume_text": sanitized_text, "job_requirements": req_skills},
+        context="Gemini resume analysis",
+    )
     try:
         ai_response = ai_llm_analyze_resume(
             sanitized_text=sanitized_text,
@@ -2225,11 +2443,18 @@ def get_candidate_ai_evidence(candidate_id: str):
     if not c_row:
         raise HTTPException(404, f"Candidate {candidate_id} not found.")
 
-    skills = json.loads(c_row["skills"]) if c_row["skills"] else []
-    evidence_snippets = json.loads(c_row["evidence_snippets"]) if c_row["evidence_snippets"] else []
-    assessment_score = float(c_row["assessment_score"] or 0.85)
-    exp_years = float(c_row["years_experience"] or 0.0)
-    raw_text = c_row["raw_resume_text"] if "raw_resume_text" in c_row.keys() and c_row["raw_resume_text"] else ""
+    # Merit-only payload: explicit allowlist, protected attributes excluded.
+    merit = build_ai_candidate_payload(
+        c_row,
+        skills=json.loads(c_row["skills"]) if c_row["skills"] else [],
+        projects=json.loads(c_row["evidence_snippets"]) if c_row["evidence_snippets"] else [],
+        assessment_score=float(c_row["assessment_score"] or 0.85),
+    )
+    skills = merit["skills"]
+    evidence_snippets = merit["projects"]
+    assessment_score = merit["assessment_score"]
+    exp_years = merit["experience"]
+    raw_text = merit["resume_text"]
 
     req_skills = jd.required_skills if jd else ["Python", "React", "SQL", "FastAPI", "System Design"]
     min_exp = jd.min_experience if jd else 4.0
@@ -2480,9 +2705,15 @@ def ai_skill_intelligence_endpoint(req: SkillIntelligenceRequest):
     if not c_row:
         raise HTTPException(404, f"Candidate {req.candidate_id} not found.")
 
-    skills = json.loads(c_row["skills"]) if c_row["skills"] else []
-    evidence_snippets = json.loads(c_row["evidence_snippets"]) if c_row["evidence_snippets"] else []
-    raw_text = c_row["raw_resume_text"] if "raw_resume_text" in c_row.keys() and c_row["raw_resume_text"] else ""
+    # Merit-only payload before anything is composed for Gemini.
+    merit = build_ai_candidate_payload(
+        c_row,
+        skills=json.loads(c_row["skills"]) if c_row["skills"] else [],
+        projects=json.loads(c_row["evidence_snippets"]) if c_row["evidence_snippets"] else [],
+    )
+    skills = merit["skills"]
+    evidence_snippets = merit["projects"]
+    raw_text = merit["resume_text"]
 
     evidence_str = "\n".join([f"- Skill: {s}" for s in skills] + [f"- {e}" for e in evidence_snippets])
     if raw_text:
@@ -2491,6 +2722,11 @@ def ai_skill_intelligence_endpoint(req: SkillIntelligenceRequest):
     req_skills = jd.required_skills if jd else ["Python", "React", "SQL", "FastAPI", "System Design"]
     title = req.job_title or (jd.title if jd else "Senior Software Engineer")
 
+    assert_merit_only(
+        {"candidate_id": req.candidate_id, "job_title": title,
+         "job_requirements": req_skills, "candidate_evidence": evidence_str},
+        context="Gemini skill intelligence",
+    )
     try:
         res = ai_llm_skill_intelligence(
             candidate_id=req.candidate_id,
@@ -2834,10 +3070,13 @@ def rank(job_id: Optional[str] = None):
         evidence = rec.get("evidence_snippets", [])
 
         # Compute local AI semantic evidence strictly from qualifications (zero identity)
+        # Merit-only payload (explicit allowlist). Protected attributes live in
+        # a separate table and can never enter semantic matching or scoring.
+        merit = build_ai_candidate_payload(rec)
         quals = {
-            "skills": [{"name": s, "evidence": next((e for e in evidence if s.lower() in e.lower()), f"Proficiency in {s}")} for s in rec.get("skills", [])],
-            "experience_years": rec.get("years_experience", 0.0),
-            "projects": [{"summary": sn} for sn in evidence]
+            "skills": [{"name": s, "evidence": next((e for e in merit["projects"] if s.lower() in e.lower()), f"Proficiency in {s}")} for s in merit["skills"]],
+            "experience_years": merit["experience"],
+            "projects": [{"summary": sn} for sn in merit["projects"]]
         }
         match_result = match_candidate_against_job(quals, jd.required_skills, jd.min_experience)
         cid_num = r['candidate_id'].replace('C', '')

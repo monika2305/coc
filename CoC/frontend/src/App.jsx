@@ -236,6 +236,17 @@ export default function App() {
   const [candidateJobLoading, setCandidateJobLoading] = useState(false);
   const [candidateJobNotFound, setCandidateJobNotFound] = useState(false);
   const [candidateStage, setCandidateStage] = useState("apply-form");
+
+  // Reservation & Accommodation (protected attributes). Confidential and stored
+  // through a separate endpoint; never part of the merit/screening payload.
+  const [protCommunity, setProtCommunity] = useState("");
+  const [protCommunityRef, setProtCommunityRef] = useState("");
+  const [protDisabilityStatus, setProtDisabilityStatus] = useState("");
+  const [protDisabilityCategory, setProtDisabilityCategory] = useState("");
+  const [protDisabilityPct, setProtDisabilityPct] = useState("");
+  const [protUdidRef, setProtUdidRef] = useState("");
+  const [protAccommodation, setProtAccommodation] = useState("");
+  const [protConsent, setProtConsent] = useState(false);
   const [candidateName, setCandidateName] = useState("");
   const [candidateEmail, setCandidateEmail] = useState("");
   const [candidatePhone, setCandidatePhone] = useState("");
@@ -842,6 +853,20 @@ export default function App() {
       return;
     }
 
+    // A declaration is anything other than blank / "Prefer not to disclose".
+    const declaredProtected = [protCommunity, protDisabilityStatus].some(
+      (v) => v && v !== "Prefer not to disclose"
+    ) || [protCommunityRef, protDisabilityCategory, protUdidRef, protAccommodation, protDisabilityPct]
+      .some((v) => String(v || "").trim() !== "");
+
+    if (declaredProtected && !protConsent) {
+      showNotification(
+        "Please tick consent to store your reservation / accommodation details, or leave them blank.",
+        "error"
+      );
+      return;
+    }
+
     setCandidateUploading(true);
     const formData = new FormData();
     formData.append("name", candidateName);
@@ -861,6 +886,29 @@ export default function App() {
         setCurrentCandidateId(data.candidate_id);
         setCandidateExtractedData(data);
         showNotification("Resume parsed. Review extracted skills below.", "success");
+
+        // Separate call to the separate compliance endpoint: these values are
+        // never part of the application payload used for screening.
+        if (declaredProtected || protConsent) {
+          try {
+            await fetch(`${API_BASE}/candidate/${data.candidate_id}/protected-attributes`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                community_category: protCommunity || null,
+                community_certificate_ref: protCommunityRef || null,
+                disability_status: protDisabilityStatus || null,
+                disability_category: protDisabilityCategory || null,
+                disability_percentage: protDisabilityPct === "" ? null : Number(protDisabilityPct),
+                udid_certificate_ref: protUdidRef || null,
+                accommodation_request: protAccommodation || null,
+                consent_given: protConsent
+              })
+            });
+          } catch (e) {
+            showNotification("Your application was submitted, but the reservation details could not be saved.", "error");
+          }
+        }
       } else {
         throw new Error("Failed to process resume");
       }
@@ -1757,6 +1805,121 @@ export default function App() {
                         className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
                       />
                     </div>
+                  </div>
+
+
+                  {/* Reservation & Accommodation: optional, confidential, and kept
+                      out of the merit pipeline entirely (separate endpoint + table). */}
+                  <div className="border border-[#E4E7EC] rounded-xl p-4 bg-[#F6F8FC] space-y-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Lock className="w-4 h-4 text-[#4F46E5]" />
+                        <h3 className="text-sm font-bold text-[#172033]">Reservation &amp; Accommodation</h3>
+                      </div>
+                      <p className="text-[11px] text-[#667085] mt-1 leading-relaxed">
+                        Optional and confidential. This information is separated from merit evaluation
+                        and is not used to calculate your screening score.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-[#172033] mb-1">Community Category</label>
+                        <select
+                          value={protCommunity}
+                          onChange={(e) => setProtCommunity(e.target.value)}
+                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        >
+                          <option value="">Select (optional)</option>
+                          <option value="BC">BC</option>
+                          <option value="BCM">BCM</option>
+                          <option value="MBC_DNC">MBC / DNC</option>
+                          <option value="SC">SC</option>
+                          <option value="ST">ST</option>
+                          <option value="Other">Other</option>
+                          <option value="Prefer not to disclose">Prefer not to disclose</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#172033] mb-1">Community Certificate Reference</label>
+                        <input
+                          type="text"
+                          value={protCommunityRef}
+                          onChange={(e) => setProtCommunityRef(e.target.value)}
+                          placeholder="Certificate number / reference"
+                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#172033] mb-1">Disability Status</label>
+                        <select
+                          value={protDisabilityStatus}
+                          onChange={(e) => setProtDisabilityStatus(e.target.value)}
+                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        >
+                          <option value="">Select (optional)</option>
+                          <option value="Yes">Yes</option>
+                          <option value="No">No</option>
+                          <option value="Prefer not to disclose">Prefer not to disclose</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#172033] mb-1">Disability Category</label>
+                        <input
+                          type="text"
+                          value={protDisabilityCategory}
+                          onChange={(e) => setProtDisabilityCategory(e.target.value)}
+                          placeholder="e.g. Locomotor"
+                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#172033] mb-1">Disability Percentage</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={protDisabilityPct}
+                          onChange={(e) => setProtDisabilityPct(e.target.value)}
+                          placeholder="0 - 100"
+                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#172033] mb-1">UDID Certificate Reference</label>
+                        <input
+                          type="text"
+                          value={protUdidRef}
+                          onChange={(e) => setProtUdidRef(e.target.value)}
+                          placeholder="UDID number / reference"
+                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-[#172033] mb-1">Accommodation Request</label>
+                      <textarea
+                        rows={2}
+                        value={protAccommodation}
+                        onChange={(e) => setProtAccommodation(e.target.value)}
+                        placeholder="e.g. Screen reader compatible materials"
+                        className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                      />
+                    </div>
+
+                    <label className="flex items-start gap-2 text-[11px] text-[#334155]">
+                      <input
+                        type="checkbox"
+                        checked={protConsent}
+                        onChange={(e) => setProtConsent(e.target.checked)}
+                        className="mt-0.5"
+                      />
+                      <span>
+                        I consent to GlassBox storing this information for reservation and accommodation
+                        purposes only. It is never shared with the screening AI and never affects my score.
+                      </span>
+                    </label>
                   </div>
 
                   <div>

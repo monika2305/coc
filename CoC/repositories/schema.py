@@ -78,6 +78,15 @@ ORG_SCOPED_TABLES = (
     ("candidate_audit", "defense in depth: PII vault read by candidate_id"),
     ("candidate_timeline", "defense in depth: audit trail read by candidate_id"),
     ("ai_reanalysis_audit", "defense in depth: AI decision history read by candidate_id"),
+    ("evidence_conflicts", "root in practice: reviewed by a client-supplied conflict id"),
+)
+
+# Tables whose organization must be derived from a parent row rather than from
+# the column default, because the default would be wrong for any row that
+# belongs to a different organization. Each entry is:
+#   (table, its fk column, parent table, parent key)
+DERIVED_BACKFILL = (
+    ("evidence_conflicts", "candidate_id", "candidate_core", "id"),
 )
 
 # Child tables and the scoped parent column that reaches them. Used by the
@@ -106,6 +115,7 @@ ORG_INDEXES = (
     ("idx_override_events_org_job", "override_events (organization_id, job_id)"),
     ("idx_protected_attributes_org", "candidate_protected_attributes (organization_id)"),
     ("idx_stability_runs_org", "resume_stability_runs (organization_id, candidate_id)"),
+    ("idx_evidence_conflicts_org", "evidence_conflicts (organization_id, candidate_id)"),
 )
 
 
@@ -152,6 +162,24 @@ def apply_tenancy_schema(cursor):
         )
         if cursor.rowcount and cursor.rowcount > 0:
             report["rows_backfilled"][table] = cursor.rowcount
+
+    # Rows whose true organization comes from a parent, not from the column
+    # default. Run after the plain backfill so it corrects any row the default
+    # placed in the wrong organization, and only where the parent actually says
+    # something different -- it never invents an organization.
+    for table, fk, parent, parent_key in DERIVED_BACKFILL:
+        if table not in tables or parent not in tables:
+            continue
+        cursor.execute(
+            """UPDATE %s SET organization_id = (
+                   SELECT p.organization_id FROM %s p WHERE p.%s = %s.%s)
+               WHERE EXISTS (SELECT 1 FROM %s p WHERE p.%s = %s.%s
+                             AND p.organization_id <> %s.organization_id)"""
+            % (table, parent, parent_key, table, fk,
+               parent, parent_key, table, fk, table)
+        )
+        if cursor.rowcount and cursor.rowcount > 0:
+            report["rows_backfilled"][table + " (derived)"] = cursor.rowcount
 
     for name, target in ORG_INDEXES:
         table = target.split(" ")[0]

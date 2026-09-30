@@ -65,3 +65,32 @@ def next_job_id(conn, ctx) -> str:
     a separate, breaking change and is not part of this phase.
     """
     return "job_%03d" % (count_jobs(conn, ctx) + 1)
+
+
+def get_active_job_description(conn, ctx):
+    """The organization's active job description row (the id = 1 singleton).
+
+    The row is still keyed id = 1 because ``job_descriptions.id`` is a global
+    primary key, so only one organization can hold the active-JD row at a time.
+    That is a known limitation of the current identity scheme, not something
+    this scoping hides: the filter is applied anyway, so an organization that
+    does not own the row sees no JD rather than another organization's.
+    """
+    org_id = require_org(ctx)
+    return conn.execute(
+        "SELECT * FROM job_descriptions WHERE organization_id = ? AND id = 1",
+        (org_id,),
+    ).fetchone()
+
+
+def first_job_id(conn, ctx, default="job_001"):
+    """Fallback job for endpoints that accept an unknown job reference.
+
+    Preserves the previous "pick whatever job exists" behaviour, but confined to
+    this organization so a fallback can never land on another organization's job.
+    """
+    org_id = require_org(ctx)
+    row = conn.execute(
+        "SELECT id FROM job_openings WHERE organization_id = ? LIMIT 1", (org_id,)
+    ).fetchone()
+    return row["id"] if row else default

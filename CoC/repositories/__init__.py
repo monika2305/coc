@@ -37,13 +37,18 @@ primary key, which is a separate breaking migration.
 """
 from . import (  # noqa: F401
     candidates,
+    conflicts,
     demo,
+    feedback,
     jobs,
     organizations,
+    overrides,
     protected_attributes,
     schema,
     selections,
     stability,
+    timeline,
+    verification,
 )
 from .base import (  # noqa: F401
     DEFAULT_ORGANIZATION_ID,
@@ -62,13 +67,18 @@ __all__ = [
     "TenantScopeError",
     "apply_tenancy_schema",
     "candidates",
+    "conflicts",
     "default_org_context",
     "demo",
+    "feedback",
     "jobs",
     "organizations",
+    "overrides",
     "protected_attributes",
     "require_org",
     "schema",
     "selections",
     "stability",
+    "timeline",
+    "verification",
 ]

@@ -94,3 +94,203 @@ def next_candidate_index(conn, ctx) -> int:
         if m:
             highest = max(highest, int(m.group(1)))
     return highest + 1
+
+
+def count_revealed_identities(conn, ctx) -> int:
+    """How many identities this organization has explicitly revealed."""
+    org_id = require_org(ctx)
+    row = conn.execute(
+        """SELECT COUNT(*) AS c FROM candidate_audit
+           WHERE organization_id = ? AND identity_revealed = 1""",
+        (org_id,),
+    ).fetchone()
+    return int(row["c"]) if row else 0
+
+
+def reveal_identity(conn, ctx, candidate_id) -> int:
+    """Mark one candidate's identity as revealed, within this organization."""
+    org_id = require_org(ctx)
+    cursor = conn.cursor()
+    cursor.execute(
+        """UPDATE candidate_audit SET identity_revealed = 1
+           WHERE organization_id = ? AND candidate_id = ?""",
+        (org_id, candidate_id),
+    )
+    return cursor.rowcount
+
+
+def unreveal_all_identities(conn, ctx) -> int:
+    """Reset identity reveal state for this organization only.
+
+    Paired with clearing override history for a clean demo session; scoping it
+    stops one organization's demo reset from un-revealing another's decisions.
+    """
+    org_id = require_org(ctx)
+    cursor = conn.cursor()
+    cursor.execute(
+        "UPDATE candidate_audit SET identity_revealed = 0 WHERE organization_id = ?",
+        (org_id,),
+    )
+    return cursor.rowcount
+
+
+def update_extracted_profile(conn, ctx, candidate_id, *, skills, years_experience,
+                             evidence_snippets, raw_resume_text=None) -> int:
+    """Replace the parsed merit fields for a candidate in this organization.
+
+    Used by re-analysis and by AI resume analysis. The values are produced by
+    the existing extraction pipeline and passed straight through -- no scoring,
+    weighting or ranking decision is made here.
+    """
+    org_id = require_org(ctx)
+    cursor = conn.cursor()
+    if raw_resume_text is None:
+        cursor.execute(
+            """UPDATE candidate_core
+               SET skills = ?, years_experience = ?, evidence_snippets = ?
+               WHERE organization_id = ? AND id = ?""",
+            (skills, years_experience, evidence_snippets, org_id, candidate_id),
+        )
+    else:
+        cursor.execute(
+            """UPDATE candidate_core
+               SET skills = ?, years_experience = ?, evidence_snippets = ?, raw_resume_text = ?
+               WHERE organization_id = ? AND id = ?""",
+            (skills, years_experience, evidence_snippets, raw_resume_text, org_id, candidate_id),
+        )
+    return cursor.rowcount
+
+
+def update_assessment(conn, ctx, candidate_id, *, assessment_score,
+                      assessment_skill_evidence) -> int:
+    """Store an assessment result for a candidate in this organization.
+
+    The score itself is computed by the assessment scorer; this only persists it.
+    """
+    org_id = require_org(ctx)
+    cursor = conn.cursor()
+    cursor.execute(
+        """UPDATE candidate_core
+           SET assessment_score = ?, assessment_skill_evidence = ?
+           WHERE organization_id = ? AND id = ?""",
+        (assessment_score, assessment_skill_evidence, org_id, candidate_id),
+    )
+    return cursor.rowcount
+
+
+def list_identities(conn, ctx):
+    """Every identity-vault row for this organization (audit report use)."""
+    org_id = require_org(ctx)
+    return conn.execute(
+        "SELECT * FROM candidate_audit WHERE organization_id = ?", (org_id,)
+    ).fetchall()
+
+
+def count_revealed_for_job(conn, ctx, job_id) -> int:
+    """Revealed identities among this organization's selections for one job."""
+    org_id = require_org(ctx)
+    row = conn.execute(
+        """SELECT COUNT(*) AS c FROM candidate_audit
+           WHERE organization_id = ? AND identity_revealed = 1
+             AND candidate_id IN (
+                 SELECT candidate_id FROM candidate_selection
+                 WHERE organization_id = ? AND job_id = ?)""",
+        (org_id, org_id, job_id),
+    ).fetchone()
+    return int(row["c"]) if row else 0
+
+
+def list_merit_rows(conn, ctx, columns="*"):
+    """Raw merit rows for this organization.
+
+    ``columns`` is supplied by this codebase only, never by a request. Used by
+    the heatmap and the system evaluation, which need many candidates at once
+    and do their own projection.
+    """
+    org_id = require_org(ctx)
+    return conn.execute(
+        "SELECT %s FROM candidate_core WHERE organization_id = ? ORDER BY id" % columns,
+        (org_id,),
+    ).fetchall()
+
+
+# Sentinel meaning "do not name this column at all", so the table's own default
+# applies. Bulk upload relies on that: it has never set job_id, and naming the
+# column here would change which job a bulk-uploaded candidate belongs to, and
+# therefore which ranking they appear in.
+UNSET = object()
+
+
+def create_candidate(conn, ctx, candidate_id, *, skills, years_experience, evidence_snippets,
+                     assessment_score, assessment_skill_evidence, raw_resume_text=UNSET,
+                     parsing_integrity_status=UNSET, parsing_integrity_reasons=UNSET,
+                     job_id=UNSET, replace=False):
+    """Insert a candidate's merit row for this organization.
+
+    ``replace=True`` maps to INSERT OR REPLACE, which the JSON bulk path uses so
+    a re-upload of the same id overwrites rather than failing.
+    """
+    org_id = require_org(ctx)
+    cols = ["organization_id", "id", "skills", "years_experience", "evidence_snippets",
+            "assessment_score", "assessment_skill_evidence"]
+    vals = [org_id, candidate_id, skills, years_experience, evidence_snippets,
+            assessment_score, assessment_skill_evidence]
+    for name, value in (("raw_resume_text", raw_resume_text),
+                        ("parsing_integrity_status", parsing_integrity_status),
+                        ("parsing_integrity_reasons", parsing_integrity_reasons),
+                        ("job_id", job_id)):
+        if value is not UNSET:
+            cols.append(name)
+            vals.append(value)
+    verb = "INSERT OR REPLACE INTO" if replace else "INSERT INTO"
+    conn.execute(
+        "%s candidate_core (%s) VALUES (%s)"
+        % (verb, ", ".join(cols), ", ".join("?" for _ in cols)),
+        tuple(vals),
+    )
+
+
+def create_identity(conn, ctx, candidate_id, *, name, email, phone, location, college,
+                    college_tier, employment_gap_months, zip_code, identity_revealed=0,
+                    job_id=UNSET, replace=False):
+    """Insert a candidate's identity-vault row for this organization."""
+    org_id = require_org(ctx)
+    cols = ["organization_id", "candidate_id", "name", "email", "phone", "location", "college",
+            "college_tier", "employment_gap_months", "zip_code", "identity_revealed"]
+    vals = [org_id, candidate_id, name, email, phone, location, college,
+            college_tier, employment_gap_months, zip_code, identity_revealed]
+    if job_id is not UNSET:
+        cols.append("job_id")
+        vals.append(job_id)
+    verb = "INSERT OR REPLACE INTO" if replace else "INSERT INTO"
+    conn.execute(
+        "%s candidate_audit (%s) VALUES (%s)"
+        % (verb, ", ".join(cols), ", ".join("?" for _ in cols)),
+        tuple(vals),
+    )
+
+
+def get_assessment_submission(conn, ctx, candidate_id, columns="*"):
+    """A candidate's assessment submission, scoped through the candidate.
+
+    ``assessment_submissions`` has no organization_id of its own: it is reached
+    only by candidate id, and the candidate is resolved here, so the row cannot
+    be read for a candidate outside this organization.
+    """
+    org_id = require_org(ctx)
+    return conn.execute(
+        """SELECT %s FROM assessment_submissions
+           WHERE candidate_id = ? AND candidate_id IN (
+               SELECT id FROM candidate_core WHERE organization_id = ?)""" % columns,
+        (candidate_id, org_id),
+    ).fetchone()
+
+
+def count_assessment_submissions(conn, ctx) -> int:
+    org_id = require_org(ctx)
+    row = conn.execute(
+        """SELECT COUNT(*) AS c FROM assessment_submissions
+           WHERE candidate_id IN (SELECT id FROM candidate_core WHERE organization_id = ?)""",
+        (org_id,),
+    ).fetchone()
+    return int(row["c"]) if row else 0

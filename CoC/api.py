@@ -45,6 +45,7 @@ from conflict_detector import (
     get_candidate_conflicts_from_db
 )
 from assessment_bank import generate_assessment_for_jd, score_assessment_submission
+import resume_stability
 from protected_attributes import (
     CandidateProtectedAttributes,
     COMMUNITY_CATEGORIES,
@@ -55,7 +56,7 @@ from protected_attributes import (
     build_ai_candidate_payload,
     resolve_verification_status,
 )
-from nlp_matcher import compute_detailed_semantic_evidence_matches
+from nlp_matcher import compute_detailed_semantic_evidence_matches, get_embedding_model
 from ai.llm_service import (
     analyze_job_description as ai_llm_analyze_jd,
     analyze_resume as ai_llm_analyze_resume,
@@ -441,6 +442,57 @@ def init_db():
     cursor.execute("""
         CREATE INDEX IF NOT EXISTS idx_protected_disability
         ON candidate_protected_attributes (disability_status)
+    """)
+
+    # 17d. Resume Stability Audit (presentation-perturbation audit).
+    # Separate from candidate_core: an audit never writes to a candidate's
+    # production record. Full resume texts are deliberately not stored here.
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS resume_stability_runs (
+            run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            candidate_id TEXT NOT NULL,
+            job_id TEXT,
+            baseline_score REAL,
+            baseline_rank INTEGER,
+            perturbation_count INTEGER,
+            max_score_delta REAL,
+            max_rank_delta INTEGER,
+            state_flip_count INTEGER,
+            verdict TEXT,
+            pipeline_identity TEXT,
+            model_identity TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (candidate_id) REFERENCES candidate_core(id)
+        )
+    """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS resume_stability_results (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            run_id INTEGER NOT NULL,
+            perturbation_type TEXT,
+            label TEXT,
+            score REAL,
+            score_delta REAL,
+            skill_component_delta REAL,
+            assessment_component_delta REAL,
+            experience_component_delta REAL,
+            rank INTEGER,
+            rank_delta INTEGER,
+            state_flip_count INTEGER,
+            evidence_diff TEXT,
+            skills_added TEXT,
+            skills_removed TEXT,
+            years_experience_delta REAL,
+            content_preserved INTEGER,
+            text_changed INTEGER,
+            error TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (run_id) REFERENCES resume_stability_runs(run_id)
+        )
+    """)
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS idx_stability_runs_candidate
+        ON resume_stability_runs (candidate_id)
     """)
 
     # 18. Supporting Documents Table
@@ -1528,10 +1580,15 @@ def seed_sample():
     for c in data["candidates"]:
         cursor.execute(
             """INSERT INTO candidate_core 
-               (id, job_id, skills, years_experience, evidence_snippets, assessment_score, assessment_skill_evidence) 
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+               (id, job_id, skills, years_experience, evidence_snippets, assessment_score, assessment_skill_evidence,
+                raw_resume_text) 
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
             (c["id"], job_id, json.dumps(c["skills"]), c["years_experience"], json.dumps(c.get("evidence_snippets", [])),
-             float(c.get("assessment_score", 0.85)), json.dumps(c.get("assessment_skill_evidence", {})))
+             float(c.get("assessment_score", 0.85)), json.dumps(c.get("assessment_skill_evidence", {})),
+             # Demo resume text, where the dataset supplies it. Skills, experience
+             # and assessment scores still come from the dataset, so merit values
+             # and rankings are unchanged by this column.
+             c.get("resume_text", ""))
         )
         cursor.execute(
             """INSERT INTO candidate_audit 
@@ -1598,6 +1655,7 @@ CANDIDATE_HISTORY_TABLES = [
     "verification_audit_events", "linkedin_verifications", "supporting_documents",
     "verification_requests", "linkedin_oauth_states",
     "candidate_protected_attributes",
+    "resume_stability_results", "resume_stability_runs",
 ]
 
 
@@ -2422,6 +2480,298 @@ def ai_match_candidate_endpoint(req: CandidateMatchRequest):
         "missing_count": missing_count,
         "unclear_count": unclear_count,
         "requirements": details
+    }
+
+
+# ---------------------------------------------------------------------------
+# RESUME STABILITY AUDIT (candidate-level)
+#
+# Re-runs the existing local extraction + scoring + semantic-matching pipeline
+# over content-preserving perturbations of a candidate's stored resume text, and
+# reports whether the outputs moved.
+#
+# Everything happens in memory. The audit never writes to candidate_core and
+# never calls /reanalyze or /ai/analyze-resume: those mutate production records.
+# Gemini is not used -- the audited pipeline is the deterministic local one.
+# ---------------------------------------------------------------------------
+
+STABILITY_PIPELINE_IDENTITY = "local-deterministic-extraction + semantic-evidence-matching"
+
+
+def _stability_model_identity() -> str:
+    """Which matcher actually backs this run; results are only comparable within one."""
+    try:
+        model = get_embedding_model()
+    except Exception:
+        return "unavailable"
+    if model is None:
+        return "deterministic-nlp-fallback"
+    if isinstance(model, str):
+        return model  # e.g. "TFIDF_FALLBACK"
+    return getattr(model, "name_or_path", None) or "SentenceTransformer(all-MiniLM-L6-v2)"
+
+
+def _evaluate_resume_text(text, *, candidate_id, stored_row, jd, criteria, peers):
+    """Score one version of a resume in memory.
+
+    Extraction, scoring and semantic matching all reuse the existing production
+    functions. Assessment evidence is taken from the stored record because it
+    comes from the assessment, not from the resume text.
+    """
+    parsed = extract_candidate_from_text(text, candidate_id=candidate_id, candidate_name="Candidate")
+
+    candidate = Candidate(
+        id=candidate_id,
+        name="Candidate",
+        skills=parsed["skills"],
+        years_experience=float(parsed["years_experience"] or 0.0),
+        assessment_score=float(stored_row["assessment_score"] or 0.0),
+        assessment_skill_evidence=json.loads(stored_row["assessment_skill_evidence"]) if stored_row["assessment_skill_evidence"] else {},
+    )
+
+    # Rank this in-memory candidate against the candidate's real peers, whose
+    # stored records are read but never modified.
+    ranked = rank_candidates(peers + [candidate], jd, criteria)
+    scored = next(r for r in ranked if r["candidate_id"] == candidate_id)
+
+    matches = compute_detailed_semantic_evidence_matches(
+        required_skills=jd.required_skills,
+        candidate_skills=parsed["skills"],
+        candidate_evidence_snippets=parsed["evidence_snippets"],
+        candidate_raw_text=text,
+    )
+
+    return {
+        "final_score": scored["final_score"],
+        "skill_score": scored["skill_score"],
+        "assessment_score": scored["assessment_score"],
+        "exp_score": scored["exp_score"],
+        "rank": scored["rank"],
+        "skills": parsed["skills"],
+        "years_experience": float(parsed["years_experience"] or 0.0),
+        "states": resume_stability.evidence_state_map(matches),
+    }
+
+
+def _run_resume_stability_audit(candidate_id: str) -> Dict[str, Any]:
+    conn = get_conn()
+    row = conn.execute("SELECT * FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found.")
+
+    # Merit-only payload: the audit obeys the protected attribute firewall too.
+    merit = build_ai_candidate_payload(row)
+    resume_text = merit["resume_text"]
+    if not (resume_text or "").strip():
+        conn.close()
+        return {
+            "candidate_id": candidate_id,
+            "available": False,
+            "message": "Stability audit unavailable — no stored resume text.",
+        }
+
+    job_id = row["job_id"]
+    jd = load_jd_for_job(job_id)
+    if not jd:
+        conn.close()
+        raise HTTPException(status_code=400, detail="No job description available for this candidate.")
+    criteria = load_evaluation_criteria()
+    peers = [c for c in load_candidates_from_db(job_id) if c.id != candidate_id]
+
+    baseline = _evaluate_resume_text(
+        resume_text, candidate_id=candidate_id, stored_row=row, jd=jd, criteria=criteria, peers=peers)
+
+    results = []
+    for perturbation in resume_stability.generate_perturbations(resume_text):
+        if perturbation["error"] or perturbation["text"] is None:
+            results.append({
+                "perturbation_type": perturbation["perturbation_type"],
+                "label": perturbation["label"],
+                "error": perturbation["error"] or "Perturbation produced no text.",
+                "text_changed": False,
+                "content_preserved": None,
+            })
+            continue
+
+        evaluated = _evaluate_resume_text(
+            perturbation["text"], candidate_id=candidate_id, stored_row=row,
+            jd=jd, criteria=criteria, peers=peers)
+        flips = resume_stability.compare_states(baseline["states"], evaluated["states"])
+        delta = resume_stability.skills_delta(baseline["skills"], evaluated["skills"])
+
+        results.append({
+            "perturbation_type": perturbation["perturbation_type"],
+            "label": perturbation["label"],
+            "text_changed": perturbation["changed_text"],
+            "content_preserved": resume_stability.preserves_content(resume_text, perturbation["text"]),
+            "score": evaluated["final_score"],
+            "score_delta": round(evaluated["final_score"] - baseline["final_score"], 4),
+            "skill_component_delta": round(evaluated["skill_score"] - baseline["skill_score"], 4),
+            "assessment_component_delta": round(evaluated["assessment_score"] - baseline["assessment_score"], 4),
+            "experience_component_delta": round(evaluated["exp_score"] - baseline["exp_score"], 4),
+            "rank": evaluated["rank"],
+            "rank_delta": evaluated["rank"] - baseline["rank"],
+            "state_flip_count": len(flips),
+            "evidence_diff": flips,
+            "skills_added": delta["added"],
+            "skills_removed": delta["removed"],
+            "years_experience_delta": round(evaluated["years_experience"] - baseline["years_experience"], 3),
+            "error": None,
+        })
+
+    scored_results = [r for r in results if r.get("error") is None]
+    max_score_delta = max((abs(r["score_delta"]) for r in scored_results), default=0.0)
+    max_rank_delta = max((abs(r["rank_delta"]) for r in scored_results), default=0)
+    total_flips = sum(r["state_flip_count"] for r in scored_results)
+    verdict = resume_stability.verdict_for(max_score_delta, max_rank_delta, total_flips)
+    model_identity = _stability_model_identity()
+
+    cursor = conn.cursor()
+    cursor.execute(
+        """INSERT INTO resume_stability_runs
+           (candidate_id, job_id, baseline_score, baseline_rank, perturbation_count,
+            max_score_delta, max_rank_delta, state_flip_count, verdict,
+            pipeline_identity, model_identity)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (candidate_id, job_id, baseline["final_score"], baseline["rank"], len(results),
+         max_score_delta, max_rank_delta, total_flips, verdict,
+         STABILITY_PIPELINE_IDENTITY, model_identity)
+    )
+    run_id = cursor.lastrowid
+    for r in results:
+        cursor.execute(
+            """INSERT INTO resume_stability_results
+               (run_id, perturbation_type, label, score, score_delta, skill_component_delta,
+                assessment_component_delta, experience_component_delta, rank, rank_delta,
+                state_flip_count, evidence_diff, skills_added, skills_removed,
+                years_experience_delta, content_preserved, text_changed, error)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (run_id, r["perturbation_type"], r["label"], r.get("score"), r.get("score_delta"),
+             r.get("skill_component_delta"), r.get("assessment_component_delta"),
+             r.get("experience_component_delta"), r.get("rank"), r.get("rank_delta"),
+             r.get("state_flip_count"), json.dumps(r.get("evidence_diff", [])),
+             json.dumps(r.get("skills_added", [])), json.dumps(r.get("skills_removed", [])),
+             r.get("years_experience_delta"),
+             None if r.get("content_preserved") is None else int(r["content_preserved"]),
+             int(bool(r.get("text_changed"))), r.get("error"))
+        )
+    conn.commit()
+    conn.close()
+
+    return {
+        "candidate_id": candidate_id,
+        "available": True,
+        "run_id": run_id,
+        "job_id": job_id,
+        "blind_label": f"Candidate #{str(candidate_id).replace('C', '')}",
+        "baseline_score": baseline["final_score"],
+        "baseline_rank": baseline["rank"],
+        "baseline_components": {
+            "skill_evidence_match": baseline["skill_score"],
+            "technical_assessment_score": baseline["assessment_score"],
+            "experience_match_score": baseline["exp_score"],
+        },
+        "perturbation_count": len(results),
+        "max_score_delta": max_score_delta,
+        "max_rank_delta": max_rank_delta,
+        "state_flip_count": total_flips,
+        "verdict": verdict,
+        "interpretation": resume_stability.verdict_interpretation(verdict, len(results)),
+        "pipeline_identity": STABILITY_PIPELINE_IDENTITY,
+        "model_identity": model_identity,
+        "results": results,
+        "disclaimer": ("Measures stability under the presentation perturbations tested here only. "
+                       "A review signal for humans, not a finding of bias or misconduct."),
+    }
+
+
+@app.post("/candidate/{candidate_id}/stability-audit")
+def run_stability_audit(candidate_id: str):
+    """Run a resume stability audit. Read-only with respect to candidate records."""
+    return _run_resume_stability_audit(candidate_id)
+
+
+@app.get("/candidate/{candidate_id}/stability-audit")
+def get_stability_audit(candidate_id: str):
+    """Latest stored stability audit for a candidate, plus earlier run headers."""
+    conn = get_conn()
+    exists = conn.execute("SELECT id, raw_resume_text FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
+    if not exists:
+        conn.close()
+        raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found.")
+
+    run = conn.execute(
+        "SELECT * FROM resume_stability_runs WHERE candidate_id = ? ORDER BY run_id DESC LIMIT 1",
+        (candidate_id,)
+    ).fetchone()
+
+    if not run:
+        has_text = bool((exists["raw_resume_text"] or "").strip())
+        conn.close()
+        return {
+            "candidate_id": candidate_id,
+            "available": False,
+            "has_run": False,
+            "can_run": has_text,
+            "message": ("No stability audit has been run yet."
+                        if has_text else "Stability audit unavailable — no stored resume text."),
+        }
+
+    rows = conn.execute(
+        "SELECT * FROM resume_stability_results WHERE run_id = ? ORDER BY id ASC", (run["run_id"],)
+    ).fetchall()
+    history = conn.execute(
+        """SELECT run_id, verdict, max_score_delta, max_rank_delta, state_flip_count, created_at
+           FROM resume_stability_runs WHERE candidate_id = ? ORDER BY run_id DESC LIMIT 10""",
+        (candidate_id,)
+    ).fetchall()
+    conn.close()
+
+    return {
+        "candidate_id": candidate_id,
+        "available": True,
+        "has_run": True,
+        "can_run": True,
+        "run_id": run["run_id"],
+        "job_id": run["job_id"],
+        "blind_label": f"Candidate #{str(candidate_id).replace('C', '')}",
+        "baseline_score": run["baseline_score"],
+        "baseline_rank": run["baseline_rank"],
+        "perturbation_count": run["perturbation_count"],
+        "max_score_delta": run["max_score_delta"],
+        "max_rank_delta": run["max_rank_delta"],
+        "state_flip_count": run["state_flip_count"],
+        "verdict": run["verdict"],
+        "interpretation": resume_stability.verdict_interpretation(run["verdict"], run["perturbation_count"]),
+        "pipeline_identity": run["pipeline_identity"],
+        "model_identity": run["model_identity"],
+        "created_at": run["created_at"],
+        "results": [
+            {
+                "perturbation_type": r["perturbation_type"],
+                "label": r["label"],
+                "score": r["score"],
+                "score_delta": r["score_delta"],
+                "skill_component_delta": r["skill_component_delta"],
+                "assessment_component_delta": r["assessment_component_delta"],
+                "experience_component_delta": r["experience_component_delta"],
+                "rank": r["rank"],
+                "rank_delta": r["rank_delta"],
+                "state_flip_count": r["state_flip_count"],
+                "evidence_diff": json.loads(r["evidence_diff"]) if r["evidence_diff"] else [],
+                "skills_added": json.loads(r["skills_added"]) if r["skills_added"] else [],
+                "skills_removed": json.loads(r["skills_removed"]) if r["skills_removed"] else [],
+                "years_experience_delta": r["years_experience_delta"],
+                "content_preserved": None if r["content_preserved"] is None else bool(r["content_preserved"]),
+                "text_changed": bool(r["text_changed"]),
+                "error": r["error"],
+            }
+            for r in rows
+        ],
+        "history": [dict(h) for h in history],
+        "disclaimer": ("Measures stability under the presentation perturbations tested here only. "
+                       "A review signal for humans, not a finding of bias or misconduct."),
     }
 
 
@@ -4220,11 +4570,15 @@ async def bulk_upload_candidates(
             cursor.execute(
                 """INSERT INTO candidate_core 
                    (id, skills, years_experience, evidence_snippets, assessment_score, assessment_skill_evidence,
-                    parsing_integrity_status, parsing_integrity_reasons) 
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                    parsing_integrity_status, parsing_integrity_reasons, raw_resume_text) 
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 (cid, json.dumps(cand_dict["skills"]), cand_dict["years_experience"],
                  json.dumps(cand_dict["evidence_snippets"]), 0.85, "{}",
-                 integrity["status"], json.dumps(integrity["reasons"]))
+                 integrity["status"], json.dumps(integrity["reasons"]),
+                 # Retain the extracted text so this candidate can later be
+                 # audited for resume-presentation stability. Nothing else
+                 # reads this column at rank time, so scores are unaffected.
+                 extracted_text)
             )
             cursor.execute(
                 """INSERT INTO candidate_audit 

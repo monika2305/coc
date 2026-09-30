@@ -188,7 +188,13 @@ export default function App() {
   // Decision Inspector Modal
   const [inspectCandidate, setInspectCandidate] = useState(null);
 
-  const [inspectorActiveTab, setInspectorActiveTab] = useState("ai-evidence"); // "ai-evidence" | "decision-logic" | "timeline" | "xray"
+  const [inspectorActiveTab, setInspectorActiveTab] = useState("ai-evidence");
+
+  // Resume Stability Audit (candidate-level). Read-only with respect to the
+  // candidate's production record: the backend evaluates perturbations in memory.
+  const [stabilityData, setStabilityData] = useState(null);
+  const [stabilityLoading, setStabilityLoading] = useState(false);
+  const [stabilityError, setStabilityError] = useState(null); // "ai-evidence" | "decision-logic" | "timeline" | "xray"
   const [candidateEvidenceData, setCandidateEvidenceData] = useState(null);
   const [xrayActive, setXrayActive] = useState(false);
   const [xrayData, setXrayData] = useState(null);
@@ -1452,9 +1458,40 @@ export default function App() {
     }
   };
 
+  const fetchStabilityAudit = async (candidateId) => {
+    setStabilityError(null);
+    try {
+      const res = await fetch(`${API_BASE}/candidate/${candidateId}/stability-audit`);
+      if (res.ok) setStabilityData(await res.json());
+    } catch (e) {
+      /* a previous run simply may not exist yet */
+    }
+  };
+
+  const runStabilityAudit = async (candidateId) => {
+    setStabilityLoading(true);
+    setStabilityError(null);
+    try {
+      const res = await fetch(`${API_BASE}/candidate/${candidateId}/stability-audit`, { method: "POST" });
+      if (!res.ok) {
+        let detail = `Audit failed (HTTP ${res.status})`;
+        try { const b = await res.json(); if (b?.detail) detail = b.detail; } catch (e) { /* non-JSON */ }
+        throw new Error(detail);
+      }
+      setStabilityData(await res.json());
+    } catch (e) {
+      setStabilityError(e?.message || "Could not run the stability audit.");
+    } finally {
+      setStabilityLoading(false);
+    }
+  };
+
   const handleOpenInspector = async (cand) => {
     setInspectCandidate(cand);
     setInspectorActiveTab("ai-evidence");
+    setStabilityData(null);
+    setStabilityError(null);
+    fetchStabilityAudit(cand.candidate_id);
     setXrayActive(false);
     setXrayData(null);
     setCandidateEvidenceData(null);
@@ -4856,6 +4893,16 @@ export default function App() {
               >
                 4. Timeline Audit
               </button>
+              <button
+                onClick={() => setInspectorActiveTab("stability")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                  inspectorActiveTab === "stability"
+                    ? "bg-[#4F46E5] text-white font-semibold"
+                    : "bg-white text-[#334155] hover:bg-[#F8FAFC] border border-[#E4E7EC]"
+                }`}
+              >
+                5. Stability Audit
+              </button>
 
               <div className="ml-auto">
                 {revealedIds.has(inspectCandidate.candidate_id) && revealedIdentitiesMap[inspectCandidate.candidate_id] ? (
@@ -5455,6 +5502,192 @@ export default function App() {
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+
+            {inspectorActiveTab === "stability" && (
+              <div className="p-4 rounded-xl bg-white border border-[#E4E7EC] space-y-4 text-xs">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div>
+                    <h4 className="font-semibold text-[#172033] flex items-center gap-2">
+                      <Scale className="w-4 h-4 text-[#4F46E5]" />
+                      <span>Resume Stability Audit</span>
+                    </h4>
+                    <p className="text-[11px] text-[#667085] mt-0.5 max-w-2xl leading-relaxed">
+                      Re-runs the same evaluation pipeline over presentation-only changes to this
+                      candidate&apos;s resume. The wording and content stay identical, so the outputs should too.
+                      The candidate&apos;s stored record is never modified.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => runStabilityAudit(inspectCandidate.candidate_id)}
+                    disabled={stabilityLoading}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50 shrink-0"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${stabilityLoading ? 'animate-spin' : ''}`} />
+                    <span>{stabilityLoading ? "Running..." : (stabilityData?.has_run || stabilityData?.results ? "Re-run Audit" : "Run Stability Audit")}</span>
+                  </button>
+                </div>
+
+                {stabilityError && (
+                  <div className="p-3 rounded-lg bg-[#FAECEF] border border-[#F1CCD2] flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-[#A82835] mt-0.5 shrink-0" />
+                    <span className="text-[#334155]">{stabilityError}</span>
+                  </div>
+                )}
+
+                {stabilityLoading && (
+                  <div className="py-8 text-center space-y-2">
+                    <RefreshCw className="w-5 h-5 text-[#4F46E5] animate-spin mx-auto" />
+                    <p className="text-[#667085]">
+                      Re-evaluating four presentation perturbations locally. This runs the full pipeline
+                      each time, so it takes a few seconds.
+                    </p>
+                  </div>
+                )}
+
+                {!stabilityLoading && stabilityData && stabilityData.available === false && (
+                  <div className="p-4 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC] flex items-start gap-3">
+                    <Info className="w-5 h-5 text-[#4F46E5] mt-0.5 shrink-0" />
+                    <div>
+                      <span className="block font-semibold text-[#172033]">{stabilityData.message}</span>
+                      {stabilityData.can_run && (
+                        <p className="text-[#667085] mt-0.5">Run the audit to generate results.</p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {!stabilityLoading && stabilityData?.results?.length > 0 && (
+                  <>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="p-3 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Baseline Score</span>
+                        <strong className="text-sm font-mono text-[#4F46E5]">
+                          {Math.round((stabilityData.baseline_score || 0) * 1000) / 10}%
+                        </strong>
+                      </div>
+                      <div className="p-3 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Baseline Rank</span>
+                        <strong className="text-sm font-mono text-[#172033]">#{stabilityData.baseline_rank}</strong>
+                      </div>
+                      <div className="p-3 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Perturbations</span>
+                        <strong className="text-sm font-mono text-[#172033]">{stabilityData.perturbation_count}</strong>
+                      </div>
+                      <div className={`p-3 rounded-xl border ${
+                        stabilityData.verdict === "PASS"
+                          ? "bg-[#EAF4EC] border-[#C3E6C9]"
+                          : "bg-[#F8EDE4] border-[#ECC8AF]"
+                      }`}>
+                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Verdict</span>
+                        <strong className={`text-sm font-mono font-bold ${
+                          stabilityData.verdict === "PASS" ? "text-[#1E4620]" : "text-[#9C5821]"
+                        }`}>{stabilityData.verdict}</strong>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-[#E4E7EC] overflow-hidden">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs border-collapse">
+                          <thead>
+                            <tr className="bg-[#F6F8FC] border-b border-[#E4E7EC] text-[10px] uppercase tracking-wider text-[#667085]">
+                              <th className="text-left py-2.5 px-3 font-semibold">Perturbation</th>
+                              <th className="py-2.5 px-3 font-semibold text-center">Score</th>
+                              <th className="py-2.5 px-3 font-semibold text-center">&Delta; Score</th>
+                              <th className="py-2.5 px-3 font-semibold text-center">Rank</th>
+                              <th className="py-2.5 px-3 font-semibold text-center">&Delta; Rank</th>
+                              <th className="py-2.5 px-3 font-semibold text-center">State Flips</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {stabilityData.results.map((r) => {
+                              const moved = r.error || Math.abs(r.score_delta || 0) >= 0.005 || (r.rank_delta || 0) !== 0 || (r.state_flip_count || 0) > 0;
+                              return (
+                                <tr key={r.perturbation_type} className={`border-b border-[#F1F5F9] last:border-0 ${moved ? "bg-[#FFFBF5]" : ""}`}>
+                                  <td className="py-2 px-3">
+                                    <span className="text-[#334155] font-medium">{r.label}</span>
+                                    {r.content_preserved === false && (
+                                      <span className="block text-[10px] text-[#A82835]">content not preserved — result ignored</span>
+                                    )}
+                                    {r.error && <span className="block text-[10px] text-[#A82835]">{r.error}</span>}
+                                  </td>
+                                  <td className="py-2 px-3 text-center font-mono text-[#172033]">
+                                    {r.score === null || r.score === undefined ? "—" : `${Math.round(r.score * 1000) / 10}%`}
+                                  </td>
+                                  <td className={`py-2 px-3 text-center font-mono font-bold ${
+                                    Math.abs(r.score_delta || 0) >= 0.005 ? "text-[#9C5821]" : "text-[#667085]"
+                                  }`}>
+                                    {r.score_delta === null || r.score_delta === undefined ? "—" : (r.score_delta > 0 ? "+" : "") + (Math.round(r.score_delta * 1000) / 10) + "%"}
+                                  </td>
+                                  <td className="py-2 px-3 text-center font-mono text-[#172033]">
+                                    {r.rank === null || r.rank === undefined ? "—" : `#${r.rank}`}
+                                  </td>
+                                  <td className={`py-2 px-3 text-center font-mono font-bold ${
+                                    (r.rank_delta || 0) !== 0 ? "text-[#9C5821]" : "text-[#667085]"
+                                  }`}>
+                                    {r.rank_delta === null || r.rank_delta === undefined ? "—" : (r.rank_delta > 0 ? "+" : "") + r.rank_delta}
+                                  </td>
+                                  <td className={`py-2 px-3 text-center font-mono font-bold ${
+                                    (r.state_flip_count || 0) > 0 ? "text-[#9C5821]" : "text-[#667085]"
+                                  }`}>
+                                    {r.state_flip_count === null || r.state_flip_count === undefined ? "—" : r.state_flip_count}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="p-3 rounded-xl bg-white border border-[#E4E7EC]">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Maximum &Delta; Score</span>
+                        <strong className="text-sm font-mono text-[#172033]">
+                          {Math.round((stabilityData.max_score_delta || 0) * 1000) / 10}%
+                        </strong>
+                      </div>
+                      <div className="p-3 rounded-xl bg-white border border-[#E4E7EC]">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Maximum &Delta; Rank</span>
+                        <strong className="text-sm font-mono text-[#172033]">{stabilityData.max_rank_delta}</strong>
+                      </div>
+                      <div className="p-3 rounded-xl bg-white border border-[#E4E7EC]">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">State Flips</span>
+                        <strong className="text-sm font-mono text-[#172033]">{stabilityData.state_flip_count}</strong>
+                      </div>
+                      <div className={`p-3 rounded-xl border ${
+                        stabilityData.verdict === "PASS" ? "bg-[#EAF4EC] border-[#C3E6C9]" : "bg-[#F8EDE4] border-[#ECC8AF]"
+                      }`}>
+                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Verdict</span>
+                        <strong className={`text-sm font-mono font-bold ${
+                          stabilityData.verdict === "PASS" ? "text-[#1E4620]" : "text-[#9C5821]"
+                        }`}>{stabilityData.verdict}</strong>
+                      </div>
+                    </div>
+
+                    {stabilityData.results.some((r) => (r.state_flip_count || 0) > 0) && (
+                      <div className="p-3 rounded-xl bg-[#F8EDE4] border border-[#ECC8AF] space-y-1">
+                        <span className="font-semibold text-[#9C5821]">Requirement evidence that changed</span>
+                        {stabilityData.results.filter((r) => (r.evidence_diff || []).length > 0).map((r) => (
+                          <div key={r.perturbation_type} className="text-[11px] text-[#334155]">
+                            <strong>{r.label}:</strong>{" "}
+                            {r.evidence_diff.map((d) => `${d.requirement} ${d.from} → ${d.to}`).join("; ")}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <p className="text-[11px] text-[#667085] leading-relaxed border-t border-[#E4E7EC] pt-2">
+                      {stabilityData.interpretation}
+                    </p>
+                    <p className="text-[10px] text-[#667085] font-mono">
+                      Pipeline: {stabilityData.pipeline_identity} &bull; Model: {stabilityData.model_identity}
+                      {stabilityData.created_at ? ` • ${stabilityData.created_at}` : ""}
+                    </p>
+                  </>
+                )}
               </div>
             )}
 

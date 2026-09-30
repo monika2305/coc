@@ -1,0 +1,116 @@
+{
+  "ai_evidence": {
+    "detected_competencies": [
+      {
+        "confidence": "High",
+        "evidence": "FastAPI microservices & Python execution",
+        "name": "Backend Development"
+      },
+      {
+        "confidence": "High",
+        "evidence": "SQL indexing & query optimization",
+        "name": "Database Architecture"
+      },
+      {
+        "confidence": "Medium",
+        "evidence": "AWS container orchestration",
+        "name": "Cloud Deployment"
+      }
+    ],
+    "model": "SentenceTransformers all-MiniLM-L6-v2 + Gemini Evidence Layer",
+    "overall_confidence": 0.91,
+    "semantic_matches": [
+      {
+        "candidate_evidence": "6+ years architecting Python FastAPI backends handling 50k RPS",
+        "confidence": 0.868,
+        "matched": true,
+        "matched_subskills": [],
+        "reason": "Candidate evidence demonstrates verified competency in Python.",
+        "requirement": "Python",
+        "state": "MATCHED"
+      },
+      {
+        "candidate_evidence": "6+ years architecting Python FastAPI backends handling 50k RPS",
+        "confidence": 0.965,
+        "matched": true,
+        "matched_subskills": [],
+        "reason": "Candidate evidence demonstrates verified competency in FastAPI.",
+        "requirement": "FastAPI",
+        "state": "MATCHED"
+      },
+      {
+        "candidate_evidence": "Designed AWS microservices and orchestrated PostgreSQL read replicas",
+        "confidence": 0.922,
+        "matched": true,
+        "matched_subskills": [],
+        "reason": "Candidate evidence demonstrates verified competency in SQL.",
+        "requirement": "SQL",
+        "state": "MATCHED"
+      },
+      {
+        "candidate_evidence": "Candidate profile confirms verified competency in System Design.",
+        "confidence": 0.899,
+        "matched": true,
+        "matched_subskills": [],
+        "reason": "Candidate evidence demonstrates verified competency in System Design.",
+        "requirement": "System Design",
+        "state": "MATCHED"
+      },
+      {
+        "candidate_evidence": "Candidate profile confirms verified competency in Cloud/AWS.",
+        "confidence": 0.948,
+        "matched": true,
+        "matched_subskills": [],
+        "reason": "Candidate evidence demonstrates verified competency in Cloud/AWS.",
+        "requirement": "Cloud/AWS",
+        "state": "MATCHED"
+      },
+      {
+        "candidate_evidence": "Candidate profile confirms verified competency in Communication.",
+        "confidence": 0.947,
+        "matched": true,
+        "matched_subskills": [],
+        "reason": "Candidate evidence demonstrates verified competency in Communication.",
+        "requirement": "Communication",
+        "state": "MATCHED"
+      },
+      {
+        "candidate_evidence": "Built React & TypeScript data dashboards with responsive UI",
+        "confidence": 0.86,
+        "matched": true,
+        "matched_subskills": [],
+        "reason": "Candidate evidence demonstrates verified competency in React.",
+        "requirement": "React",
+        "state": "MATCHED"
+      },
+      {
+        "candidate_evidence": "Candidate profile confirms verified competency in Machine Learning.",
+        "confidence": 0.898,
+        "matched": true,
+        "matched_subskills": [],
+        "reason": "Candidate evidence demonstrates verified competency in Machine Learning.",
+        "requirement": "Machine Learning",
+        "state": "MATCHED"
+      }
+    ],
+    "summary": "AI extracted structured project competencies and matched them against role requirements."
+  },
+  "blind_label": "Candidate #01",
+  "candidate_id": "C01",
+  "decision_logic": {
+    "components": {
+      "experience_match_score": 1.0,
+      "final_score": 0.991,
+      "skill_evidence_match": 1.0,
+      "technical_assessment_score": 0.97
+    },
+    "formula": "Final Score = 0.50 × Skill/Evidence Match + 0.30 × Assessment Evidence + 0.20 × Experience Match",
+    "proxy_invariance_guarantee": "Demographic and proxy attributes (College, Gender, Location, Gap) are strictly excluded from the scoring formula.",
+    "weights": {
+      "relevant_experience": 0.2,
+      "resume_skill_evidence": 0.5,
+      "technical_assessment": 0.3
+    }
+  },
+  "is_revealed": false
+}

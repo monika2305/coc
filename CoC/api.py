@@ -67,6 +67,15 @@ from ai.llm_service import (
 )
 from ai.schemas import SkillIntelligenceRequest, FeedbackSubmissionRequest
 
+# Tenant-scoped data access. Every organization's records live in one database,
+# so reads and writes of tenant-owned tables go through this package, which
+# requires an organization context and never falls back to a global query.
+# Authentication does not exist yet, so handlers act for the single default
+# organization and say so by calling default_org_context(); those call sites are
+# exactly the ones that will take a real authenticated organization later.
+import repositories
+from repositories import OrgContext, TenantScopeError, default_org_context
+
 # Database path configuration
 db_url_env = os.getenv("DATABASE_URL")
 if db_url_env:
@@ -553,6 +562,11 @@ def init_db():
         except sqlite3.OperationalError:
             pass
 
+    # Tenancy: organizations table, the single default organization,
+    # organization_id on every tenant-owned root table, and the backfill.
+    # Idempotent and non-destructive, so it is safe on every start.
+    repositories.apply_tenancy_schema(cursor)
+
     # Ensure evaluation criteria row exists
     cursor.execute("INSERT OR IGNORE INTO evaluation_criteria (id, weight_resume, weight_assessment, weight_experience, is_locked) VALUES (1, 0.50, 0.30, 0.20, 1)")
 
@@ -980,33 +994,40 @@ def load_evaluation_criteria() -> EvaluationCriteria:
     )
 
 
-def load_candidates_from_db(job_id: Optional[str] = None) -> List[Candidate]:
-    """Load candidates for scoring.
+def load_candidates_from_db(job_id: Optional[str] = None,
+                            ctx: Optional[OrgContext] = None) -> List[Candidate]:
+    """Load candidates for scoring, for one organization.
 
     With job_id, only that role's applicants are returned (matched by the job's id
     or job_code, since both forms have been stored historically). Without it, all
-    candidates are returned, as before.
+    of the organization's candidates are returned, as before.
+
+    The organization filter is unconditional: there is no argument combination
+    that loads candidates across organizations into a ranking. Scoring itself is
+    untouched -- this only decides which rows are eligible to be scored.
     """
     conn = get_conn()
+    ctx = ctx or default_org_context()
+    org_id = repositories.require_org(ctx)
     cursor = conn.cursor()
     query = """
-        SELECT 
+        SELECT
             c.id, c.skills, c.years_experience, c.evidence_snippets,
             c.assessment_score, c.assessment_skill_evidence,
             a.name, a.email, a.phone, a.location, a.college, a.college_tier,
             a.employment_gap_months, a.zip_code, a.identity_revealed
         FROM candidate_core c
-        LEFT JOIN candidate_audit a ON c.id = a.candidate_id
+        LEFT JOIN candidate_audit a
+               ON c.id = a.candidate_id AND a.organization_id = c.organization_id
+        WHERE c.organization_id = ?
     """
-    params: tuple = ()
+    params: tuple = (org_id,)
     if job_id:
-        job_row = cursor.execute(
-            "SELECT id, job_code FROM job_openings WHERE id = ? OR job_code = ?", (job_id, job_id)
-        ).fetchone()
+        job_row = repositories.jobs.get_job(conn, ctx, job_id)
         keys = {job_id} | ({job_row["id"], job_row["job_code"]} if job_row else set())
         keys.discard(None)
-        query += " WHERE c.job_id IN (%s)" % ",".join("?" for _ in keys)
-        params = tuple(sorted(keys))
+        query += " AND c.job_id IN (%s)" % ",".join("?" for _ in keys)
+        params = (org_id,) + tuple(sorted(keys))
     rows = cursor.execute(query, params).fetchall()
     conn.close()
 
@@ -1029,19 +1050,24 @@ def load_candidates_from_db(job_id: Optional[str] = None) -> List[Candidate]:
     return candidates
 
 
-def load_candidate_records_dict() -> Dict[str, Dict[str, Any]]:
+def load_candidate_records_dict(ctx: Optional[OrgContext] = None) -> Dict[str, Dict[str, Any]]:
+    """Candidate display/evidence records for one organization, keyed by candidate id."""
     conn = get_conn()
+    ctx = ctx or default_org_context()
+    org_id = repositories.require_org(ctx)
     cursor = conn.cursor()
     rows = cursor.execute("""
-        SELECT 
+        SELECT
             c.id, c.skills, c.years_experience, c.evidence_snippets,
             c.assessment_score, c.assessment_skill_evidence,
             c.parsing_integrity_status, c.parsing_integrity_reasons,
             a.name, a.email, a.phone, a.location, a.college, a.college_tier,
             a.employment_gap_months, a.zip_code, a.identity_revealed
         FROM candidate_core c
-        LEFT JOIN candidate_audit a ON c.id = a.candidate_id
-    """).fetchall()
+        LEFT JOIN candidate_audit a
+               ON c.id = a.candidate_id AND a.organization_id = c.organization_id
+        WHERE c.organization_id = ?
+    """, (org_id,)).fetchall()
     conn.close()
 
     records = {}
@@ -1085,13 +1111,22 @@ def load_jd_from_db() -> Optional[JobDescription]:
     )
 
 
-def load_jd_for_job(job_ref: Optional[str]) -> Optional[JobDescription]:
+def find_job_row(conn, job_ref, ctx: Optional[OrgContext] = None):
+    """Look up a job opening by id or job_code, scoped to one organization.
+
+    Every endpoint that resolves a client-supplied job reference goes through
+    here, so a job belonging to another organization is simply not found. Until
+    sign-in exists the organization is the default one.
+    """
+    return repositories.jobs.get_job(conn, ctx or default_org_context(), job_ref)
+
+
+def load_jd_for_job(job_ref: Optional[str],
+                    ctx: Optional[OrgContext] = None) -> Optional[JobDescription]:
     """The JobDescription for one opening (by id or job_code); falls back to the global JD."""
     if job_ref:
         conn = get_conn()
-        row = conn.execute(
-            "SELECT * FROM job_openings WHERE id = ? OR job_code = ?", (job_ref, job_ref)
-        ).fetchone()
+        row = repositories.jobs.get_job(conn, ctx or default_org_context(), job_ref)
         conn.close()
         if row:
             return JobDescription(
@@ -1102,17 +1137,20 @@ def load_jd_for_job(job_ref: Optional[str]) -> Optional[JobDescription]:
     return load_jd_from_db()
 
 
-def load_jd_for_candidate(candidate_id: str) -> Optional[JobDescription]:
+def load_jd_for_candidate(candidate_id: str,
+                          ctx: Optional[OrgContext] = None) -> Optional[JobDescription]:
     """The JobDescription for the role this candidate applied to."""
+    ctx = ctx or default_org_context()
     conn = get_conn()
-    row = conn.execute("SELECT job_id FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
+    row = repositories.candidates.get_candidate(conn, ctx, candidate_id)
     conn.close()
-    return load_jd_for_job(row["job_id"] if row else None)
+    return load_jd_for_job(row["job_id"] if row else None, ctx)
 
 
-def candidate_job_id(candidate_id: str) -> Optional[str]:
+def candidate_job_id(candidate_id: str, ctx: Optional[OrgContext] = None) -> Optional[str]:
+    ctx = ctx or default_org_context()
     conn = get_conn()
-    row = conn.execute("SELECT job_id FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
+    row = repositories.candidates.get_candidate(conn, ctx, candidate_id)
     conn.close()
     return row["job_id"] if row else None
 
@@ -1527,9 +1565,17 @@ def seed_sample():
     conn = get_conn()
     cursor = conn.cursor()
 
-    # Clear every table of candidate history, not just the ones seeded below,
-    # so reseeded C01..C20 start clean. Job-level question banks are left alone.
-    _clear_tables(cursor, CANDIDATE_HISTORY_TABLES + ["job_descriptions", "job_openings"])
+    # Clear every table of candidate history for THIS organization, not just the
+    # ones seeded below, so reseeded C01..C20 start clean. Job-level question
+    # banks are left alone, and another organization's data is never touched.
+    ctx = default_org_context()
+    try:
+        repositories.demo.clear_organization_data(
+            conn, ctx, include_jobs=True, include_job_question_banks=False
+        )
+    except repositories.demo.DemoResetRefused as e:
+        conn.close()
+        raise HTTPException(status_code=409, detail=str(e))
 
     # Seed initial quality feedback events + 1 flagged proxy bias item for demonstration
     sample_feedbacks = [
@@ -1543,9 +1589,10 @@ def seed_sample():
     ]
     for fb in sample_feedbacks:
         cursor.execute(
-            """INSERT INTO ai_feedback (candidate_id, job_id, feedback_type, ai_feature, target, rating, comment, corrected_value, status, bias_flag_reason)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            fb
+            """INSERT INTO ai_feedback (organization_id, candidate_id, job_id, feedback_type, ai_feature, target,
+                                       rating, comment, corrected_value, status, bias_flag_reason)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (ctx.organization_id,) + tuple(fb)
         )
 
     # Job 1: Senior Backend Engineer (GH-2026-001)
@@ -1553,13 +1600,15 @@ def seed_sample():
     job_id = "job_001"
     job_code = "GH-2026-001"
     cursor.execute(
-        "INSERT INTO job_descriptions (id, title, required_skills, min_experience) VALUES (1, ?, ?, ?)",
-        ("Senior Backend Engineer", json.dumps(["Python", "FastAPI", "SQL", "System Design", "Cloud/AWS", "Communication", "React", "Machine Learning"]), jd_data["min_experience"])
+        """INSERT INTO job_descriptions (organization_id, id, title, required_skills, min_experience)
+           VALUES (?, 1, ?, ?, ?)""",
+        (ctx.organization_id, "Senior Backend Engineer", json.dumps(["Python", "FastAPI", "SQL", "System Design", "Cloud/AWS", "Communication", "React", "Machine Learning"]), jd_data["min_experience"])
     )
     cursor.execute(
-        """INSERT INTO job_openings (id, job_code, title, description, required_skills, preferred_skills, min_experience, status)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'Open')""",
-        (job_id, job_code, "Senior Backend Engineer",
+        """INSERT INTO job_openings (organization_id, id, job_code, title, description, required_skills,
+                                    preferred_skills, min_experience, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Open')""",
+        (ctx.organization_id, job_id, job_code, "Senior Backend Engineer",
          "Senior Backend Engineer opening focusing on high-concurrency FastAPI microservices, PostgreSQL architectures, and distributed systems.",
          json.dumps(["Python", "FastAPI", "SQL", "System Design", "Cloud/AWS", "Communication", "React", "Machine Learning"]),
          json.dumps(["Docker", "Kubernetes", "GraphQL", "Redis"]), 4.0)
@@ -1569,21 +1618,22 @@ def seed_sample():
     ml_skills = ["Python", "PyTorch", "Machine Learning", "Natural Language Processing", "Model Deployment", "ML Pipelines"]
     ml_pref = ["Transformers", "Embeddings", "FastAPI", "Docker", "AWS", "MLOps"]
     cursor.execute(
-        """INSERT INTO job_openings (id, job_code, title, description, required_skills, preferred_skills, min_experience, status)
-           VALUES ('job_002', 'GH-2026-002', 'Machine Learning Engineer',
+        """INSERT INTO job_openings (organization_id, id, job_code, title, description, required_skills,
+                                    preferred_skills, min_experience, status)
+           VALUES (?, 'job_002', 'GH-2026-002', 'Machine Learning Engineer',
            'We are looking for a Machine Learning Engineer to design, develop, deploy, and maintain production machine learning systems. Strong Python, PyTorch, NLP, model evaluation, and serving pipelines required.',
            ?, ?, 3.0, 'Open')""",
-        (json.dumps(ml_skills), json.dumps(ml_pref))
+        (ctx.organization_id, json.dumps(ml_skills), json.dumps(ml_pref))
     )
 
     # All candidates in the screening pipeline start 100% BLIND (identity_revealed = 0)
     for c in data["candidates"]:
         cursor.execute(
-            """INSERT INTO candidate_core 
-               (id, job_id, skills, years_experience, evidence_snippets, assessment_score, assessment_skill_evidence,
-                raw_resume_text) 
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-            (c["id"], job_id, json.dumps(c["skills"]), c["years_experience"], json.dumps(c.get("evidence_snippets", [])),
+            """INSERT INTO candidate_core
+               (organization_id, id, job_id, skills, years_experience, evidence_snippets, assessment_score,
+                assessment_skill_evidence, raw_resume_text)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (ctx.organization_id, c["id"], job_id, json.dumps(c["skills"]), c["years_experience"], json.dumps(c.get("evidence_snippets", [])),
              float(c.get("assessment_score", 0.85)), json.dumps(c.get("assessment_skill_evidence", {})),
              # Demo resume text, where the dataset supplies it. Skills, experience
              # and assessment scores still come from the dataset, so merit values
@@ -1591,25 +1641,29 @@ def seed_sample():
              c.get("resume_text", ""))
         )
         cursor.execute(
-            """INSERT INTO candidate_audit 
-               (candidate_id, job_id, name, email, phone, location, college, college_tier, employment_gap_months, zip_code, identity_revealed) 
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
-            (c["id"], job_id, c["name"], c.get("email", ""), c.get("phone", ""), c.get("location", ""),
+            """INSERT INTO candidate_audit
+               (organization_id, candidate_id, job_id, name, email, phone, location, college, college_tier,
+                employment_gap_months, zip_code, identity_revealed)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+            (ctx.organization_id, c["id"], job_id, c["name"], c.get("email", ""), c.get("phone", ""), c.get("location", ""),
              c.get("college", "State University"), c.get("college_tier", "tier2"),
              c.get("employment_gap_months", 0), c.get("zip_code", "zip_94103"))
         )
         # Log initial timeline
         cursor.execute(
-            "INSERT INTO candidate_timeline (candidate_id, job_id, step_name, status, description) VALUES (?, ?, ?, ?, ?)",
-            (c["id"], job_id, "Resume Submitted", "Complete", "Resume parsed and technical qualifications extracted.")
+            """INSERT INTO candidate_timeline (organization_id, candidate_id, job_id, step_name, status, description)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (ctx.organization_id, c["id"], job_id, "Resume Submitted", "Complete", "Resume parsed and technical qualifications extracted.")
         )
         cursor.execute(
-            "INSERT INTO candidate_timeline (candidate_id, job_id, step_name, status, description) VALUES (?, ?, ?, ?, ?)",
-            (c["id"], job_id, "Identity Masked", "Active", "Identity attributes isolated in secure vault for blind review.")
+            """INSERT INTO candidate_timeline (organization_id, candidate_id, job_id, step_name, status, description)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (ctx.organization_id, c["id"], job_id, "Identity Masked", "Active", "Identity attributes isolated in secure vault for blind review.")
         )
         cursor.execute(
-            "INSERT INTO candidate_timeline (candidate_id, job_id, step_name, status, description) VALUES (?, ?, ?, ?, ?)",
-            (c["id"], job_id, "Assessment Completed", "Complete", f"Role assessment completed with {int(c.get('assessment_score', 0.85)*100)}% evidence score.")
+            """INSERT INTO candidate_timeline (organization_id, candidate_id, job_id, step_name, status, description)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (ctx.organization_id, c["id"], job_id, "Assessment Completed", "Complete", f"Role assessment completed with {int(c.get('assessment_score', 0.85)*100)}% evidence score.")
         )
 
 
@@ -1631,50 +1685,42 @@ def seed_sample():
     }
 
 
-def next_candidate_index(conn) -> int:
+def next_candidate_index(conn, ctx: Optional[OrgContext] = None) -> int:
     """Next free numeric suffix for a generated candidate ID (C01, C02, ...).
 
-    Uses the highest existing C<number> rather than the row count, so gaps or
-    explicitly numbered imports can never cause a generated ID to collide.
+    Delegates to the candidate repository so ID generation is scoped to one
+    organization. The rule itself is unchanged: highest existing C<number> plus
+    one, never a row count, so gaps or explicitly numbered imports cannot cause
+    a generated ID to collide.
     """
-    highest = 0
-    for row in conn.execute("SELECT id FROM candidate_core").fetchall():
-        m = re.fullmatch(r"C(\d+)", row["id"] or "")
-        if m:
-            highest = max(highest, int(m.group(1)))
-    return highest + 1
+    return repositories.candidates.next_candidate_index(conn, ctx or default_org_context())
 
 
-# Tables holding history that belongs to a specific candidate. Candidate IDs are
-# reused across resets/seeds, so all of these must be cleared together or a new
-# candidate silently inherits an old candidate's consent, sign-in and decisions.
-CANDIDATE_HISTORY_TABLES = [
-    "candidate_core", "candidate_audit", "candidate_timeline", "candidate_selection",
-    "override_events", "assessment_submissions", "assessment_results", "ai_feedback",
-    "ai_reanalysis_audit", "ai_analysis_logs", "resume_evidence", "evidence_conflicts",
-    "verification_audit_events", "linkedin_verifications", "supporting_documents",
-    "verification_requests", "linkedin_oauth_states",
-    "candidate_protected_attributes",
-    "resume_stability_results", "resume_stability_runs",
-]
-
-
-def _clear_tables(cursor, tables):
-    """DELETE from each table, skipping any not created yet (some are created lazily)."""
-    existing = {r[0] for r in cursor.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
-    for table in tables:
-        if table in existing:
-            cursor.execute(f"DELETE FROM {table}")
+# Clearing candidate history is no longer done here. It happens in
+# repositories.demo.clear_organization_data, which carries an organization id,
+# deletes child rows through their scoped parent, and refuses to run against a
+# non-demo organization. The unscoped "DELETE FROM <every table>" helper that
+# used to live here was removed on purpose: keeping it would leave an easy way
+# to bypass the tenancy chokepoint and empty every organization at once.
 
 
 @app.post("/reset")
 def reset_database():
-    """Wipes all jobs, candidates, decisions, overrides, and timeline for a fresh assessment."""
+    """Clears the demo organization's jobs, candidates, decisions, overrides and timeline.
+
+    This is scoped to one organization. It used to run bare DELETE statements,
+    which meant "empty the whole database" regardless of who asked -- with more
+    than one organization sharing the database that is data loss, so the delete
+    now carries an organization id and refuses to run against an organization
+    that is not flagged as a demo one.
+    """
     conn = get_conn()
-    cursor = conn.cursor()
-    _clear_tables(cursor, CANDIDATE_HISTORY_TABLES + [
-        "job_descriptions", "job_openings", "job_requirements", "assessment_questions",
-    ])
+    ctx = default_org_context()
+    try:
+        repositories.demo.clear_organization_data(conn, ctx, include_jobs=True)
+    except repositories.demo.DemoResetRefused as e:
+        conn.close()
+        raise HTTPException(status_code=409, detail=str(e))
     conn.commit()
     conn.close()
     return {
@@ -1695,7 +1741,8 @@ def reset_database():
 def list_jobs():
     """Returns all job openings with real computed recruitment pipeline metrics."""
     conn = get_conn()
-    rows = conn.execute("SELECT * FROM job_openings ORDER BY created_at DESC").fetchall()
+    ctx = default_org_context()
+    rows = repositories.jobs.list_jobs(conn, ctx)
     jobs = []
     for r in rows:
         cand_count = conn.execute("SELECT COUNT(*) as c FROM candidate_core WHERE job_id = ?", (r["id"],)).fetchone()["c"]
@@ -1735,7 +1782,7 @@ def list_jobs():
 def get_job(job_id: str):
     """Returns a specific job opening with requirements."""
     conn = get_conn()
-    r = conn.execute("SELECT * FROM job_openings WHERE id = ? OR job_code = ?", (job_id, job_id)).fetchone()
+    r = find_job_row(conn, job_id)
     if not r:
         conn.close()
         raise HTTPException(404, "Job opening not found.")
@@ -1759,24 +1806,28 @@ def get_job(job_id: str):
 def create_job(req: JobCreateIn):
     """Creates a new Job Opening entity with confirmed requirements."""
     conn = get_conn()
+    ctx = default_org_context()
     cursor = conn.cursor()
-    count = cursor.execute("SELECT COUNT(*) as c FROM job_openings").fetchone()["c"]
-    job_id = f"job_{count + 1:03d}"
-    job_code = f"GH-2026-{count + 1:03d}"
+    # Generated per organization, keeping the readable job_NNN format.
+    job_id = repositories.jobs.next_job_id(conn, ctx)
+    job_code = f"GH-2026-{repositories.jobs.count_jobs(conn, ctx) + 1:03d}"
 
     cursor.execute(
-        """INSERT INTO job_openings 
-           (id, job_code, title, description, required_skills, preferred_skills, min_experience, status) 
-           VALUES (?, ?, ?, ?, ?, ?, ?, 'Open')""",
-        (job_id, job_code, req.title, req.description,
+        """INSERT INTO job_openings
+           (organization_id, id, job_code, title, description, required_skills, preferred_skills,
+            min_experience, status)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Open')""",
+        (ctx.organization_id, job_id, job_code, req.title, req.description,
          json.dumps(req.required_skills), json.dumps(req.preferred_skills or []), req.min_experience)
     )
 
-    # Set as active JD for ranking / assessment
-    cursor.execute("DELETE FROM job_descriptions")
+    # Set as active JD for ranking / assessment. Scoped to this organization, so
+    # creating a job here can never clear another organization's active JD.
+    cursor.execute("DELETE FROM job_descriptions WHERE organization_id = ?", (ctx.organization_id,))
     cursor.execute(
-        "INSERT INTO job_descriptions (id, title, required_skills, min_experience) VALUES (1, ?, ?, ?)",
-        (req.title, json.dumps(req.required_skills), req.min_experience)
+        """INSERT INTO job_descriptions (organization_id, id, title, required_skills, min_experience)
+           VALUES (?, 1, ?, ?, ?)""",
+        (ctx.organization_id, req.title, json.dumps(req.required_skills), req.min_experience)
     )
 
     conn.commit()
@@ -1802,12 +1853,13 @@ def create_job(req: JobCreateIn):
 def update_job(job_id: str, req: JobUpdateIn):
     """Updates an existing Job Opening entity without duplicating or changing ID/code."""
     conn = get_conn()
+    ctx = default_org_context()
     cursor = conn.cursor()
-    row = cursor.execute("SELECT * FROM job_openings WHERE id = ? OR job_code = ?", (job_id, job_id)).fetchone()
+    row = repositories.jobs.get_job(conn, ctx, job_id)
     if not row:
         conn.close()
         raise HTTPException(404, "Job opening not found.")
-    
+
     target_id = row["id"]
     new_title = req.title if req.title is not None else row["title"]
     new_desc = req.description if req.description is not None else row["description"]
@@ -1817,17 +1869,19 @@ def update_job(job_id: str, req: JobUpdateIn):
     new_status = req.status if req.status is not None else (row["status"] or "Open")
 
     cursor.execute(
-        """UPDATE job_openings 
-           SET title = ?, description = ?, required_skills = ?, preferred_skills = ?, min_experience = ?, status = ? 
-           WHERE id = ?""",
-        (new_title, new_desc, json.dumps(new_req_skills), json.dumps(new_pref_skills), new_min_exp, new_status, target_id)
+        """UPDATE job_openings
+           SET title = ?, description = ?, required_skills = ?, preferred_skills = ?, min_experience = ?, status = ?
+           WHERE organization_id = ? AND id = ?""",
+        (new_title, new_desc, json.dumps(new_req_skills), json.dumps(new_pref_skills), new_min_exp, new_status,
+         ctx.organization_id, target_id)
     )
 
-    # Also update active job_descriptions table
-    cursor.execute("DELETE FROM job_descriptions")
+    # Also update active job_descriptions table, for this organization only.
+    cursor.execute("DELETE FROM job_descriptions WHERE organization_id = ?", (ctx.organization_id,))
     cursor.execute(
-        "INSERT INTO job_descriptions (id, title, required_skills, min_experience) VALUES (1, ?, ?, ?)",
-        (new_title, json.dumps(new_req_skills), new_min_exp)
+        """INSERT INTO job_descriptions (organization_id, id, title, required_skills, min_experience)
+           VALUES (?, 1, ?, ?, ?)""",
+        (ctx.organization_id, new_title, json.dumps(new_req_skills), new_min_exp)
     )
 
     conn.commit()
@@ -1869,7 +1923,14 @@ async def candidate_apply(
     Parses resume locally, separates decision features from PII, logs timeline.
     """
     conn = get_conn()
-    candidate_id = f"C{next_candidate_index(conn):02d}"
+    ctx = default_org_context()
+    candidate_id = f"C{next_candidate_index(conn, ctx):02d}"
+
+    # A client may send either the canonical job id (job_001) or the human job
+    # code (GH-2026-001). Resolve to the canonical id so stored rows are always
+    # comparable; an unknown reference keeps the previous literal fallback.
+    job_id = repositories.jobs.resolve_job_id(conn, ctx, job_id or "job_001",
+                                              default=job_id or "job_001")
 
     extracted_text = resume_text or ""
     if resume_file:
@@ -1896,19 +1957,22 @@ async def candidate_apply(
 
     cursor = conn.cursor()
     cursor.execute(
-        """INSERT INTO candidate_core 
-           (id, job_id, skills, years_experience, evidence_snippets, assessment_score, assessment_skill_evidence, raw_resume_text,
-            parsing_integrity_status, parsing_integrity_reasons) 
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (candidate_id, job_id or "job_001", json.dumps(cand_parsed["skills"]), cand_parsed["years_experience"],
+        """INSERT INTO candidate_core
+           (organization_id, id, job_id, skills, years_experience, evidence_snippets, assessment_score,
+            assessment_skill_evidence, raw_resume_text,
+            parsing_integrity_status, parsing_integrity_reasons)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (ctx.organization_id, candidate_id, job_id, json.dumps(cand_parsed["skills"]), cand_parsed["years_experience"],
          json.dumps(cand_parsed["evidence_snippets"]), 0.0, "{}", extracted_text,
          integrity["status"], json.dumps(integrity["reasons"]))
     )
     cursor.execute(
-        """INSERT INTO candidate_audit 
-           (candidate_id, job_id, name, email, phone, location, college, college_tier, employment_gap_months, zip_code, identity_revealed) 
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
-        (candidate_id, job_id or "job_001", name, email, phone, location, college, college_tier, employment_gap_months, "zip_94103")
+        """INSERT INTO candidate_audit
+           (organization_id, candidate_id, job_id, name, email, phone, location, college, college_tier,
+            employment_gap_months, zip_code, identity_revealed)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+        (ctx.organization_id, candidate_id, job_id, name, email, phone, location, college, college_tier,
+         employment_gap_months, "zip_94103")
     )
 
     # Log timeline events
@@ -1998,7 +2062,8 @@ def upsert_protected_attributes(candidate_id: str, payload: ProtectedAttributesI
     needs no consent. Nothing is inferred from other candidate data.
     """
     conn = get_conn()
-    exists = conn.execute("SELECT id FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
+    ctx = default_org_context()
+    exists = repositories.candidates.candidate_exists(conn, ctx, candidate_id)
     if not exists:
         conn.close()
         raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found.")
@@ -2031,33 +2096,15 @@ def upsert_protected_attributes(candidate_id: str, payload: ProtectedAttributesI
                     "You may instead select 'Prefer not to disclose'."),
         )
 
-    conn.execute(
-        """INSERT INTO candidate_protected_attributes
-           (candidate_id, community_category, community_certificate_ref, disability_status,
-            disability_category, disability_percentage, udid_certificate_ref, accommodation_request,
-            consent_given, verification_status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-           ON CONFLICT(candidate_id) DO UPDATE SET
-               community_category = excluded.community_category,
-               community_certificate_ref = excluded.community_certificate_ref,
-               disability_status = excluded.disability_status,
-               disability_category = excluded.disability_category,
-               disability_percentage = excluded.disability_percentage,
-               udid_certificate_ref = excluded.udid_certificate_ref,
-               accommodation_request = excluded.accommodation_request,
-               consent_given = excluded.consent_given,
-               verification_status = excluded.verification_status,
-               updated_at = CURRENT_TIMESTAMP""",
-        (candidate_id, declared.community_category, declared.community_certificate_ref,
-         declared.disability_status, declared.disability_category, declared.disability_percentage,
-         declared.udid_certificate_ref, declared.accommodation_request,
-         1 if declared.consent_given else 0, declared.verification_status)
-    )
+    # Stored through the compliance repository, scoped to this organization.
+    # Every value comes from the validated declaration; nothing is inferred here.
+    repositories.protected_attributes.upsert_declaration(conn, ctx, declared)
 
     # Compliance trail only; the timeline never records the declared values.
     conn.execute(
-        "INSERT INTO candidate_timeline (candidate_id, step_name, status, description) VALUES (?, ?, ?, ?)",
-        (candidate_id, "Protected Attributes Declared", "Recorded",
+        """INSERT INTO candidate_timeline (organization_id, candidate_id, step_name, status, description)
+           VALUES (?, ?, ?, ?, ?)""",
+        (ctx.organization_id, candidate_id, "Protected Attributes Declared", "Recorded",
          "Candidate declaration stored in the compliance pipeline. "
          "Not used in screening, scoring or ranking.")
     )
@@ -2078,10 +2125,9 @@ def upsert_protected_attributes(candidate_id: str, payload: ProtectedAttributesI
 def get_protected_attributes(candidate_id: str):
     """Read a candidate's declared protected attributes (compliance use only)."""
     conn = get_conn()
-    exists = conn.execute("SELECT id FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
-    row = conn.execute(
-        "SELECT * FROM candidate_protected_attributes WHERE candidate_id = ?", (candidate_id,)
-    ).fetchone()
+    ctx = default_org_context()
+    exists = repositories.candidates.candidate_exists(conn, ctx, candidate_id)
+    row = repositories.protected_attributes.get_declaration(conn, ctx, candidate_id)
     conn.close()
 
     if not exists:
@@ -2221,7 +2267,7 @@ def submit_candidate_assessment(req: AssessmentSubmitIn):
 def get_candidate_status(candidate_id: str):
     """Returns application progress for the candidate dashboard."""
     conn = get_conn()
-    cand = conn.execute("SELECT * FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
+    cand = repositories.candidates.get_candidate(conn, default_org_context(), candidate_id)
     sub = conn.execute("SELECT * FROM assessment_submissions WHERE candidate_id = ?", (candidate_id,)).fetchone()
     conn.close()
     jd = load_jd_for_candidate(candidate_id)
@@ -2379,7 +2425,7 @@ async def ai_analyze_resume_endpoint(
     # If candidate_id is provided, fetch existing raw text from candidate_core
     if cand_id:
         conn = get_conn()
-        row = conn.execute("SELECT * FROM candidate_core WHERE id = ?", (cand_id,)).fetchone()
+        row = repositories.candidates.get_candidate(conn, default_org_context(), cand_id)
         conn.close()
         if not row:
             raise HTTPException(404, f"Candidate {cand_id} not found in database.")
@@ -2555,7 +2601,7 @@ def _evaluate_resume_text(text, *, candidate_id, stored_row, jd, criteria, peers
 
 def _run_resume_stability_audit(candidate_id: str) -> Dict[str, Any]:
     conn = get_conn()
-    row = conn.execute("SELECT * FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
+    row = repositories.candidates.get_candidate(conn, default_org_context(), candidate_id)
     if not row:
         conn.close()
         raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found.")
@@ -2627,18 +2673,19 @@ def _run_resume_stability_audit(candidate_id: str) -> Dict[str, Any]:
     verdict = resume_stability.verdict_for(max_score_delta, max_rank_delta, total_flips)
     model_identity = _stability_model_identity()
 
-    cursor = conn.cursor()
-    cursor.execute(
-        """INSERT INTO resume_stability_runs
-           (candidate_id, job_id, baseline_score, baseline_rank, perturbation_count,
-            max_score_delta, max_rank_delta, state_flip_count, verdict,
-            pipeline_identity, model_identity)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (candidate_id, job_id, baseline["final_score"], baseline["rank"], len(results),
-         max_score_delta, max_rank_delta, total_flips, verdict,
-         STABILITY_PIPELINE_IDENTITY, model_identity)
+    # Run header is stored through the stability repository so the run is owned
+    # by an organization. The audit methodology above is untouched.
+    ctx = default_org_context()
+    run_id = repositories.stability.insert_run(
+        conn, ctx,
+        candidate_id=candidate_id, job_id=job_id,
+        baseline_score=baseline["final_score"], baseline_rank=baseline["rank"],
+        perturbation_count=len(results),
+        max_score_delta=max_score_delta, max_rank_delta=max_rank_delta,
+        state_flip_count=total_flips, verdict=verdict,
+        pipeline_identity=STABILITY_PIPELINE_IDENTITY, model_identity=model_identity,
     )
-    run_id = cursor.lastrowid
+    cursor = conn.cursor()
     for r in results:
         cursor.execute(
             """INSERT INTO resume_stability_results
@@ -2696,15 +2743,13 @@ def run_stability_audit(candidate_id: str):
 def get_stability_audit(candidate_id: str):
     """Latest stored stability audit for a candidate, plus earlier run headers."""
     conn = get_conn()
-    exists = conn.execute("SELECT id, raw_resume_text FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
+    ctx = default_org_context()
+    exists = repositories.candidates.get_candidate(conn, ctx, candidate_id)
     if not exists:
         conn.close()
         raise HTTPException(status_code=404, detail=f"Candidate {candidate_id} not found.")
 
-    run = conn.execute(
-        "SELECT * FROM resume_stability_runs WHERE candidate_id = ? ORDER BY run_id DESC LIMIT 1",
-        (candidate_id,)
-    ).fetchone()
+    run = repositories.stability.latest_run(conn, ctx, candidate_id)
 
     if not run:
         has_text = bool((exists["raw_resume_text"] or "").strip())
@@ -2718,14 +2763,8 @@ def get_stability_audit(candidate_id: str):
                         if has_text else "Stability audit unavailable — no stored resume text."),
         }
 
-    rows = conn.execute(
-        "SELECT * FROM resume_stability_results WHERE run_id = ? ORDER BY id ASC", (run["run_id"],)
-    ).fetchall()
-    history = conn.execute(
-        """SELECT run_id, verdict, max_score_delta, max_rank_delta, state_flip_count, created_at
-           FROM resume_stability_runs WHERE candidate_id = ? ORDER BY run_id DESC LIMIT 10""",
-        (candidate_id,)
-    ).fetchall()
+    rows = repositories.stability.run_results(conn, ctx, run["run_id"])
+    history = repositories.stability.run_history(conn, ctx, candidate_id, limit=10)
     conn.close()
 
     return {
@@ -2783,9 +2822,14 @@ def get_candidate_ai_evidence(candidate_id: str):
     2. DECISION LOGIC: How GlassBox converted this evidence into a deterministic score.
     """
     conn = get_conn()
-    c_row = conn.execute("SELECT * FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
-    a_row = conn.execute("SELECT * FROM candidate_audit WHERE candidate_id = ?", (candidate_id,)).fetchone()
-    sub_row = conn.execute("SELECT * FROM assessment_submissions WHERE candidate_id = ?", (candidate_id,)).fetchone()
+    ctx = default_org_context()
+    # Scoped lookups: a candidate belonging to another organization is reported
+    # as absent below, exactly like one that does not exist.
+    c_row = repositories.candidates.get_candidate(conn, ctx, candidate_id)
+    a_row = repositories.candidates.get_candidate_identity(conn, ctx, candidate_id) if c_row else None
+    sub_row = conn.execute(
+        "SELECT * FROM assessment_submissions WHERE candidate_id = ?", (candidate_id,)
+    ).fetchone() if c_row else None
     jd = load_jd_for_job(c_row["job_id"] if c_row else None)
     criteria = load_evaluation_criteria()
     conn.close()
@@ -2880,9 +2924,7 @@ def compare_candidates(candidate_a: str, candidate_b: str):
 
     conn = get_conn()
     rows = {
-        cid: conn.execute(
-            "SELECT id, job_id FROM candidate_core WHERE id = ?", (cid,)
-        ).fetchone()
+        cid: repositories.candidates.get_candidate(conn, default_org_context(), cid)
         for cid in (candidate_a, candidate_b)
     }
     conn.close()
@@ -2901,7 +2943,7 @@ def compare_candidates(candidate_a: str, candidate_b: str):
     # than the id) to the canonical job id before comparing.
     def _canonical_job(ref):
         conn = get_conn()
-        row = conn.execute("SELECT id FROM job_openings WHERE id = ? OR job_code = ?", (ref, ref)).fetchone()
+        row = find_job_row(conn, ref)
         conn.close()
         return row["id"] if row else ref
 
@@ -3048,7 +3090,7 @@ def ai_skill_intelligence_endpoint(req: SkillIntelligenceRequest):
     Synthesizes factual candidate qualification evidence into recruiter insights (Strengths, Skill Depth, Gaps).
     """
     conn = get_conn()
-    c_row = conn.execute("SELECT * FROM candidate_core WHERE id = ?", (req.candidate_id,)).fetchone()
+    c_row = repositories.candidates.get_candidate(conn, default_org_context(), req.candidate_id)
     jd = load_jd_for_job(c_row["job_id"] if c_row else None)
     conn.close()
 
@@ -3120,7 +3162,7 @@ def reanalyze_candidate_ai(candidate_id: str):
     detects material changes (+/-), and logs an auditable timeline event.
     """
     conn = get_conn()
-    c_row = conn.execute("SELECT * FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
+    c_row = repositories.candidates.get_candidate(conn, default_org_context(), candidate_id)
     if not c_row:
         conn.close()
         raise HTTPException(404, f"Candidate {candidate_id} not found.")
@@ -3334,7 +3376,7 @@ def get_candidate_reanalysis_history(candidate_id: str):
 def get_job_assessment(job_id: str):
     """Returns the role-specific assessment questions for a specific job opening."""
     conn = get_conn()
-    job = conn.execute("SELECT * FROM job_openings WHERE id = ? OR job_code = ?", (job_id, job_id)).fetchone()
+    job = find_job_row(conn, job_id)
     conn.close()
     
     req_skills = json.loads(job["required_skills"]) if job and job["required_skills"] else ["Python", "React", "SQL", "System Design"]
@@ -3364,7 +3406,7 @@ def rank(job_id: Optional[str] = None):
     row = None
     if job_id:
         conn = get_conn()
-        row = conn.execute("SELECT * FROM job_openings WHERE id = ? OR job_code = ?", (job_id, job_id)).fetchone()
+        row = find_job_row(conn, job_id)
         conn.close()
         if row:
             jd = JobDescription(
@@ -3434,7 +3476,8 @@ def rank(job_id: Optional[str] = None):
 
         # Check if candidate has been explicitly revealed in audit vault
         conn = get_conn()
-        audit_row = conn.execute("SELECT identity_revealed, name FROM candidate_audit WHERE candidate_id = ?", (r["candidate_id"],)).fetchone()
+        audit_row = repositories.candidates.get_candidate_identity(
+            conn, default_org_context(), r["candidate_id"])
         conn.close()
         is_revealed = bool(audit_row["identity_revealed"]) if audit_row else False
         revealed_name = audit_row["name"] if (audit_row and is_revealed) else None
@@ -3507,7 +3550,7 @@ def get_candidate_identity(candidate_id: str):
     Only called when the recruiter explicitly triggers [ Reveal Identity ].
     """
     conn = get_conn()
-    row = conn.execute("SELECT * FROM candidate_audit WHERE candidate_id = ?", (candidate_id,)).fetchone()
+    row = repositories.candidates.get_candidate_identity(conn, default_org_context(), candidate_id)
     conn.close()
     if not row:
         raise HTTPException(404, f"Candidate {candidate_id} not found in secure audit vault.")
@@ -3568,9 +3611,7 @@ def _compile_audit_report(job_id: str) -> Dict[str, Any]:
     conn = get_conn()
 
     # Resolve the job's canonical id so the per-job tables can be filtered.
-    j_row = conn.execute(
-        "SELECT * FROM job_openings WHERE id = ? OR job_code = ?", (job_id, job_id)
-    ).fetchone()
+    j_row = find_job_row(conn, job_id)
     resolved_job_id = j_row["id"] if j_row else job_id
 
     timeline_rows = conn.execute(
@@ -4119,7 +4160,7 @@ def reveal_candidate_identity(candidate_id: str):
     )
     conn.commit()
 
-    row = cursor.execute("SELECT * FROM candidate_audit WHERE candidate_id = ?", (candidate_id,)).fetchone()
+    row = repositories.candidates.get_candidate_identity(conn, default_org_context(), candidate_id)
     conn.close()
 
     if not row:
@@ -4214,18 +4255,27 @@ def log_override(event: OverrideIn):
 def list_overrides():
     """Returns the complete log of recruiter override decisions."""
     conn = get_conn()
-    cursor = conn.cursor()
-    rows = cursor.execute("SELECT * FROM override_events ORDER BY row_id DESC").fetchall()
+    ctx = default_org_context()
+    rows = repositories.selections.list_override_events(conn, ctx)
     conn.close()
-    return [dict(r) for r in rows]
+    return [dict(r) for r in reversed(rows)]
 
 
 @app.delete("/overrides")
 def clear_overrides():
-    """Clears override history for a clean demo session."""
+    """Clears this organization's override history for a clean demo session.
+
+    Scoped like the other clearing endpoints: it used to delete every
+    organization's override events and un-reveal every organization's
+    identities in one statement.
+    """
     conn = get_conn()
-    conn.execute("DELETE FROM override_events")
-    conn.execute("UPDATE candidate_audit SET identity_revealed = 0")
+    ctx = default_org_context()
+    conn.execute("DELETE FROM override_events WHERE organization_id = ?", (ctx.organization_id,))
+    conn.execute(
+        "UPDATE candidate_audit SET identity_revealed = 0 WHERE organization_id = ?",
+        (ctx.organization_id,),
+    )
     conn.commit()
     conn.close()
     return {"status": "cleared"}
@@ -4490,11 +4540,17 @@ async def bulk_upload_candidates(
 ):
     """Bulk resume ingestion supporting JSON and local PyMuPDF extraction."""
     conn = get_conn()
+    ctx = default_org_context()
     if clear_existing:
-        cursor = conn.cursor()
-        # Clear all candidate history, not just the core tables: generated IDs
-        # restart at C01, so leftovers would attach to the new candidates.
-        _clear_tables(cursor, CANDIDATE_HISTORY_TABLES)
+        # Clear all candidate history for this organization, not just the core
+        # tables: generated IDs restart at C01, so leftovers would attach to the
+        # new candidates. Job openings are kept -- candidates are uploaded
+        # against them.
+        try:
+            repositories.demo.clear_organization_data(conn, ctx, include_jobs=False)
+        except repositories.demo.DemoResetRefused as e:
+            conn.close()
+            raise HTTPException(status_code=409, detail=str(e))
         conn.commit()
 
     added_count = 0
@@ -4909,7 +4965,7 @@ def toggle_candidate_selection(req: SelectionToggleRequest):
     
     # Resolve job_id
     j_id = req.job_id or "job_001"
-    j_row = cursor.execute("SELECT id FROM job_openings WHERE id = ? OR job_code = ?", (j_id, j_id)).fetchone()
+    j_row = find_job_row(conn, j_id)
     if j_row:
         j_id = j_row["id"]
     else:
@@ -4979,7 +5035,7 @@ def update_candidate_selection_status(req: SelectionStatusRequest):
     cursor = conn.cursor()
     
     j_id = req.job_id or "job_001"
-    j_row = cursor.execute("SELECT id FROM job_openings WHERE id = ? OR job_code = ?", (j_id, j_id)).fetchone()
+    j_row = find_job_row(conn, j_id)
     if j_row:
         j_id = j_row["id"]
     else:
@@ -5033,7 +5089,7 @@ def get_job_selections(job_id: str):
     conn = get_conn()
     
     j_id = job_id
-    j_row = conn.execute("SELECT * FROM job_openings WHERE id = ? OR job_code = ?", (j_id, j_id)).fetchone()
+    j_row = find_job_row(conn, j_id)
     if j_row:
         j_id = j_row["id"]
         job_title = j_row["title"]
@@ -5070,7 +5126,7 @@ def get_job_selections(job_id: str):
         cid = s["candidate_id"]
         r = rank_map.get(cid, {})
         rec = cand_records.get(cid, {})
-        audit_row = conn.execute("SELECT * FROM candidate_audit WHERE candidate_id = ?", (cid,)).fetchone()
+        audit_row = repositories.candidates.get_candidate_identity(conn, default_org_context(), cid)
         
         is_revealed = bool(audit_row["identity_revealed"]) if audit_row else False
         cid_num = cid.replace("C", "")
@@ -5138,12 +5194,12 @@ def get_candidate_conflicts_endpoint(candidate_id: str, job_id: Optional[str] = 
 
     # Resolve job_id
     j_id = job_id or "job_001"
-    j_row = cursor.execute("SELECT id FROM job_openings WHERE id = ? OR job_code = ?", (j_id, j_id)).fetchone()
+    j_row = find_job_row(conn, j_id)
     if j_row:
         j_id = j_row["id"]
 
     # Fetch candidate details
-    cand_row = cursor.execute("SELECT * FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone()
+    cand_row = repositories.candidates.get_candidate(conn, default_org_context(), candidate_id)
     if not cand_row:
         conn.close()
         return {"candidate_id": candidate_id, "conflicts": [], "has_conflict": False, "count": 0}
@@ -5309,7 +5365,7 @@ def request_verification(payload: VerificationRequestPayload):
     # Verify candidate is in candidate_selection table (shortlisted)
     # The payload.job_id might be job_code or id, let's resolve it.
     j_id = payload.job_id
-    j_row = cursor.execute("SELECT id FROM job_openings WHERE id = ? OR job_code = ?", (j_id, j_id)).fetchone()
+    j_row = find_job_row(conn, j_id)
     if j_row:
         j_id = j_row["id"]
 
@@ -5839,7 +5895,7 @@ def get_verification_status(candidate_id: str, job_id: Optional[str] = "job_001"
     cursor = conn.cursor()
     
     j_id = job_id or "job_001"
-    j_row = cursor.execute("SELECT id FROM job_openings WHERE id = ? OR job_code = ?", (j_id, j_id)).fetchone()
+    j_row = find_job_row(conn, j_id)
     if j_row:
         j_id = j_row["id"]
         

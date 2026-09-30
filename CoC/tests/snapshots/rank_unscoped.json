@@ -1,0 +1,3100 @@
+{
+  "blind_screening_active": true,
+  "criteria": {
+    "is_locked": true,
+    "weight_assessment": 0.3,
+    "weight_experience": 0.2,
+    "weight_resume": 0.5
+  },
+  "job_code": null,
+  "job_title": "Senior Backend Engineer",
+  "min_experience": 4.0,
+  "required_skills": [
+    "Python",
+    "FastAPI",
+    "SQL",
+    "System Design",
+    "Cloud/AWS",
+    "Communication",
+    "React",
+    "Machine Learning"
+  ],
+  "results": [
+    {
+      "ai_confidence": "High",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": true,
+      "assessment_score": 0.97,
+      "blind_label": "Candidate #01",
+      "candidate_id": "C01",
+      "close_match_with": "C09",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "React",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Machine Learning",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "System Design",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Cloud/AWS",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Communication",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #01",
+      "evidence_snippets": [
+        "6+ years architecting Python FastAPI backends handling 50k RPS",
+        "Built React & TypeScript data dashboards with responsive UI",
+        "Designed AWS microservices and orchestrated PostgreSQL read replicas",
+        "Integrated PyTorch NLP embedding models into production inference pipelines"
+      ],
+      "exp_score": 1.0,
+      "final_score": 0.991,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Strong Match",
+      "matched_skills": [
+        "cloud/aws",
+        "communication",
+        "fastapi",
+        "machine learning",
+        "python",
+        "react",
+        "sql",
+        "system design"
+      ],
+      "missing_skills": [],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 1,
+      "semantic_matches": [
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: 6+ years architecting Python FastAPI backends handling 50k RPS",
+          "relevance_percent": 62,
+          "requirement": "Python",
+          "semantic_score": 0.615,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "FastAPI: 6+ years architecting Python FastAPI backends handling 50k RPS",
+          "relevance_percent": 75,
+          "requirement": "FastAPI",
+          "semantic_score": 0.754,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "Machine Learning: Proficiency in Machine Learning",
+          "relevance_percent": 54,
+          "requirement": "SQL",
+          "semantic_score": 0.54,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "System Design: Proficiency in System Design",
+          "relevance_percent": 90,
+          "requirement": "System Design",
+          "semantic_score": 0.895,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 91,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.911,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Communication: Proficiency in Communication",
+          "relevance_percent": 93,
+          "requirement": "Communication",
+          "semantic_score": 0.928,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "React: Built React & TypeScript data dashboards with responsive UI",
+          "relevance_percent": 70,
+          "requirement": "React",
+          "semantic_score": 0.7,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Machine Learning: Proficiency in Machine Learning",
+          "relevance_percent": 87,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.87,
+          "strength": "Strong Evidence"
+        }
+      ],
+      "skill_score": 1.0,
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI",
+        "Machine Learning",
+        "System Design",
+        "Cloud/AWS",
+        "Communication"
+      ],
+      "years_experience": 6.5
+    },
+    {
+      "ai_confidence": "High",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": true,
+      "assessment_score": 0.97,
+      "blind_label": "Candidate #09",
+      "candidate_id": "C09",
+      "close_match_with": "C01",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "React",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Machine Learning",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "System Design",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Cloud/AWS",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Communication",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #09",
+      "evidence_snippets": [
+        "8 years software engineering across Python, React, AWS, and Distributed Systems",
+        "Architected multi-region cloud infrastructure and high-throughput SQL pipelines",
+        "Lead technical interviewer and contributor to open-source ML libraries"
+      ],
+      "exp_score": 1.0,
+      "final_score": 0.991,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Strong Match",
+      "matched_skills": [
+        "cloud/aws",
+        "communication",
+        "fastapi",
+        "machine learning",
+        "python",
+        "react",
+        "sql",
+        "system design"
+      ],
+      "missing_skills": [],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 2,
+      "semantic_matches": [
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: 8 years software engineering across Python, React, AWS, and Distributed Systems",
+          "relevance_percent": 71,
+          "requirement": "Python",
+          "semantic_score": 0.71,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "FastAPI: Proficiency in FastAPI",
+          "relevance_percent": 93,
+          "requirement": "FastAPI",
+          "semantic_score": 0.931,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "SQL: Architected multi-region cloud infrastructure and high-throughput SQL pipelines",
+          "relevance_percent": 60,
+          "requirement": "SQL",
+          "semantic_score": 0.595,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "System Design: Proficiency in System Design",
+          "relevance_percent": 90,
+          "requirement": "System Design",
+          "semantic_score": 0.895,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 91,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.911,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Communication: Proficiency in Communication",
+          "relevance_percent": 93,
+          "requirement": "Communication",
+          "semantic_score": 0.928,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "React: 8 years software engineering across Python, React, AWS, and Distributed Systems",
+          "relevance_percent": 73,
+          "requirement": "React",
+          "semantic_score": 0.729,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Machine Learning: Proficiency in Machine Learning",
+          "relevance_percent": 87,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.87,
+          "strength": "Strong Evidence"
+        }
+      ],
+      "skill_score": 1.0,
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "Machine Learning",
+        "System Design",
+        "Cloud/AWS",
+        "FastAPI",
+        "Communication"
+      ],
+      "years_experience": 8.0
+    },
+    {
+      "ai_confidence": "High",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": true,
+      "assessment_score": 1.0,
+      "blind_label": "Candidate #17",
+      "candidate_id": "C17",
+      "close_match_with": "C02",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "React",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Machine Learning",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "System Design",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Communication",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #17",
+      "evidence_snippets": [
+        "5.2 years building full-stack AI applications with React, FastAPI, and PyTorch",
+        "Designed RESTful service interfaces and scalable data caching architectures"
+      ],
+      "exp_score": 1.0,
+      "final_score": 0.9375,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Strong Match",
+      "matched_skills": [
+        "communication",
+        "fastapi",
+        "machine learning",
+        "python",
+        "react",
+        "sql",
+        "system design"
+      ],
+      "missing_skills": [
+        "cloud/aws"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 3,
+      "semantic_matches": [
+        {
+          "confidence": "High",
+          "evidence_text": "Python: Proficiency in Python",
+          "relevance_percent": 86,
+          "requirement": "Python",
+          "semantic_score": 0.864,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "FastAPI: 5.2 years building full-stack AI applications with React, FastAPI, and PyTorch",
+          "relevance_percent": 75,
+          "requirement": "FastAPI",
+          "semantic_score": 0.752,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 91,
+          "requirement": "SQL",
+          "semantic_score": 0.909,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "System Design: Proficiency in System Design",
+          "relevance_percent": 90,
+          "requirement": "System Design",
+          "semantic_score": 0.895,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "Designed RESTful service interfaces and scalable data caching architectures",
+          "relevance_percent": 65,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.649,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Communication: Proficiency in Communication",
+          "relevance_percent": 93,
+          "requirement": "Communication",
+          "semantic_score": 0.928,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "React: 5.2 years building full-stack AI applications with React, FastAPI, and PyTorch",
+          "relevance_percent": 71,
+          "requirement": "React",
+          "semantic_score": 0.713,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Machine Learning: Proficiency in Machine Learning",
+          "relevance_percent": 87,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.87,
+          "strength": "Strong Evidence"
+        }
+      ],
+      "skill_score": 0.875,
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI",
+        "Machine Learning",
+        "System Design",
+        "Communication"
+      ],
+      "years_experience": 5.2
+    },
+    {
+      "ai_confidence": "Medium",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": true,
+      "assessment_score": 0.97,
+      "blind_label": "Candidate #02",
+      "candidate_id": "C02",
+      "close_match_with": "C17",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "React",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Machine Learning",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "System Design",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Cloud/AWS",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #02",
+      "evidence_snippets": [
+        "5 years building scalable Python REST services and FastAPI gateways",
+        "Refactored monolithic React web app into modular component libraries",
+        "Implemented distributed caching with Redis and PostgreSQL partitioning",
+        "Containerized applications with Docker and deployed to AWS ECS"
+      ],
+      "exp_score": 1.0,
+      "final_score": 0.9285,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Strong Match",
+      "matched_skills": [
+        "cloud/aws",
+        "fastapi",
+        "machine learning",
+        "python",
+        "react",
+        "sql",
+        "system design"
+      ],
+      "missing_skills": [
+        "communication"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 4,
+      "semantic_matches": [
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: 5 years building scalable Python REST services and FastAPI gateways",
+          "relevance_percent": 63,
+          "requirement": "Python",
+          "semantic_score": 0.632,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "FastAPI: 5 years building scalable Python REST services and FastAPI gateways",
+          "relevance_percent": 76,
+          "requirement": "FastAPI",
+          "semantic_score": 0.76,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "Machine Learning: Proficiency in Machine Learning",
+          "relevance_percent": 54,
+          "requirement": "SQL",
+          "semantic_score": 0.54,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "System Design: Proficiency in System Design",
+          "relevance_percent": 90,
+          "requirement": "System Design",
+          "semantic_score": 0.895,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 91,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.911,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "System Design: Proficiency in System Design",
+          "relevance_percent": 57,
+          "requirement": "Communication",
+          "semantic_score": 0.568,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "React: Refactored monolithic React web app into modular component libraries",
+          "relevance_percent": 74,
+          "requirement": "React",
+          "semantic_score": 0.743,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Machine Learning: Proficiency in Machine Learning",
+          "relevance_percent": 87,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.87,
+          "strength": "Strong Evidence"
+        }
+      ],
+      "skill_score": 0.875,
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI",
+        "Machine Learning",
+        "System Design",
+        "Cloud/AWS"
+      ],
+      "years_experience": 5.0
+    },
+    {
+      "ai_confidence": "High",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": true,
+      "assessment_score": 0.97,
+      "blind_label": "Candidate #04",
+      "candidate_id": "C04",
+      "close_match_with": "C05",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Machine Learning",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "System Design",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Cloud/AWS",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #04",
+      "evidence_snippets": [
+        "7 years leading backend systems engineering and Python services",
+        "Architected distributed event streaming using Kafka and SQL databases",
+        "Deployed ML inference workloads on AWS EKS"
+      ],
+      "exp_score": 1.0,
+      "final_score": 0.866,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Strong Match",
+      "matched_skills": [
+        "cloud/aws",
+        "fastapi",
+        "machine learning",
+        "python",
+        "sql",
+        "system design"
+      ],
+      "missing_skills": [
+        "communication",
+        "react"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 5,
+      "semantic_matches": [
+        {
+          "confidence": "High",
+          "evidence_text": "Python: 7 years leading backend systems engineering and Python services",
+          "relevance_percent": 79,
+          "requirement": "Python",
+          "semantic_score": 0.793,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "FastAPI: Proficiency in FastAPI",
+          "relevance_percent": 93,
+          "requirement": "FastAPI",
+          "semantic_score": 0.931,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "SQL: Architected distributed event streaming using Kafka and SQL databases",
+          "relevance_percent": 59,
+          "requirement": "SQL",
+          "semantic_score": 0.59,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "System Design: Proficiency in System Design",
+          "relevance_percent": 90,
+          "requirement": "System Design",
+          "semantic_score": 0.895,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 91,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.911,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "System Design: Proficiency in System Design",
+          "relevance_percent": 57,
+          "requirement": "Communication",
+          "semantic_score": 0.568,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "Python: 7 years leading backend systems engineering and Python services",
+          "relevance_percent": 45,
+          "requirement": "React",
+          "semantic_score": 0.448,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Machine Learning: Proficiency in Machine Learning",
+          "relevance_percent": 87,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.87,
+          "strength": "Strong Evidence"
+        }
+      ],
+      "skill_score": 0.75,
+      "skills": [
+        "Python",
+        "SQL",
+        "Machine Learning",
+        "System Design",
+        "Cloud/AWS",
+        "FastAPI"
+      ],
+      "years_experience": 7.0
+    },
+    {
+      "ai_confidence": "Medium",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": true,
+      "assessment_score": 0.97,
+      "blind_label": "Candidate #05",
+      "candidate_id": "C05",
+      "close_match_with": "C06",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "React",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "System Design",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Communication",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Cloud/AWS",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #05",
+      "evidence_snippets": [
+        "5.5 years full-stack engineering across Python and modern React",
+        "Led system design reviews for distributed microservice architectures",
+        "Active speaker and mentor on technical communication in engineering"
+      ],
+      "exp_score": 1.0,
+      "final_score": 0.866,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Strong Match",
+      "matched_skills": [
+        "cloud/aws",
+        "communication",
+        "python",
+        "react",
+        "sql",
+        "system design"
+      ],
+      "missing_skills": [
+        "fastapi",
+        "machine learning"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 6,
+      "semantic_matches": [
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: 5.5 years full-stack engineering across Python and modern React",
+          "relevance_percent": 66,
+          "requirement": "Python",
+          "semantic_score": 0.661,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "Python: 5.5 years full-stack engineering across Python and modern React",
+          "relevance_percent": 50,
+          "requirement": "FastAPI",
+          "semantic_score": 0.502,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 91,
+          "requirement": "SQL",
+          "semantic_score": 0.909,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "System Design: Led system design reviews for distributed microservice architectures",
+          "relevance_percent": 71,
+          "requirement": "System Design",
+          "semantic_score": 0.714,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 91,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.911,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "Communication: Active speaker and mentor on technical communication in engineering",
+          "relevance_percent": 73,
+          "requirement": "Communication",
+          "semantic_score": 0.734,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "React: 5.5 years full-stack engineering across Python and modern React",
+          "relevance_percent": 80,
+          "requirement": "React",
+          "semantic_score": 0.799,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 56,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.561,
+          "strength": "Partial Evidence"
+        }
+      ],
+      "skill_score": 0.75,
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "System Design",
+        "Communication",
+        "Cloud/AWS"
+      ],
+      "years_experience": 5.5
+    },
+    {
+      "ai_confidence": "High",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": true,
+      "assessment_score": 0.97,
+      "blind_label": "Candidate #06",
+      "candidate_id": "C06",
+      "close_match_with": "C13",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "React",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Machine Learning",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Communication",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #06",
+      "evidence_snippets": [
+        "4 years developing Python applications, FastAPI backends, and React UIs",
+        "Trained and evaluated classical ML classification models on structured datasets",
+        "Authored internal API documentation and cross-functional user guides"
+      ],
+      "exp_score": 1.0,
+      "final_score": 0.866,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Strong Match",
+      "matched_skills": [
+        "communication",
+        "fastapi",
+        "machine learning",
+        "python",
+        "react",
+        "sql"
+      ],
+      "missing_skills": [
+        "cloud/aws",
+        "system design"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 7,
+      "semantic_matches": [
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: 4 years developing Python applications, FastAPI backends, and React UIs",
+          "relevance_percent": 71,
+          "requirement": "Python",
+          "semantic_score": 0.713,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "FastAPI: 4 years developing Python applications, FastAPI backends, and React UIs",
+          "relevance_percent": 79,
+          "requirement": "FastAPI",
+          "semantic_score": 0.787,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 91,
+          "requirement": "SQL",
+          "semantic_score": 0.909,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: 4 years developing Python applications, FastAPI backends, and React UIs",
+          "relevance_percent": 55,
+          "requirement": "System Design",
+          "semantic_score": 0.553,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "FastAPI: 4 years developing Python applications, FastAPI backends, and React UIs",
+          "relevance_percent": 55,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.554,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Communication: Proficiency in Communication",
+          "relevance_percent": 93,
+          "requirement": "Communication",
+          "semantic_score": 0.928,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "React: 4 years developing Python applications, FastAPI backends, and React UIs",
+          "relevance_percent": 77,
+          "requirement": "React",
+          "semantic_score": 0.773,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Machine Learning: Proficiency in Machine Learning",
+          "relevance_percent": 87,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.87,
+          "strength": "Strong Evidence"
+        }
+      ],
+      "skill_score": 0.75,
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI",
+        "Machine Learning",
+        "Communication"
+      ],
+      "years_experience": 4.0
+    },
+    {
+      "ai_confidence": "High",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": true,
+      "assessment_score": 0.97,
+      "blind_label": "Candidate #13",
+      "candidate_id": "C13",
+      "close_match_with": "C16",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "React",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Machine Learning",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Cloud/AWS",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "System Design",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #13",
+      "evidence_snippets": [
+        "4.8 years engineering cloud ML systems and full-stack React dashboards",
+        "Deployed automated container build pipelines on AWS CodePipeline"
+      ],
+      "exp_score": 1.0,
+      "final_score": 0.866,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Strong Match",
+      "matched_skills": [
+        "cloud/aws",
+        "fastapi",
+        "machine learning",
+        "python",
+        "react",
+        "system design"
+      ],
+      "missing_skills": [
+        "communication",
+        "sql"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 8,
+      "semantic_matches": [
+        {
+          "confidence": "High",
+          "evidence_text": "Python: Proficiency in Python",
+          "relevance_percent": 86,
+          "requirement": "Python",
+          "semantic_score": 0.864,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "FastAPI: Proficiency in FastAPI",
+          "relevance_percent": 93,
+          "requirement": "FastAPI",
+          "semantic_score": 0.931,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: Proficiency in Python",
+          "relevance_percent": 55,
+          "requirement": "SQL",
+          "semantic_score": 0.553,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "System Design: Proficiency in System Design",
+          "relevance_percent": 90,
+          "requirement": "System Design",
+          "semantic_score": 0.895,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 91,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.911,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "System Design: Proficiency in System Design",
+          "relevance_percent": 57,
+          "requirement": "Communication",
+          "semantic_score": 0.568,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "React: 4.8 years engineering cloud ML systems and full-stack React dashboards",
+          "relevance_percent": 71,
+          "requirement": "React",
+          "semantic_score": 0.706,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Machine Learning: Proficiency in Machine Learning",
+          "relevance_percent": 87,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.87,
+          "strength": "Strong Evidence"
+        }
+      ],
+      "skill_score": 0.75,
+      "skills": [
+        "Python",
+        "React",
+        "FastAPI",
+        "Machine Learning",
+        "Cloud/AWS",
+        "System Design"
+      ],
+      "years_experience": 4.8
+    },
+    {
+      "ai_confidence": "Medium",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": false,
+      "assessment_score": 0.97,
+      "blind_label": "Candidate #16",
+      "candidate_id": "C16",
+      "close_match_with": "C19",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "React",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Cloud/AWS",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Communication",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #16",
+      "evidence_snippets": [
+        "4 years full-stack web engineering on AWS using React, Python, and FastAPI",
+        "Integrated payment gateways and relational database transaction layers"
+      ],
+      "exp_score": 1.0,
+      "final_score": 0.866,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Strong Match",
+      "matched_skills": [
+        "cloud/aws",
+        "communication",
+        "fastapi",
+        "python",
+        "react",
+        "sql"
+      ],
+      "missing_skills": [
+        "machine learning",
+        "system design"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 9,
+      "semantic_matches": [
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: 4 years full-stack web engineering on AWS using React, Python, and FastAPI",
+          "relevance_percent": 61,
+          "requirement": "Python",
+          "semantic_score": 0.606,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "FastAPI: 4 years full-stack web engineering on AWS using React, Python, and FastAPI",
+          "relevance_percent": 69,
+          "requirement": "FastAPI",
+          "semantic_score": 0.687,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 91,
+          "requirement": "SQL",
+          "semantic_score": 0.909,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "Integrated payment gateways and relational database transaction layers",
+          "relevance_percent": 54,
+          "requirement": "System Design",
+          "semantic_score": 0.537,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 91,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.911,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Communication: Proficiency in Communication",
+          "relevance_percent": 93,
+          "requirement": "Communication",
+          "semantic_score": 0.928,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "React: 4 years full-stack web engineering on AWS using React, Python, and FastAPI",
+          "relevance_percent": 68,
+          "requirement": "React",
+          "semantic_score": 0.679,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 56,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.561,
+          "strength": "Partial Evidence"
+        }
+      ],
+      "skill_score": 0.75,
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "Cloud/AWS",
+        "Communication",
+        "FastAPI"
+      ],
+      "years_experience": 4.0
+    },
+    {
+      "ai_confidence": "Medium",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": false,
+      "assessment_score": 0.97,
+      "blind_label": "Candidate #19",
+      "candidate_id": "C19",
+      "close_match_with": "C20",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "React",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Machine Learning",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Cloud/AWS",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #19",
+      "evidence_snippets": [
+        "4.5 years full-stack development and ML deployments on AWS",
+        "Maintained high-reliability React customer portals and Python microservices"
+      ],
+      "exp_score": 1.0,
+      "final_score": 0.866,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Strong Match",
+      "matched_skills": [
+        "cloud/aws",
+        "fastapi",
+        "machine learning",
+        "python",
+        "react",
+        "sql"
+      ],
+      "missing_skills": [
+        "communication",
+        "system design"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 10,
+      "semantic_matches": [
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: Maintained high-reliability React customer portals and Python microservices",
+          "relevance_percent": 60,
+          "requirement": "Python",
+          "semantic_score": 0.6,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "FastAPI: Proficiency in FastAPI",
+          "relevance_percent": 93,
+          "requirement": "FastAPI",
+          "semantic_score": 0.931,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 91,
+          "requirement": "SQL",
+          "semantic_score": 0.909,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 52,
+          "requirement": "System Design",
+          "semantic_score": 0.523,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 91,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.911,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "Machine Learning: Proficiency in Machine Learning",
+          "relevance_percent": 56,
+          "requirement": "Communication",
+          "semantic_score": 0.56,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "React: Maintained high-reliability React customer portals and Python microservices",
+          "relevance_percent": 66,
+          "requirement": "React",
+          "semantic_score": 0.661,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Machine Learning: Proficiency in Machine Learning",
+          "relevance_percent": 87,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.87,
+          "strength": "Strong Evidence"
+        }
+      ],
+      "skill_score": 0.75,
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "Machine Learning",
+        "Cloud/AWS",
+        "FastAPI"
+      ],
+      "years_experience": 4.5
+    },
+    {
+      "ai_confidence": "Medium",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": false,
+      "assessment_score": 0.97,
+      "blind_label": "Candidate #20",
+      "candidate_id": "C20",
+      "close_match_with": "C03",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "React",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "System Design",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Communication",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #20",
+      "evidence_snippets": [
+        "5 years building enterprise web services with Python, React, and PostgreSQL",
+        "Lead engineer on system refactoring and technical agile planning"
+      ],
+      "exp_score": 1.0,
+      "final_score": 0.866,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Strong Match",
+      "matched_skills": [
+        "communication",
+        "fastapi",
+        "python",
+        "react",
+        "sql",
+        "system design"
+      ],
+      "missing_skills": [
+        "cloud/aws",
+        "machine learning"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 11,
+      "semantic_matches": [
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: 5 years building enterprise web services with Python, React, and PostgreSQL",
+          "relevance_percent": 67,
+          "requirement": "Python",
+          "semantic_score": 0.668,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "FastAPI: Proficiency in FastAPI",
+          "relevance_percent": 93,
+          "requirement": "FastAPI",
+          "semantic_score": 0.931,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "SQL: 5 years building enterprise web services with Python, React, and PostgreSQL",
+          "relevance_percent": 62,
+          "requirement": "SQL",
+          "semantic_score": 0.622,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "System Design: Proficiency in System Design",
+          "relevance_percent": 90,
+          "requirement": "System Design",
+          "semantic_score": 0.895,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: 5 years building enterprise web services with Python, React, and PostgreSQL",
+          "relevance_percent": 62,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.625,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Communication: Proficiency in Communication",
+          "relevance_percent": 93,
+          "requirement": "Communication",
+          "semantic_score": 0.928,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "React: 5 years building enterprise web services with Python, React, and PostgreSQL",
+          "relevance_percent": 70,
+          "requirement": "React",
+          "semantic_score": 0.704,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "FastAPI: Proficiency in FastAPI",
+          "relevance_percent": 55,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.546,
+          "strength": "Partial Evidence"
+        }
+      ],
+      "skill_score": 0.75,
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI",
+        "System Design",
+        "Communication"
+      ],
+      "years_experience": 5.0
+    },
+    {
+      "ai_confidence": "High",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": false,
+      "assessment_score": 0.93,
+      "blind_label": "Candidate #03",
+      "candidate_id": "C03",
+      "close_match_with": "C20",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "React",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Cloud/AWS",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Communication",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #03",
+      "evidence_snippets": [
+        "4.5 years developing asynchronous Python & FastAPI APIs",
+        "Developed customer-facing React portals with Tailwind CSS",
+        "Managed AWS CloudFormation scripts and CI/CD pipelines"
+      ],
+      "exp_score": 1.0,
+      "final_score": 0.854,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Strong Match",
+      "matched_skills": [
+        "cloud/aws",
+        "communication",
+        "fastapi",
+        "python",
+        "react",
+        "sql"
+      ],
+      "missing_skills": [
+        "machine learning",
+        "system design"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 12,
+      "semantic_matches": [
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: 4.5 years developing asynchronous Python & FastAPI APIs",
+          "relevance_percent": 66,
+          "requirement": "Python",
+          "semantic_score": 0.662,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "FastAPI: 4.5 years developing asynchronous Python & FastAPI APIs",
+          "relevance_percent": 85,
+          "requirement": "FastAPI",
+          "semantic_score": 0.846,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 91,
+          "requirement": "SQL",
+          "semantic_score": 0.909,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "Developed customer-facing React portals with Tailwind CSS",
+          "relevance_percent": 55,
+          "requirement": "System Design",
+          "semantic_score": 0.545,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 91,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.911,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Communication: Proficiency in Communication",
+          "relevance_percent": 93,
+          "requirement": "Communication",
+          "semantic_score": 0.928,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "React: Developed customer-facing React portals with Tailwind CSS",
+          "relevance_percent": 70,
+          "requirement": "React",
+          "semantic_score": 0.697,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 56,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.561,
+          "strength": "Partial Evidence"
+        }
+      ],
+      "skill_score": 0.75,
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI",
+        "Cloud/AWS",
+        "Communication"
+      ],
+      "years_experience": 4.5
+    },
+    {
+      "ai_confidence": "Medium",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": false,
+      "assessment_score": 0.96,
+      "blind_label": "Candidate #07",
+      "candidate_id": "C07",
+      "close_match_with": "C12",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Cloud/AWS",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Communication",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #07",
+      "evidence_snippets": [
+        "4 years engineering cloud-native Python microservices on AWS Lambda",
+        "Optimized SQL query performance across relational database clusters"
+      ],
+      "exp_score": 1.0,
+      "final_score": 0.8005,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Good Match",
+      "matched_skills": [
+        "cloud/aws",
+        "communication",
+        "fastapi",
+        "python",
+        "sql"
+      ],
+      "missing_skills": [
+        "machine learning",
+        "react",
+        "system design"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 13,
+      "semantic_matches": [
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: 4 years engineering cloud-native Python microservices on AWS Lambda",
+          "relevance_percent": 62,
+          "requirement": "Python",
+          "semantic_score": 0.623,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "FastAPI: Proficiency in FastAPI",
+          "relevance_percent": 93,
+          "requirement": "FastAPI",
+          "semantic_score": 0.931,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "SQL: Optimized SQL query performance across relational database clusters",
+          "relevance_percent": 70,
+          "requirement": "SQL",
+          "semantic_score": 0.703,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 52,
+          "requirement": "System Design",
+          "semantic_score": 0.523,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 91,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.911,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Communication: Proficiency in Communication",
+          "relevance_percent": 93,
+          "requirement": "Communication",
+          "semantic_score": 0.928,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "SQL: Optimized SQL query performance across relational database clusters",
+          "relevance_percent": 42,
+          "requirement": "React",
+          "semantic_score": 0.425,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "FastAPI: Proficiency in FastAPI",
+          "relevance_percent": 55,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.546,
+          "strength": "Partial Evidence"
+        }
+      ],
+      "skill_score": 0.625,
+      "skills": [
+        "Python",
+        "SQL",
+        "FastAPI",
+        "Cloud/AWS",
+        "Communication"
+      ],
+      "years_experience": 4.0
+    },
+    {
+      "ai_confidence": "Medium",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": false,
+      "assessment_score": 0.96,
+      "blind_label": "Candidate #12",
+      "candidate_id": "C12",
+      "close_match_with": "C10",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Cloud/AWS",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "System Design",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Communication",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #12",
+      "evidence_snippets": [
+        "5 years cloud architecture and backend Python services on AWS",
+        "Specialized in PostgreSQL performance tuning and high-availability clusters"
+      ],
+      "exp_score": 1.0,
+      "final_score": 0.8005,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Good Match",
+      "matched_skills": [
+        "cloud/aws",
+        "communication",
+        "python",
+        "sql",
+        "system design"
+      ],
+      "missing_skills": [
+        "fastapi",
+        "machine learning",
+        "react"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 14,
+      "semantic_matches": [
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: 5 years cloud architecture and backend Python services on AWS",
+          "relevance_percent": 64,
+          "requirement": "Python",
+          "semantic_score": 0.64,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "SQL: Specialized in PostgreSQL performance tuning and high-availability clusters",
+          "relevance_percent": 49,
+          "requirement": "FastAPI",
+          "semantic_score": 0.492,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "SQL: Specialized in PostgreSQL performance tuning and high-availability clusters",
+          "relevance_percent": 61,
+          "requirement": "SQL",
+          "semantic_score": 0.611,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "System Design: Proficiency in System Design",
+          "relevance_percent": 90,
+          "requirement": "System Design",
+          "semantic_score": 0.895,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 91,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.911,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Communication: Proficiency in Communication",
+          "relevance_percent": 93,
+          "requirement": "Communication",
+          "semantic_score": 0.928,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "System Design: Proficiency in System Design",
+          "relevance_percent": 43,
+          "requirement": "React",
+          "semantic_score": 0.428,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 53,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.526,
+          "strength": "Partial Evidence"
+        }
+      ],
+      "skill_score": 0.625,
+      "skills": [
+        "Python",
+        "SQL",
+        "Cloud/AWS",
+        "System Design",
+        "Communication"
+      ],
+      "years_experience": 5.0
+    },
+    {
+      "ai_confidence": "Medium",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": false,
+      "assessment_score": 0.92,
+      "blind_label": "Candidate #10",
+      "candidate_id": "C10",
+      "close_match_with": "C15",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Machine Learning",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "System Design",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #10",
+      "evidence_snippets": [
+        "4.2 years building backend Python services, FastAPI endpoints, and SQL analytics",
+        "Integrated computer vision and tabular ML models into backend APIs"
+      ],
+      "exp_score": 1.0,
+      "final_score": 0.7885,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Good Match",
+      "matched_skills": [
+        "fastapi",
+        "machine learning",
+        "python",
+        "sql",
+        "system design"
+      ],
+      "missing_skills": [
+        "cloud/aws",
+        "communication",
+        "react"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 15,
+      "semantic_matches": [
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: 4.2 years building backend Python services, FastAPI endpoints, and SQL analytics",
+          "relevance_percent": 66,
+          "requirement": "Python",
+          "semantic_score": 0.662,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "FastAPI: 4.2 years building backend Python services, FastAPI endpoints, and SQL analytics",
+          "relevance_percent": 73,
+          "requirement": "FastAPI",
+          "semantic_score": 0.731,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "SQL: 4.2 years building backend Python services, FastAPI endpoints, and SQL analytics",
+          "relevance_percent": 63,
+          "requirement": "SQL",
+          "semantic_score": 0.632,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "System Design: Proficiency in System Design",
+          "relevance_percent": 90,
+          "requirement": "System Design",
+          "semantic_score": 0.895,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "FastAPI: 4.2 years building backend Python services, FastAPI endpoints, and SQL analytics",
+          "relevance_percent": 59,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.59,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "System Design: Proficiency in System Design",
+          "relevance_percent": 57,
+          "requirement": "Communication",
+          "semantic_score": 0.568,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "Machine Learning: Proficiency in Machine Learning",
+          "relevance_percent": 44,
+          "requirement": "React",
+          "semantic_score": 0.437,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Machine Learning: Proficiency in Machine Learning",
+          "relevance_percent": 87,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.87,
+          "strength": "Strong Evidence"
+        }
+      ],
+      "skill_score": 0.625,
+      "skills": [
+        "Python",
+        "SQL",
+        "FastAPI",
+        "Machine Learning",
+        "System Design"
+      ],
+      "years_experience": 4.2
+    },
+    {
+      "ai_confidence": "Medium",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": false,
+      "assessment_score": 0.92,
+      "blind_label": "Candidate #15",
+      "candidate_id": "C15",
+      "close_match_with": "C10",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Machine Learning",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "System Design",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Communication",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #15",
+      "evidence_snippets": [
+        "6 years building enterprise data science workflows and ML systems in Python",
+        "Designed resilient database schemas and fault-tolerant distributed jobs"
+      ],
+      "exp_score": 1.0,
+      "final_score": 0.7885,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Good Match",
+      "matched_skills": [
+        "communication",
+        "machine learning",
+        "python",
+        "sql",
+        "system design"
+      ],
+      "missing_skills": [
+        "cloud/aws",
+        "fastapi",
+        "react"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 16,
+      "semantic_matches": [
+        {
+          "confidence": "High",
+          "evidence_text": "Python: 6 years building enterprise data science workflows and ML systems in Python",
+          "relevance_percent": 76,
+          "requirement": "Python",
+          "semantic_score": 0.76,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "Machine Learning: Proficiency in Machine Learning",
+          "relevance_percent": 49,
+          "requirement": "FastAPI",
+          "semantic_score": 0.489,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 91,
+          "requirement": "SQL",
+          "semantic_score": 0.909,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "System Design: Proficiency in System Design",
+          "relevance_percent": 90,
+          "requirement": "System Design",
+          "semantic_score": 0.895,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "Designed resilient database schemas and fault-tolerant distributed jobs",
+          "relevance_percent": 59,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.59,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Communication: Proficiency in Communication",
+          "relevance_percent": 93,
+          "requirement": "Communication",
+          "semantic_score": 0.928,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "Machine Learning: Proficiency in Machine Learning",
+          "relevance_percent": 44,
+          "requirement": "React",
+          "semantic_score": 0.437,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Machine Learning: Proficiency in Machine Learning",
+          "relevance_percent": 87,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.87,
+          "strength": "Strong Evidence"
+        }
+      ],
+      "skill_score": 0.625,
+      "skills": [
+        "Python",
+        "SQL",
+        "Machine Learning",
+        "System Design",
+        "Communication"
+      ],
+      "years_experience": 6.0
+    },
+    {
+      "ai_confidence": "Medium",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": false,
+      "assessment_score": 0.96,
+      "blind_label": "Candidate #11",
+      "candidate_id": "C11",
+      "close_match_with": "C08",
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "React",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Communication",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #11",
+      "evidence_snippets": [
+        "3 years developing web applications using React, Python, and SQLite",
+        "Strong team collaboration and agile sprint leadership"
+      ],
+      "exp_score": 0.75,
+      "final_score": 0.7505,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Good Match",
+      "matched_skills": [
+        "communication",
+        "fastapi",
+        "python",
+        "react",
+        "sql"
+      ],
+      "missing_skills": [
+        "cloud/aws",
+        "machine learning",
+        "system design"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 17,
+      "semantic_matches": [
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: 3 years developing web applications using React, Python, and SQLite",
+          "relevance_percent": 70,
+          "requirement": "Python",
+          "semantic_score": 0.697,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "FastAPI: Proficiency in FastAPI",
+          "relevance_percent": 93,
+          "requirement": "FastAPI",
+          "semantic_score": 0.931,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "SQL: 3 years developing web applications using React, Python, and SQLite",
+          "relevance_percent": 64,
+          "requirement": "SQL",
+          "semantic_score": 0.642,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "FastAPI: Proficiency in FastAPI",
+          "relevance_percent": 49,
+          "requirement": "System Design",
+          "semantic_score": 0.49,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "Python: 3 years developing web applications using React, Python, and SQLite",
+          "relevance_percent": 53,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.531,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Communication: Proficiency in Communication",
+          "relevance_percent": 93,
+          "requirement": "Communication",
+          "semantic_score": 0.928,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "React: 3 years developing web applications using React, Python, and SQLite",
+          "relevance_percent": 80,
+          "requirement": "React",
+          "semantic_score": 0.795,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "FastAPI: Proficiency in FastAPI",
+          "relevance_percent": 55,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.546,
+          "strength": "Partial Evidence"
+        }
+      ],
+      "skill_score": 0.625,
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI",
+        "Communication"
+      ],
+      "years_experience": 3.0
+    },
+    {
+      "ai_confidence": "Medium",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": false,
+      "assessment_score": 0.83,
+      "blind_label": "Candidate #08",
+      "candidate_id": "C08",
+      "close_match_with": "C11",
+      "consistency": {
+        "badge_label": "Evidence Mismatch",
+        "consistent_skills": [
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "React",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": false,
+        "mismatches": [
+          {
+            "assessment_score": "35%",
+            "note": "Assessment evidence lower than resume claim. Human review recommended.",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Cloud/AWS",
+            "status": "MISMATCH"
+          }
+        ],
+        "status": "MISMATCH_DETECTED"
+      },
+      "display_id": "Candidate #08",
+      "evidence_snippets": [
+        "3.5 years full-stack development with Python, FastAPI, and React",
+        "Implemented secure JWT authentication and AWS S3 file storage pipelines"
+      ],
+      "exp_score": 0.875,
+      "final_score": 0.7365,
+      "identity_revealed": false,
+      "is_close_match": true,
+      "match_tier": "Good Match",
+      "matched_skills": [
+        "cloud/aws",
+        "fastapi",
+        "python",
+        "react",
+        "sql"
+      ],
+      "missing_skills": [
+        "communication",
+        "machine learning",
+        "system design"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 18,
+      "semantic_matches": [
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: 3.5 years full-stack development with Python, FastAPI, and React",
+          "relevance_percent": 66,
+          "requirement": "Python",
+          "semantic_score": 0.663,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "FastAPI: 3.5 years full-stack development with Python, FastAPI, and React",
+          "relevance_percent": 79,
+          "requirement": "FastAPI",
+          "semantic_score": 0.79,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 91,
+          "requirement": "SQL",
+          "semantic_score": 0.909,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 52,
+          "requirement": "System Design",
+          "semantic_score": 0.523,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 91,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.911,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "Cloud/AWS: Proficiency in Cloud/AWS",
+          "relevance_percent": 54,
+          "requirement": "Communication",
+          "semantic_score": 0.539,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "React: 3.5 years full-stack development with Python, FastAPI, and React",
+          "relevance_percent": 76,
+          "requirement": "React",
+          "semantic_score": 0.757,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 56,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.561,
+          "strength": "Partial Evidence"
+        }
+      ],
+      "skill_score": 0.625,
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI",
+        "Cloud/AWS"
+      ],
+      "years_experience": 3.5
+    },
+    {
+      "ai_confidence": "Medium",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": false,
+      "assessment_score": 0.8,
+      "blind_label": "Candidate #14",
+      "candidate_id": "C14",
+      "close_match_with": null,
+      "consistency": {
+        "badge_label": "Evidence Mismatch",
+        "consistent_skills": [
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": false,
+        "mismatches": [
+          {
+            "assessment_score": "40%",
+            "note": "Assessment evidence lower than resume claim. Human review recommended.",
+            "resume_claim": "Claimed on Resume",
+            "skill": "React",
+            "status": "MISMATCH"
+          }
+        ],
+        "status": "MISMATCH_DETECTED"
+      },
+      "display_id": "Candidate #14",
+      "evidence_snippets": [
+        "2.5 years full-stack development with Python, FastAPI, and React components"
+      ],
+      "exp_score": 0.625,
+      "final_score": 0.615,
+      "identity_revealed": false,
+      "is_close_match": false,
+      "match_tier": "Potential Match",
+      "matched_skills": [
+        "fastapi",
+        "python",
+        "react",
+        "sql"
+      ],
+      "missing_skills": [
+        "cloud/aws",
+        "communication",
+        "machine learning",
+        "system design"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 19,
+      "semantic_matches": [
+        {
+          "confidence": "Medium",
+          "evidence_text": "Python: 2.5 years full-stack development with Python, FastAPI, and React components",
+          "relevance_percent": 65,
+          "requirement": "Python",
+          "semantic_score": 0.653,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "FastAPI: 2.5 years full-stack development with Python, FastAPI, and React components",
+          "relevance_percent": 78,
+          "requirement": "FastAPI",
+          "semantic_score": 0.782,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 91,
+          "requirement": "SQL",
+          "semantic_score": 0.909,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "2.5 years full-stack development with Python, FastAPI, and React components",
+          "relevance_percent": 50,
+          "requirement": "System Design",
+          "semantic_score": 0.504,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "FastAPI: 2.5 years full-stack development with Python, FastAPI, and React components",
+          "relevance_percent": 53,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.531,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 52,
+          "requirement": "Communication",
+          "semantic_score": 0.516,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "React: 2.5 years full-stack development with Python, FastAPI, and React components",
+          "relevance_percent": 76,
+          "requirement": "React",
+          "semantic_score": 0.76,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 56,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.561,
+          "strength": "Partial Evidence"
+        }
+      ],
+      "skill_score": 0.5,
+      "skills": [
+        "Python",
+        "React",
+        "SQL",
+        "FastAPI"
+      ],
+      "years_experience": 2.5
+    },
+    {
+      "ai_confidence": "Medium",
+      "ai_model": "SentenceTransformer all-MiniLM-L6-v2 (Local Offline Embeddings)",
+      "ai_recommended": false,
+      "assessment_score": 0.93,
+      "blind_label": "Candidate #18",
+      "candidate_id": "C18",
+      "close_match_with": null,
+      "consistency": {
+        "badge_label": "Consistent Evidence",
+        "consistent_skills": [
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "Python",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "80%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "SQL",
+            "status": "CONSISTENT"
+          },
+          {
+            "assessment_score": "100%",
+            "resume_claim": "Claimed on Resume",
+            "skill": "FastAPI",
+            "status": "CONSISTENT"
+          }
+        ],
+        "interpretation": "Observed difference between resume claims and assessment performance. Discrepancy is an evidence signal for human review, not proof of misrepresentation.",
+        "is_consistent": true,
+        "mismatches": [],
+        "status": "CONSISTENT"
+      },
+      "display_id": "Candidate #18",
+      "evidence_snippets": [
+        "2 years junior backend development in Python and FastAPI"
+      ],
+      "exp_score": 0.5,
+      "final_score": 0.5665,
+      "identity_revealed": false,
+      "is_close_match": false,
+      "match_tier": "Potential Match",
+      "matched_skills": [
+        "fastapi",
+        "python",
+        "sql"
+      ],
+      "missing_skills": [
+        "cloud/aws",
+        "communication",
+        "machine learning",
+        "react",
+        "system design"
+      ],
+      "parsing_integrity_reasons": [],
+      "parsing_integrity_status": "OK",
+      "rank": 20,
+      "semantic_matches": [
+        {
+          "confidence": "High",
+          "evidence_text": "Python: 2 years junior backend development in Python and FastAPI",
+          "relevance_percent": 76,
+          "requirement": "Python",
+          "semantic_score": 0.755,
+          "strength": "Moderate Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "FastAPI: 2 years junior backend development in Python and FastAPI",
+          "relevance_percent": 82,
+          "requirement": "FastAPI",
+          "semantic_score": 0.821,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "High",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 91,
+          "requirement": "SQL",
+          "semantic_score": 0.909,
+          "strength": "Strong Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "FastAPI: 2 years junior backend development in Python and FastAPI",
+          "relevance_percent": 53,
+          "requirement": "System Design",
+          "semantic_score": 0.529,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "FastAPI: 2 years junior backend development in Python and FastAPI",
+          "relevance_percent": 57,
+          "requirement": "Cloud/AWS",
+          "semantic_score": 0.571,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 52,
+          "requirement": "Communication",
+          "semantic_score": 0.516,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Low",
+          "evidence_text": "Python: 2 years junior backend development in Python and FastAPI",
+          "relevance_percent": 44,
+          "requirement": "React",
+          "semantic_score": 0.438,
+          "strength": "Partial Evidence"
+        },
+        {
+          "confidence": "Medium",
+          "evidence_text": "SQL: Proficiency in SQL",
+          "relevance_percent": 56,
+          "requirement": "Machine Learning",
+          "semantic_score": 0.561,
+          "strength": "Partial Evidence"
+        }
+      ],
+      "skill_score": 0.375,
+      "skills": [
+        "Python",
+        "SQL",
+        "FastAPI"
+      ],
+      "years_experience": 2.0
+    }
+  ],
+  "scoring_rule": "final_score = 0.50 * resume_skills + 0.30 * assessment_evidence + 0.20 * experience",
+  "total_candidates": 20
+}

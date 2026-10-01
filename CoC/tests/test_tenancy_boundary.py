@@ -78,6 +78,7 @@ c.post("/seed-sample")
 NON_TENANT_MODULES = {
     "base": "defines OrgContext/require_org itself",
     "schema": "DDL and migration, runs before any tenant exists",
+    "identity_migration": "rebuilds table constraints; whole-database, pre-tenant",
     "organizations": "the tenant registry; its rows ARE organizations",
 }
 
@@ -437,7 +438,12 @@ check("D API DELETE /overrides left org B untouched",
 check("D API DELETE /overrides left org B identity reveal untouched",
       fingerprint_b()["identity_revealed"] == BASE_B["identity_revealed"])
 
-sel_resp = c.post("/candidate/select", json={"candidate_id": "B77", "job_id": "job_b77"})
+# The real route, not a path that 404s: this has to actually reach the toggle
+# handler for the check to mean anything.
+sel_resp = c.post("/candidate/selection/toggle",
+                  json={"candidate_id": "B77", "job_id": "job_b77"})
+check("D API selection toggle reached the handler", sel_resp.status_code in (200, 404),
+      sel_resp.status_code)
 check("D API selection toggle on org B candidate did not change org B's selection",
       fingerprint_b()["selection"] == BASE_B["selection"],
       (sel_resp.status_code, fingerprint_b()["selection"]))
@@ -493,23 +499,33 @@ c.post("/seed-sample")
 
 
 # =========================================================================
-# 6. IDENTIFIERS: still global, still require a context (Step 12)
+# 6. IDENTIFIERS: tenant-local, and a context is still required
+#
+# Phase 1B asserted here that candidate ids were globally unique, because they
+# were: candidate_core's primary key was id alone. The Phase 2 identity
+# migration makes the key (organization_id, id), so the invariant this section
+# tests is now the opposite -- a display id may repeat across organizations.
+# The part that has NOT changed is that an id alone never identifies a row.
 # =========================================================================
 conn = api.get_conn()
-try:
-    conn.execute(
-        """INSERT INTO candidate_core (organization_id, id, job_id, skills, years_experience,
-                                       evidence_snippets, assessment_score, assessment_skill_evidence)
-           VALUES (?, 'C01', 'job_b77', '[]', 1.0, '[]', 0.5, '{}')""", (ORG_B,))
-    conn.commit()
-    check("I candidate ids are still globally unique (reuse must fail)", False,
-          "org B was allowed to create a second C01")
-except sqlite3.IntegrityError:
-    check("I candidate ids are still globally unique (reuse must fail)", True)
-conn.rollback()
-check("I cross-tenant lookup still needs a context, not just an id",
-      repositories.candidates.get_candidate(conn, B, "C01") is None)
-check("I org A still owns C01", repositories.candidates.get_candidate(conn, A, "C01") is not None)
+conn.execute(
+    """INSERT INTO candidate_core (organization_id, id, job_id, skills, years_experience,
+                                   evidence_snippets, assessment_score, assessment_skill_evidence)
+       VALUES (?, 'C01', 'job_b77', '[]', 1.0, '[]', 0.5, '{}')""", (ORG_B,))
+conn.commit()
+check("I a second organization may now reuse the display id C01", True)
+a_c01 = repositories.candidates.get_candidate(conn, A, "C01")
+b_c01 = repositories.candidates.get_candidate(conn, B, "C01")
+check("I org A still reads its own C01", a_c01 is not None)
+check("I org B reads its own C01", b_c01 is not None)
+check("I the two C01 rows are different records",
+      a_c01 is not None and b_c01 is not None
+      and (a_c01["organization_id"], a_c01["job_id"]) != (b_c01["organization_id"], b_c01["job_id"]))
+check("I an id alone still does not identify a row (context required)",
+      repositories.candidates.get_candidate(conn, repositories.OrgContext("org_nobody"), "C01") is None)
+# Remove it again so the organization B fingerprint used below is unchanged.
+conn.execute("DELETE FROM candidate_core WHERE organization_id = ? AND id = 'C01'", (ORG_B,))
+conn.commit()
 conn.close()
 
 

@@ -10,18 +10,20 @@ compliance table gets the same tenancy guarantee as the merit tables.
 """
 from .base import require_org
 
-# The UNIQUE constraint behind this upsert is candidate_id alone, so a conflict
-# can land on a declaration owned by another organization. The WHERE clause makes
-# that update nothing rather than overwriting someone else's compliance record,
-# and organization_id is deliberately NOT in the SET list: a declaration must
-# never change hands as a side effect of a write.
+# The conflict target is (organization_id, candidate_id), which is the table's
+# primary key since the tenant identity migration. A declaration in another
+# organization is therefore a different row, not a conflict, so two organizations
+# can each hold a declaration for their own candidate C01.
+#
+# organization_id stays out of the SET list on purpose: a declaration must never
+# change hands as a side effect of a write.
 UPSERT_SQL = """
     INSERT INTO candidate_protected_attributes
        (organization_id, candidate_id, community_category, community_certificate_ref,
         disability_status, disability_category, disability_percentage, udid_certificate_ref,
         accommodation_request, consent_given, verification_status, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-       ON CONFLICT(candidate_id) DO UPDATE SET
+       ON CONFLICT(organization_id, candidate_id) DO UPDATE SET
            community_category = excluded.community_category,
            community_certificate_ref = excluded.community_certificate_ref,
            disability_status = excluded.disability_status,
@@ -32,7 +34,6 @@ UPSERT_SQL = """
            consent_given = excluded.consent_given,
            verification_status = excluded.verification_status,
            updated_at = CURRENT_TIMESTAMP
-       WHERE candidate_protected_attributes.organization_id = excluded.organization_id
 """
 
 

@@ -40,6 +40,7 @@ from . import (  # noqa: F401
     conflicts,
     demo,
     feedback,
+    identity_migration,
     jobs,
     organizations,
     overrides,
@@ -58,6 +59,7 @@ from .base import (  # noqa: F401
     default_org_context,
     require_org,
 )
+from .identity_migration import apply_identity_migration  # noqa: F401
 from .schema import apply_tenancy_schema  # noqa: F401
 
 __all__ = [
@@ -65,12 +67,14 @@ __all__ = [
     "DEFAULT_ORGANIZATION_NAME",
     "OrgContext",
     "TenantScopeError",
+    "apply_identity_migration",
     "apply_tenancy_schema",
     "candidates",
     "conflicts",
     "default_org_context",
     "demo",
     "feedback",
+    "identity_migration",
     "jobs",
     "organizations",
     "overrides",

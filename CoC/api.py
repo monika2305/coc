@@ -574,6 +574,12 @@ def init_db():
     # Idempotent and non-destructive, so it is safe on every start.
     repositories.apply_tenancy_schema(cursor)
 
+    # Identity: make SQLite's own primary keys and unique constraints
+    # tenant-aware, so a candidate id or job id only has to be unique inside one
+    # organization. Rebuilds tables where SQLite cannot alter a key in place;
+    # guarded, so an already-migrated database is left alone.
+    repositories.apply_identity_migration(cursor)
+
     # Ensure evaluation criteria row exists
     cursor.execute("INSERT OR IGNORE INTO evaluation_criteria (id, weight_resume, weight_assessment, weight_experience, is_locked) VALUES (1, 0.50, 0.30, 0.20, 1)")
 
@@ -2218,13 +2224,12 @@ def submit_candidate_assessment(req: AssessmentSubmitIn):
         assessment_skill_evidence=json.dumps(results["skill_scores"]))
 
     # Store submission trace
-    cursor.execute(
-        """INSERT OR REPLACE INTO assessment_submissions 
-           (candidate_id, answers, overall_score, skill_scores, breakdown) 
-           VALUES (?, ?, ?, ?, ?)""",
-        (req.candidate_id, json.dumps(req.answers), results["overall_score"],
-         json.dumps(results["skill_scores"]), json.dumps(results["breakdown"]))
-    )
+    repositories.candidates.save_assessment_submission(
+        conn, ctx, req.candidate_id,
+        answers=json.dumps(req.answers),
+        overall_score=results["overall_score"],
+        skill_scores=json.dumps(results["skill_scores"]),
+        breakdown=json.dumps(results["breakdown"]))
 
     # Log timeline event
     repositories.timeline.log_event(

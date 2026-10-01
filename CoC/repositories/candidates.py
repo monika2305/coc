@@ -271,26 +271,49 @@ def create_identity(conn, ctx, candidate_id, *, name, email, phone, location, co
 
 
 def get_assessment_submission(conn, ctx, candidate_id, columns="*"):
-    """A candidate's assessment submission, scoped through the candidate.
+    """A candidate's assessment submission within this organization.
 
-    ``assessment_submissions`` has no organization_id of its own: it is reached
-    only by candidate id, and the candidate is resolved here, so the row cannot
-    be read for a candidate outside this organization.
+    Filtered on the table's own organization_id. It used to be reached through a
+    subquery on candidate_core, which was sound only while candidate ids were
+    globally unique -- once two organizations can both hold C01, a subquery on
+    the candidate no longer identifies a single submission row.
     """
     org_id = require_org(ctx)
     return conn.execute(
         """SELECT %s FROM assessment_submissions
-           WHERE candidate_id = ? AND candidate_id IN (
-               SELECT id FROM candidate_core WHERE organization_id = ?)""" % columns,
-        (candidate_id, org_id),
+           WHERE organization_id = ? AND candidate_id = ?""" % columns,
+        (org_id, candidate_id),
     ).fetchone()
 
 
 def count_assessment_submissions(conn, ctx) -> int:
     org_id = require_org(ctx)
     row = conn.execute(
-        """SELECT COUNT(*) AS c FROM assessment_submissions
-           WHERE candidate_id IN (SELECT id FROM candidate_core WHERE organization_id = ?)""",
+        "SELECT COUNT(*) AS c FROM assessment_submissions WHERE organization_id = ?",
         (org_id,),
     ).fetchone()
     return int(row["c"]) if row else 0
+
+
+def save_assessment_submission(conn, ctx, candidate_id, *, answers, overall_score,
+                               skill_scores, breakdown) -> None:
+    """Store a candidate's assessment submission for this organization.
+
+    The conflict key is (organization_id, candidate_id), the table's primary key
+    since the identity migration, so re-submitting replaces this organization's
+    row and never another organization's. The scores themselves are computed by
+    the assessment scorer; this only persists them.
+    """
+    org_id = require_org(ctx)
+    conn.execute(
+        """INSERT INTO assessment_submissions
+           (organization_id, candidate_id, answers, overall_score, skill_scores, breakdown)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(organization_id, candidate_id) DO UPDATE SET
+               answers = excluded.answers,
+               overall_score = excluded.overall_score,
+               skill_scores = excluded.skill_scores,
+               breakdown = excluded.breakdown,
+               submitted_at = CURRENT_TIMESTAMP""",
+        (org_id, candidate_id, answers, overall_score, skill_scores, breakdown),
+    )

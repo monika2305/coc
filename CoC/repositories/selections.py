@@ -84,22 +84,19 @@ def upsert_decision(conn, ctx, job_id, candidate_id, status, final_decision) -> 
     latest decision wins, and the decision timestamp moves with it.
     """
     org_id = require_org(ctx)
-    # The UNIQUE constraint behind this upsert is (job_id, candidate_id) with no
-    # organization in it, so a conflict can land on a row owned by a DIFFERENT
-    # organization. The WHERE clause makes that case update nothing instead of
-    # overwriting another organization's recruiter decision. Widening the
-    # constraint itself needs a table rebuild and is left to the identity
-    # migration; until then an organization simply cannot record a decision for
-    # a (job, candidate) pair it does not own -- which it cannot see anyway.
+    # The conflict target is (organization_id, job_id, candidate_id), which is the
+    # table's unique key since the tenant identity migration. Another
+    # organization's decision for the same (job, candidate) pair is a different
+    # row, so each organization keeps its own decision and neither can overwrite
+    # the other by upserting.
     conn.execute(
         """INSERT INTO candidate_selection
            (organization_id, job_id, candidate_id, status, final_decision, final_decision_at)
            VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-           ON CONFLICT(job_id, candidate_id) DO UPDATE SET
+           ON CONFLICT(organization_id, job_id, candidate_id) DO UPDATE SET
                status = excluded.status,
                final_decision = excluded.final_decision,
-               final_decision_at = CURRENT_TIMESTAMP
-           WHERE candidate_selection.organization_id = excluded.organization_id""",
+               final_decision_at = CURRENT_TIMESTAMP""",
         (org_id, job_id, candidate_id, status, final_decision),
     )
 

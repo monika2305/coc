@@ -79,6 +79,7 @@ ORG_SCOPED_TABLES = (
     ("candidate_timeline", "defense in depth: audit trail read by candidate_id"),
     ("ai_reanalysis_audit", "defense in depth: AI decision history read by candidate_id"),
     ("evidence_conflicts", "root in practice: reviewed by a client-supplied conflict id"),
+    ("assessment_submissions", "keyed by a tenant-local candidate id, and upserted"),
 )
 
 # Tables whose organization must be derived from a parent row rather than from
@@ -87,23 +88,31 @@ ORG_SCOPED_TABLES = (
 #   (table, its fk column, parent table, parent key)
 DERIVED_BACKFILL = (
     ("evidence_conflicts", "candidate_id", "candidate_core", "id"),
+    ("assessment_submissions", "candidate_id", "candidate_core", "id"),
 )
 
 # Child tables and the scoped parent column that reaches them. Used by the
 # demo-reset path so a scoped delete can still clear inherited rows.
+# Every entry here MUST be reachable through a parent key that is globally
+# unique -- a surrogate rowid. A child keyed by a tenant-local id (candidate_id,
+# job_id) cannot be deleted through its parent safely: once two organizations
+# share a candidate id, `candidate_id IN (SELECT id FROM candidate_core WHERE
+# organization_id = ?)` matches the OTHER organization's child rows too, and the
+# scoped delete silently becomes a cross-tenant delete.
+#
+# assessment_submissions and evidence_conflicts used to be listed here. They now
+# carry their own organization_id (see ORG_SCOPED_TABLES) and are deleted
+# directly by it. The remaining tenant-local-keyed children -- assessment_results,
+# ai_analysis_logs, resume_evidence, job_requirements, assessment_questions --
+# are dormant: no query reads or writes them anywhere, they hold no rows, and a
+# test fails if that changes. They are deliberately not deleted through an unsafe
+# subquery; whichever phase starts using them gives them an organization_id first.
 CHILD_SCOPE_PARENTS = (
     ("resume_stability_results", "run_id", "resume_stability_runs", "run_id"),
     ("verification_audit_events", "verification_request_id", "verification_requests", "id"),
     ("linkedin_verifications", "verification_request_id", "verification_requests", "id"),
     ("supporting_documents", "verification_request_id", "verification_requests", "id"),
     ("linkedin_oauth_states", "verification_request_id", "verification_requests", "id"),
-    ("assessment_submissions", "candidate_id", "candidate_core", "id"),
-    ("assessment_results", "candidate_id", "candidate_core", "id"),
-    ("ai_analysis_logs", "candidate_id", "candidate_core", "id"),
-    ("resume_evidence", "candidate_id", "candidate_core", "id"),
-    ("evidence_conflicts", "candidate_id", "candidate_core", "id"),
-    ("job_requirements", "job_id", "job_openings", "id"),
-    ("assessment_questions", "job_id", "job_openings", "id"),
 )
 
 # Only indexes that serve an organization_id lookup this phase actually performs.
@@ -116,6 +125,7 @@ ORG_INDEXES = (
     ("idx_protected_attributes_org", "candidate_protected_attributes (organization_id)"),
     ("idx_stability_runs_org", "resume_stability_runs (organization_id, candidate_id)"),
     ("idx_evidence_conflicts_org", "evidence_conflicts (organization_id, candidate_id)"),
+    ("idx_candidate_timeline_org", "candidate_timeline (organization_id, candidate_id)"),
 )
 
 
@@ -181,11 +191,23 @@ def apply_tenancy_schema(cursor):
         if cursor.rowcount and cursor.rowcount > 0:
             report["rows_backfilled"][table + " (derived)"] = cursor.rowcount
 
+    report["indexes_created"] = create_org_indexes(cursor)
+
+    return report
+
+
+def create_org_indexes(cursor):
+    """(Re)create the organization_id indexes. Idempotent.
+
+    Called again by the identity migration, because rebuilding a table to change
+    its primary key drops the indexes that were attached to it.
+    """
+    tables = _existing_tables(cursor)
+    created = []
     for name, target in ORG_INDEXES:
         table = target.split(" ")[0]
         if table not in tables:
             continue
         cursor.execute("CREATE INDEX IF NOT EXISTS %s ON %s" % (name, target))
-        report["indexes_created"].append(name)
-
-    return report
+        created.append(name)
+    return created

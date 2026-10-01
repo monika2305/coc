@@ -602,6 +602,13 @@ def init_db():
     # guarded, so an already-migrated database is left alone.
     repositories.apply_identity_migration(cursor)
 
+    # Identity storage for the authentication phases: users, organization
+    # memberships and server-side sessions. Schema only -- no user, membership or
+    # session row is created here, and nothing in the request path consults these
+    # tables yet. Runs after the tenancy schema because two of them reference
+    # organizations.
+    repositories.apply_identity_schema(cursor)
+
     # Ensure evaluation criteria row exists
     cursor.execute("INSERT OR IGNORE INTO evaluation_criteria (id, weight_resume, weight_assessment, weight_experience, is_locked) VALUES (1, 0.50, 0.30, 0.20, 1)")
 

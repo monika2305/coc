@@ -87,6 +87,7 @@ NON_TENANT_MODULES = {
     "base": "defines OrgContext/require_org itself",
     "schema": "DDL and migration, runs before any tenant exists",
     "identity_migration": "rebuilds table constraints; whole-database, pre-tenant",
+    "identity_schema": "DDL for users/memberships/sessions; users are global, not tenant-owned",
     "organizations": "the tenant registry; its rows ARE organizations",
 }
 

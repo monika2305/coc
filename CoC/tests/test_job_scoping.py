@@ -10,6 +10,14 @@ Runs against a throwaway SQLite DB; never touches clearhire.db.
 
     python tests/test_job_scoping.py
 """
+
+# Pre-auth authorization (Phase 3A.1): privileged operations -- identity reveal,
+# protected-attribute reads and destructive demo operations -- are restricted to
+# loopback callers by default, and Starlette's in-process test transport is not a
+# loopback peer. This suite opts in explicitly rather than the product carrying a
+# test bypass. tests/test_preauth_authorization.py covers the refusal behaviour.
+import os as _os
+_os.environ["GLASSBOX_PREAUTH_ACCESS"] = "open"
 import sys, tempfile, pathlib
 
 tmp = pathlib.Path(tempfile.mkdtemp()) / "scoping.db"

@@ -27,7 +27,7 @@ from dotenv import load_dotenv
 # .env only fills in values that are not already set.
 load_dotenv(override=False)
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form
+from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -76,6 +76,12 @@ from ai.schemas import SkillIntelligenceRequest, FeedbackSubmissionRequest
 # exactly the ones that will take a real authenticated organization later.
 import repositories
 from repositories import OrgContext, TenantScopeError, default_org_context
+
+# Interim authorization for privileged operations. GlassBox has no users yet, so
+# operations with no identifiable owner (identity reveal, protected attribute
+# reads, destructive demo operations) are restricted server-side and fail closed.
+# This is NOT authentication and is replaced by RBAC in Phase 3F -- see security.py.
+import security
 
 # Database path configuration
 db_url_env = os.getenv("DATABASE_URL")
@@ -1470,6 +1476,18 @@ def extract_candidate_from_text(text: str, candidate_id: str, candidate_name: st
 # ---------------------------------------------------------------------------
 
 @app.on_event("startup")
+def _announce_security_posture():
+    """State the interim authorization posture in the log at boot.
+
+    An operator must be able to see, without reading code, whether privileged
+    operations are currently reachable by anyone.
+    """
+    banner = security.startup_banner()
+    if banner:
+        print(banner)
+
+
+@app.on_event("startup")
 def _warm_ranking_cache():
     """Pre-compute rankings in the background so the first click isn't the slow one.
 
@@ -1582,8 +1600,9 @@ def health():
 
 
 @app.post("/seed-sample")
-def seed_sample():
+def seed_sample(request: Request):
     """Populates SQLite with the Controlled Synthetic Demonstration Dataset."""
+    security.require_preauth_privilege(request, security.OP_SEED_DEMO)
     if not SAMPLE_DATA_PATH.exists():
         raise HTTPException(500, "sample_data.json not found")
 
@@ -1726,7 +1745,7 @@ def next_candidate_index(conn, ctx: Optional[OrgContext] = None) -> int:
 
 
 @app.post("/reset")
-def reset_database():
+def reset_database(request: Request):
     """Clears the demo organization's jobs, candidates, decisions, overrides and timeline.
 
     This is scoped to one organization. It used to run bare DELETE statements,
@@ -1735,6 +1754,7 @@ def reset_database():
     now carries an organization id and refuses to run against an organization
     that is not flagged as a demo one.
     """
+    security.require_preauth_privilege(request, security.OP_RESET_DEMO)
     conn = get_conn()
     ctx = default_org_context()
     try:
@@ -2130,8 +2150,17 @@ def upsert_protected_attributes(candidate_id: str, payload: ProtectedAttributesI
 
 
 @app.get("/candidate/{candidate_id}/protected-attributes")
-def get_protected_attributes(candidate_id: str):
-    """Read a candidate's declared protected attributes (compliance use only)."""
+def get_protected_attributes(candidate_id: str, request: Request):
+    """Read a candidate's declared protected attributes (compliance use only).
+
+    Guarded: this returns declared community and disability information, which is
+    special-category data. The Protected Attribute Firewall keeps these values out
+    of scoring, ranking and AI payloads, and that is unchanged -- but nothing
+    previously stopped an anonymous caller simply reading them here. No UI screen
+    consumes this endpoint, so the guard removes an exposure without removing a
+    workflow. It becomes the Compliance role's right in Phase 3F.
+    """
+    security.require_preauth_privilege(request, security.OP_READ_PROTECTED)
     conn = get_conn()
     ctx = default_org_context()
     exists = repositories.candidates.candidate_exists(conn, ctx, candidate_id)
@@ -3539,16 +3568,38 @@ def rank(job_id: Optional[str] = None):
 
 
 @app.get("/candidate/{candidate_id}/identity")
-def get_candidate_identity(candidate_id: str):
+def get_candidate_identity(candidate_id: str, request: Request):
     """
-    Authorized Identity Reveal Endpoint.
-    Only called when the recruiter explicitly triggers [ Reveal Identity ].
+    Authorized identity read. Requires the candidate to have been revealed.
+
+    This endpoint used to return the vault row unconditionally, relying on the
+    docstring's claim that it is "only called when the recruiter triggers Reveal
+    Identity" -- a UI convention, not a control. /rank already refuses to emit a
+    name unless identity_revealed is set, so one path enforced the blind-screening
+    gate and this one did not. Both gates now apply here:
+
+      * the same identity_revealed check /rank uses, so an unrevealed candidate
+        never yields PII through this route; and
+      * the interim privileged-operation guard, so an already-revealed candidate's
+        PII is not readable by an arbitrary remote caller either.
+
+    Neither gate changes candidate data, the meaning of identity_revealed, or the
+    reveal workflow itself.
     """
+    security.require_preauth_privilege(request, security.OP_READ_IDENTITY)
     conn = get_conn()
     row = repositories.candidates.get_candidate_identity(conn, default_org_context(), candidate_id)
     conn.close()
     if not row:
         raise HTTPException(404, f"Candidate {candidate_id} not found in secure audit vault.")
+    if not bool(row["identity_revealed"]):
+        # Blind screening is the product's governance promise: no identity before
+        # an explicit, audited reveal. Deliberately no PII in the message.
+        raise HTTPException(
+            status_code=403,
+            detail=(f"Candidate {candidate_id} has not been revealed. Identity is withheld "
+                    "while blind screening is in effect."),
+        )
     return {
         "candidate_id": candidate_id,
         "name": row["name"],
@@ -4136,8 +4187,15 @@ def semantic_match_heatmap(job_id: str):
 
 
 @app.post("/candidate/{candidate_id}/reveal")
-def reveal_candidate_identity(candidate_id: str):
-    """Controlled Identity Reveal with Timeline logging."""
+def reveal_candidate_identity(candidate_id: str, request: Request):
+    """Controlled Identity Reveal with Timeline logging.
+
+    Guarded because flipping the blind-screening flag is a governance decision
+    with no identifiable owner yet: without this, any anonymous caller could
+    reveal a candidate and then read their PII. Gating the read alone would have
+    been pointless while the write stayed open.
+    """
+    security.require_preauth_privilege(request, security.OP_REVEAL_IDENTITY)
     conn = get_conn()
     ctx = default_org_context()
     cursor = conn.cursor()
@@ -4246,13 +4304,14 @@ def list_overrides():
 
 
 @app.delete("/overrides")
-def clear_overrides():
+def clear_overrides(request: Request):
     """Clears this organization's override history for a clean demo session.
 
     Scoped like the other clearing endpoints: it used to delete every
     organization's override events and un-reveal every organization's
     identities in one statement.
     """
+    security.require_preauth_privilege(request, security.OP_CLEAR_OVERRIDES)
     conn = get_conn()
     ctx = default_org_context()
     repositories.overrides.clear_events(conn, ctx)
@@ -4512,6 +4571,7 @@ def override_audit_summary():
 
 @app.post("/candidates/bulk")
 async def bulk_upload_candidates(
+    request: Request,
     candidates_json: Optional[str] = Form(None),
     files: Optional[List[UploadFile]] = File(None),
     clear_existing: Optional[bool] = Form(False),
@@ -4520,6 +4580,9 @@ async def bulk_upload_candidates(
     conn = get_conn()
     ctx = default_org_context()
     if clear_existing:
+        # Only the destructive variant is guarded. Plain ingestion adds candidates
+        # and is left as it was; wiping an existing pool is the privileged part.
+        security.require_preauth_privilege(request, security.OP_BULK_REPLACE)
         # Clear all candidate history for this organization, not just the core
         # tables: generated IDs restart at C01, so leftovers would attach to the
         # new candidates. Job openings are kept -- candidates are uploaded

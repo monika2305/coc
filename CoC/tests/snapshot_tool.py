@@ -17,6 +17,12 @@ import os
 import sys
 import tempfile
 
+# Pre-auth authorization (Phase 3A.1): seeding is a privileged demo operation and
+# is restricted to loopback callers by default, which the in-process test
+# transport is not. Opt in explicitly -- the snapshot tool needs the demo dataset,
+# and the refusal behaviour itself is covered by tests/test_preauth_authorization.py.
+os.environ["GLASSBOX_PREAUTH_ACCESS"] = "open"
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 SNAP_DIR = os.path.join(HERE, "snapshots")
@@ -49,8 +55,11 @@ def collect():
     api.DB_PATH = os.path.join(tmp, "snap.db")
     api.init_db()
     client = TestClient(api.app)
-    assert client.post("/reset").status_code == 200
-    assert client.post("/seed-sample").status_code == 200
+    for path in ("/reset", "/seed-sample"):
+        resp = client.post(path)
+        if resp.status_code != 200:
+            raise SystemExit("snapshot setup failed: POST %s -> HTTP %d %s"
+                             % (path, resp.status_code, resp.text[:200]))
 
     out = {}
     for name, url in SNAPSHOTS.items():

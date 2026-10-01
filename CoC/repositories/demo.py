@@ -25,11 +25,11 @@ from .schema import CHILD_SCOPE_PARENTS, ORG_SCOPED_TABLES
 # old reset never cleared it either (the locked 50/30/20 row must survive).
 _KEEP_ON_RESET = {"evaluation_criteria"}
 
-# Deleted last, because other scoped tables reference them. Ordering the scoped
-# deletes children-first is not required today (SQLite runs with
-# PRAGMA foreign_keys = OFF, which this phase does not change), but it means the
-# reset no longer stands in the way of enabling enforcement later: verified by
-# running this clear with PRAGMA foreign_keys = ON.
+# Deleted last, because other scoped tables reference them. This ordering is now
+# load-bearing rather than tidy: foreign key enforcement is enabled on every
+# connection, every relationship is ON DELETE NO ACTION, and so deleting a parent
+# while its children still exist raises instead of orphaning them. Reversing this
+# order would break the demo reset outright.
 _DELETE_LAST = ("candidate_core", "job_openings", "job_descriptions")
 
 _ORG_TABLES_TO_CLEAR = tuple(

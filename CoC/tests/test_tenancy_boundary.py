@@ -489,8 +489,11 @@ check("F no foreign key violations remain", conn.execute("PRAGMA foreign_key_che
 conn.close()
 
 conn = api.get_conn()
-check("F production connections still run with enforcement off (unchanged this phase)",
-      conn.execute("PRAGMA foreign_keys").fetchone()[0] == 0)
+# Enforcement is now permanently on at the connection factory. Phase 1B asserted
+# the opposite here because it deliberately left the pragma off; Phase 2.5
+# enabled it after proving every runtime write path works under it.
+check("F production connections run with foreign key enforcement on",
+      conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1)
 conn.close()
 check("F org B survived the FK-enabled reset", fingerprint_b() == BASE_B)
 

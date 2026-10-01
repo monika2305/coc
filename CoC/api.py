@@ -144,8 +144,24 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 
 def get_conn():
+    """The single SQLite connection factory for the whole application.
+
+    Foreign key enforcement is enabled here because in SQLite it is a
+    PER-CONNECTION setting, not a property of the database file: a pragma set
+    once at startup would protect only that one connection and silently leave
+    every later request unenforced. Every connection the application opens comes
+    from this function, so enabling it here is what makes enforcement actually
+    reliable rather than nominal.
+
+    The schema's declared relationships are all ON DELETE NO ACTION, so deleting
+    a row that still has children fails loudly instead of orphaning it. The
+    identity migration suspends enforcement for the duration of a table rebuild
+    and verifies integrity before committing -- see
+    repositories.identity_migration.
+    """
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
 

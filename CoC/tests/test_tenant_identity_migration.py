@@ -510,14 +510,13 @@ check("T7 the reseeded demo still has organization A's own 20 candidates",
 # GROUP 7 -- INVARIANT 8: referential behaviour and the FK pragma decision
 # =========================================================================
 conn = api.get_conn()
-check("T8 production connections still run with foreign keys disabled",
-      conn.execute("PRAGMA foreign_keys").fetchone()[0] == 0)
+# Enforcement became permanent in Phase 2.5, so this no longer has to switch it
+# on: the composite relationships and the scoped demo clear are exercised under
+# the same setting the application actually runs with.
+check("T8 connections arrive with foreign key enforcement already on",
+      conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1)
 check("T8 the live schema has no foreign key violations",
       conn.execute("PRAGMA foreign_key_check").fetchall() == [])
-
-# With enforcement switched on for the test, the composite relationships must be
-# satisfiable and the scoped demo clear must still be orderable.
-conn.execute("PRAGMA foreign_keys = ON")
 try:
     repositories.demo.clear_organization_data(conn, A)
     conn.commit()

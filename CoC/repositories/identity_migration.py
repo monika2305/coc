@@ -299,11 +299,43 @@ def apply_identity_migration(cursor):
     if not pending:
         return report
 
+    conn = cursor.connection
+
+    # Foreign key enforcement has to be suspended for the rebuild, and this is
+    # the one place in the codebase that is allowed to do it.
+    #
+    # Why it is unavoidable: with enforcement on, DROP TABLE performs an implicit
+    # delete of every row first, so dropping candidate_core while candidate_audit
+    # still references it is an immediate constraint violation -- the rebuild
+    # cannot start. This is the procedure SQLite itself prescribes for altering a
+    # key: disable enforcement, rebuild inside a transaction, verify integrity,
+    # re-enable.
+    #
+    # Why it is safe: the suspension lasts only for this function, the work runs
+    # in one explicit transaction, and PRAGMA foreign_key_check runs before the
+    # commit. Any violation rolls the whole migration back and raises, so the
+    # database is never left both migrated and inconsistent. The pragma is
+    # restored in a finally block, including on failure.
+    #
+    # A pragma is a no-op inside a transaction, so any open one is committed
+    # first, and explicit transaction control is taken for the duration.
+    conn.commit()
+    fk_was_enabled = cursor.execute("PRAGMA foreign_keys").fetchone()[0]
+    previous_isolation = conn.isolation_level
+    if fk_was_enabled:
+        cursor.execute("PRAGMA foreign_keys = OFF")
+        if cursor.execute("PRAGMA foreign_keys").fetchone()[0]:
+            raise RuntimeError(
+                "cannot suspend foreign key enforcement for the identity migration; "
+                "refusing to rebuild tables with enforcement active")
+
     # Renaming a table normally makes SQLite rewrite references to it inside
     # other tables' FK clauses. During a rebuild that is not wanted: each
     # replacement already declares the references it should have.
     cursor.execute("PRAGMA legacy_alter_table = ON")
+    conn.isolation_level = None
     try:
+        cursor.execute("BEGIN")
         for table, mode, spec in pending:
             before = cursor.execute("SELECT COUNT(*) FROM %s" % table).fetchone()[0]
             saved_indexes = _table_indexes(cursor, table)
@@ -333,11 +365,31 @@ def apply_identity_migration(cursor):
 
             report["migrated"].append(table)
             report["row_counts"][table] = after
+
+        # Rebuilt tables lost their indexes along with the old table. Recreated
+        # inside the same transaction so a rollback cannot leave them half done.
+        report["indexes_created"] = create_org_indexes(cursor)
+
+        # Fail closed: verify referential integrity BEFORE committing, while the
+        # whole rebuild can still be rolled back.
+        violations = cursor.execute("PRAGMA foreign_key_check").fetchall()
+        if violations:
+            raise RuntimeError(
+                "identity migration left %d foreign key violation(s); rolling back: %r"
+                % (len(violations), violations[:5]))
+        cursor.execute("COMMIT")
+    except Exception:
+        cursor.execute("ROLLBACK")
+        raise
     finally:
         cursor.execute("PRAGMA legacy_alter_table = OFF")
+        conn.isolation_level = previous_isolation
+        if fk_was_enabled:
+            cursor.execute("PRAGMA foreign_keys = ON")
+            if not cursor.execute("PRAGMA foreign_keys").fetchone()[0]:
+                raise RuntimeError(
+                    "failed to restore foreign key enforcement after the identity migration")
 
-    # Rebuilt tables lost their indexes along with the old table.
-    report["indexes_created"] = create_org_indexes(cursor)
     return report
 
 

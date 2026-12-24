@@ -147,7 +147,7 @@ npm run dev
 
 ## 5. Configuration & Handover
 
-**Not ready for real candidate data yet.** Once an account exists, the HR workspace requires signing in and every endpoint checks the person's role (`access.py`). Candidates need no account: applying gives them a private link, and only that link opens their application or acts on it. The database stores its hash, not the link, and a recruiter can replace a lost one from the candidate inspector, which is recorded in the timeline. Before the first account exists, someone on the local machine can still open demo candidates without a link. Add rate limiting beyond sign-in and serve over HTTPS before deploying.
+**Not ready for real candidate data yet.** Once an account exists, the HR workspace requires signing in and every endpoint checks the person's role (`access.py`). Candidates need no account: applying gives them a private link, and only that link opens their application or acts on it. The database stores its hash, not the link, and a recruiter can replace a lost one from the candidate inspector, which is recorded in the timeline. Before the first account exists, someone on the local machine can still open demo candidates without a link. Requests are limited per account, or per network address for anyone not signed in: 300 a minute overall, 40 AI or bulk requests per 10 minutes, and 60 applications an hour (`limits.py`). Counts are kept in one server process, so run a single worker. If a reverse proxy sits on another machine, start uvicorn with `--forwarded-allow-ips` set to the proxy's address, or everyone will share one limit. Serve over HTTPS before deploying.
 
 ### Accounts
 

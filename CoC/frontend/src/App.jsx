@@ -4,7 +4,7 @@ import CandidateExplanation from './components/CandidateExplanation';
 import PrivateLink from './components/PrivateLink';
 import AccountMenu from './components/AccountMenu';
 import { SignInPage } from './components/SignInForm';
-import { API_BASE, apiFetch, applicationLink, applicationToken, APPLICATION_PATH, DENIED } from './api';
+import { API_BASE, apiFetch, applicationLink, applicationToken, APPLICATION_PATH, DENIED, refusal } from './api';
 import { useSession } from './session';
 import { useState, useEffect, useRef } from 'react';
 import {
@@ -968,10 +968,10 @@ export default function App() {
           }
         }
       } else {
-        throw new Error("Failed to process resume");
+        throw new Error(await refusal(res, "Failed to process resume"));
       }
     } catch (err) {
-      showNotification("Error processing resume PDF: " + err.message, "error");
+      showNotification("Your application was not sent: " + err.message, "error");
     } finally {
       setCandidateUploading(false);
     }
@@ -1000,10 +1000,10 @@ export default function App() {
         setCandidateStage("submitted");
         showNotification("Application submitted successfully.", "success");
       } else {
-        throw new Error("Submission refused");
+        throw new Error(await refusal(res, "Please try again."));
       }
     } catch (err) {
-      showNotification("Error submitting application", "error");
+      showNotification("Your assessment was not sent: " + err.message, "error");
     } finally {
       setSubmittingAssessment(false);
     }
@@ -1598,7 +1598,7 @@ export default function App() {
         method: "POST",
       });
       if (!res.ok) {
-        throw new Error("AI re-analysis service returned an error");
+        throw new Error(await refusal(res, "AI re-analysis service returned an error"));
       }
       const data = await res.json();
       setReanalysisResult(data);
@@ -1802,6 +1802,22 @@ export default function App() {
       setAuditLoading(false);
     }
   };
+
+  // Shared by the HR console and the candidate pages.
+  const toast = statusMessage && (
+    <div role="status" className="fixed bottom-6 right-4 sm:right-8 max-w-[calc(100vw-2rem)] z-50">
+      <div className={`px-4 py-2.5 rounded-lg shadow-md text-xs font-medium border flex items-center gap-2 ${
+        statusMessage.type === "error"
+          ? "bg-[#FAECEF] text-[#A82835] border-[#F1CCD2]"
+          : statusMessage.type === "info"
+          ? "bg-[#EEF2FF] text-[#312E81] border-[#E0E7FF]"
+          : "bg-[#EAF4EC] text-[#1E4620] border-[#C3E6C9]"
+      }`}>
+        {statusMessage.type === "error" ? <AlertTriangle className="w-4 h-4 text-[#A82835]" /> : <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />}
+        <span>{statusMessage.text}</span>
+      </div>
+    </div>
+  );
 
   // =========================================================================
   // VIEW RENDER: CANDIDATE STANDALONE PORTAL ROUTE (/apply/:jobId)
@@ -2232,6 +2248,7 @@ export default function App() {
             </div>
           )}
         </main>
+        {toast}
       </div>
     );
   }
@@ -2349,21 +2366,7 @@ export default function App() {
         </div>
       </nav>
 
-      {/* Toast Notification */}
-      {statusMessage && (
-        <div className="fixed bottom-6 right-8 z-50">
-          <div className={`px-4 py-2.5 rounded-lg shadow-md text-xs font-medium border flex items-center gap-2 ${
-            statusMessage.type === "error"
-              ? "bg-[#FAECEF] text-[#A82835] border-[#F1CCD2]"
-              : statusMessage.type === "info"
-              ? "bg-[#EEF2FF] text-[#312E81] border-[#E0E7FF]"
-              : "bg-[#EAF4EC] text-[#1E4620] border-[#C3E6C9]"
-          }`}>
-            {statusMessage.type === "error" ? <AlertTriangle className="w-4 h-4 text-[#A82835]" /> : <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />}
-            <span>{statusMessage.text}</span>
-          </div>
-        </div>
-      )}
+      {toast}
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-[1520px] w-full mx-auto px-8 py-6 flex flex-col gap-6">

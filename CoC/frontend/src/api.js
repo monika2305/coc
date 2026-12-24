@@ -9,13 +9,21 @@ const ACTOR_KEY = "glassbox.actorName";
 export const SIGNED_OUT = "glassbox:signed-out";
 export const DENIED = "glassbox:denied";
 
+/** The server's own explanation for a refusal, or the fallback. */
+export const refusal = async (res, fallback) => {
+  const body = await res.clone().json().catch(() => ({}));
+  return typeof body.detail === "string" ? body.detail : fallback;
+};
+
 const send = async (url, options) => {
   const res = await fetch(url, { ...options, credentials: "include" });
+  if (res.status === 429 && !url.includes("/auth/")) {
+    window.dispatchEvent(new CustomEvent(DENIED, { detail: await refusal(res, "Too many requests. Try again in a minute.") }));
+  }
   if (res.status === 401 && !url.includes("/auth/")) window.dispatchEvent(new Event(SIGNED_OUT));
   // Only for something the person did, not for a panel loading in the background.
   if (res.status === 403 && (options.method || "GET") !== "GET") {
-    const body = await res.clone().json().catch(() => ({}));
-    window.dispatchEvent(new CustomEvent(DENIED, { detail: body.detail || "You do not have access to that." }));
+    window.dispatchEvent(new CustomEvent(DENIED, { detail: await refusal(res, "You do not have access to that.") }));
   }
   return res;
 };

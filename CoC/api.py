@@ -83,6 +83,7 @@ from repositories import OrgContext, TenantScopeError, default_org_context
 import access
 import actors
 import explanation
+import limits
 import passwords
 import fairness
 import resume_dates
@@ -143,6 +144,10 @@ else:
     # combine with "*", so other origins must be listed in ALLOWED_ORIGINS.
     origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
+# Added before CORS so it runs inside it: a page can then read why it was refused.
+app.add_middleware(
+    limits.LimitMiddleware,
+    sign_in_required=lambda: access.sign_in_required(lambda: get_conn(), lambda: default_org_context()))
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,

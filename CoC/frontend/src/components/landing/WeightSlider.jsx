@@ -5,9 +5,9 @@ import { WEIGHTS } from "./sampleDecision";
 const LOCKED = Object.fromEntries(Object.entries(WEIGHTS).map(([key, w]) => [key, Math.round(w * 100)]));
 
 const PARTS = [
-  { key: "evidence", label: "Evidence", color: "#38BDF8" },
-  { key: "assessment", label: "Assessment", color: "#A78BFA" },
-  { key: "experience", label: "Experience", color: "#34D399" },
+  { key: "evidence", label: "Evidence", color: "#D6EFE6" },
+  { key: "assessment", label: "Assessment", color: "#93CDB9" },
+  { key: "experience", label: "Experience", color: "#5E9F8A" },
 ];
 
 // Invented applicants, each strong somewhere different so the weights matter.
@@ -51,18 +51,18 @@ export default function WeightSlider() {
   };
 
   return (
-    <section id="weights" className="scroll-mt-20 py-20 sm:py-24 px-6">
-      <div className="max-w-6xl mx-auto grid lg:grid-cols-[1fr_1.25fr] gap-10 lg:gap-16">
+    <section id="weights" className="scroll-mt-20 py-24 sm:py-32 px-6">
+      <div className="max-w-6xl mx-auto grid lg:grid-cols-[1fr_1.25fr] gap-x-16 gap-y-10">
+        <h2 className="heading lg:col-span-2 max-w-[20ch]">Move the weights, change who comes first</h2>
         <div>
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-balance">Move the weights, change who comes first</h2>
-          <p className="mt-4 text-base text-[#94A3B8] leading-relaxed">
+          <p className="text-lg text-[#A3A8A6] leading-relaxed">
             That is why GlassBox locks its formula at 50/30/20. Unlocking it is a separate step, and every change goes in the audit log.
           </p>
 
           <div className="mt-8 space-y-6">
             {PARTS.map((p) => (
               <label key={p.key} className="block">
-                <span className="flex justify-between text-sm font-medium">
+                <span className="flex justify-between text-base font-medium">
                   {p.label} <span className="tabular-nums">{weights[p.key]}%</span>
                 </span>
                 <input
@@ -76,7 +76,7 @@ export default function WeightSlider() {
             ))}
           </div>
           <button onClick={() => setState(START)} disabled={!changed}
-            className="mt-5 inline-flex items-center gap-2 text-sm text-[#93C5FD] hover:text-white disabled:opacity-40 disabled:hover:text-[#93C5FD]">
+            className="mt-5 inline-flex items-center gap-2 text-base text-[#F5F7F6] hover:text-white disabled:opacity-40 disabled:hover:text-[#F5F7F6]">
             <RotateCcw className="w-4 h-4" aria-hidden="true" /> Back to 50/30/20
           </button>
         </div>
@@ -90,13 +90,13 @@ export default function WeightSlider() {
               const shift = LOCKED_ORDER.indexOf(id) - at;
               return (
                 <li key={id} className="weight-row" style={{ "--at": at }}>
-                  <div className="h-full rounded-xl bg-[#161F30] px-4 sm:px-5 flex items-center gap-4">
+                  <div className="h-full bg-[#121414] px-4 sm:px-5 flex items-center gap-4">
                     <span className="w-5 text-lg font-bold tabular-nums"><span className="sr-only">Rank </span>{at + 1}</span>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold">
+                      <p className="text-base font-semibold">
                         Candidate #{id}
                         {shift !== 0 && (
-                          <span className={`ml-2 font-normal ${shift > 0 ? "text-[#4ADE80]" : "text-[#F87171]"}`}>
+                          <span className={`ml-2 font-normal ${shift > 0 ? "text-[#7BD7A0]" : "text-[#FF7A6B]"}`}>
                             {shift > 0 ? "up" : "down"} {Math.abs(shift)}
                           </span>
                         )}
@@ -113,12 +113,12 @@ export default function WeightSlider() {
               );
             })}
           </ul>
-          <p role="status" className="mt-4 text-sm text-[#CBD5E1]">
+          <p role="status" className="mt-4 text-base text-[#CDD2D0]">
             {!changed ? "The locked formula. Drag a weight to see what it protects."
               : moved ? `${moved} of ${order.length} candidates changed place. Nobody's qualifications did.`
               : "The scores moved, but the order held."}
           </p>
-          <p className="mt-2 text-xs text-[#94A3B8]">The candidates are invented.</p>
+          <p className="mt-2 text-sm text-[#A3A8A6]">The candidates are invented.</p>
         </div>
       </div>
     </section>

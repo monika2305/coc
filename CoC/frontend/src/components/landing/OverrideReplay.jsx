@@ -56,15 +56,15 @@ export default function OverrideReplay() {
   const done = shown >= TOTAL;
 
   return (
-    <section id="override-auditor" className="scroll-mt-20 py-20 sm:py-24 px-6 bg-[#0E131F] border-y border-white/10">
+    <section id="override-auditor" className="scroll-mt-20 py-24 sm:py-32 px-6 bg-[#080909]">
       <div className="max-w-6xl mx-auto">
-        <h2 className="text-3xl sm:text-4xl font-extrabold max-w-2xl text-balance">One override is judgement. Seven can be a pattern.</h2>
-        <p className="mt-4 text-base text-[#94A3B8] max-w-2xl leading-relaxed">
+        <h2 className="heading max-w-[20ch]">One override is judgement. Seven can be a pattern.</h2>
+        <p className="mt-4 text-lg text-[#A3A8A6] max-w-2xl leading-relaxed">
           Recruiters can always overrule the score. GlassBox watches whether they do it more often to one group.
         </p>
 
-        <div ref={board} className="mt-10 rounded-2xl bg-[#161F30] p-5 sm:p-8">
-          <p className="text-sm text-[#CBD5E1]">All 20 people were recommended to advance. The recruiter decides:</p>
+        <div ref={board} className="mt-10 bg-[#121414] p-5 sm:p-8">
+          <p className="text-base text-[#CDD2D0]">All 20 people were recommended to advance. The recruiter decides:</p>
           <div className="mt-6 space-y-6">
             {GROUPS.map((group, row) => {
               // Decisions alternate between the groups, as they would arrive in real work.
@@ -75,22 +75,22 @@ export default function OverrideReplay() {
                   <div className="grid grid-cols-10 gap-1.5 sm:gap-2" role="img"
                     aria-label={`${overridden(group.decisions)} of ${group.decisions.length} overridden and rejected`}>
                     {group.decisions.map((rejected, i) => (
-                      <span key={i} className={`aspect-square max-h-12 w-full rounded-md flex items-center justify-center transition duration-200 ${
-                        i >= visible.length ? "bg-white/5 scale-90" : rejected ? "bg-[#B91C1C]" : "bg-[#1F4D3A]"}`}>
+                      <span key={i} className={`aspect-square max-h-12 w-full flex items-center justify-center transition duration-200 ${
+                        i >= visible.length ? "bg-white/5 scale-90" : rejected ? "bg-[#D93A2B]" : "bg-[#1F4D3A]"}`}>
                         {i < visible.length && (rejected ? <X className="w-4 h-4" /> : <Check className="w-4 h-4 text-[#86EFAC]" />)}
                       </span>
                     ))}
                   </div>
-                  <p className="text-sm text-[#CBD5E1] tabular-nums md:text-right">{overridden(visible)} overridden</p>
+                  <p className="text-base text-[#CDD2D0] tabular-nums md:text-right">{overridden(visible)} overridden</p>
                 </div>
               );
             })}
           </div>
 
-          <div role="status" className={`mt-8 rounded-xl p-5 min-h-[7rem] transition-colors duration-500 ${done ? "bg-[#78350F]/70" : "bg-white/5"}`}>
+          <div role="status" className={`mt-8 p-5 min-h-[7rem] transition-colors duration-500 ${done ? "bg-[#8A2A1F]/70" : "bg-white/5"}`}>
             <p className="text-xl font-bold">{done ? "Flagged for review" : "Recording decisions"}</p>
             {done && (
-              <p className="mt-1.5 text-sm text-[#FEF3C7] leading-relaxed max-w-3xl">
+              <p className="mt-1.5 text-base text-[#F5F7F6] leading-relaxed max-w-3xl">
                 7 of 10 overridden against 1 of 10. If the group made no difference, a gap this large would appear about 2% of the time
                 (Fisher&rsquo;s exact test, <span className="whitespace-nowrap">p = {P_VALUE}</span>). That is a reason to ask, not proof of bias.
               </p>
@@ -98,9 +98,9 @@ export default function OverrideReplay() {
           </div>
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-            <p className="text-xs text-[#94A3B8]">The decisions are invented. The test is the one the Override Auditor runs.</p>
+            <p className="text-sm text-[#A3A8A6]">The decisions are invented. The test is the one the Override Auditor runs.</p>
             <button onClick={replay} disabled={!done}
-              className="motion-reduce:hidden inline-flex items-center gap-2 text-sm text-[#93C5FD] hover:text-white disabled:opacity-40">
+              className="motion-reduce:hidden inline-flex items-center gap-2 text-base text-[#F5F7F6] hover:text-white disabled:opacity-40">
               <RotateCcw className="w-4 h-4" aria-hidden="true" /> Play again
             </button>
           </div>

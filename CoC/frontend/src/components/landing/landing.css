@@ -1,64 +1,146 @@
-.reveal-track {
+.landing {
   --p: 0;
-  height: 220vh;
+  min-height: 100vh;
+  background: #080909;
+  color: #f5f7f6;
+  color-scheme: dark;
+  font-family: "Archivo", "Arial", sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* 80px is the sticky page header. */
-.reveal-stage {
+.landing ::selection {
+  background: #f5f7f6;
+  color: #080909;
+}
+
+.landing :is(a, button, input):focus-visible {
+  outline: 2px solid #8fb8aa;
+  outline-offset: 3px;
+}
+
+.landing .heading {
+  font-size: clamp(2.3rem, 5vw, 4.4rem);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+
+.landing .btn {
+  padding: 0.95rem 1.5rem;
+  background: #f5f7f6;
+  color: #080909;
+  font-weight: 600;
+  transition: background 150ms;
+}
+.landing .btn:hover {
+  background: #8fb8aa;
+}
+
+.landing .link {
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: rgb(255 255 255 / 0.35);
+  text-underline-offset: 0.35em;
+}
+.landing .link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* The header stays out of the way until the glass has cleared. */
+.landing-header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  background: #080909;
+  border-bottom: 1px solid rgb(255 255 255 / clamp(0, (var(--p) - 0.96) * 4, 0.15));
+  opacity: clamp(0, (var(--p) - 0.66) * 8, 1);
+  /* Not clickable while invisible. */
+  translate: 0 calc(clamp(0, (0.66 - var(--p)) * 1000, 1) * -100%);
+}
+.landing-header:focus-within {
+  opacity: 1;
+  translate: none;
+}
+
+.hero {
+  height: 320vh;
+}
+.hero-stage {
   position: sticky;
-  top: 80px;
-  min-height: calc(100vh - 80px);
-  display: flex;
-  align-items: center;
-  padding-block: 1.5rem;
-}
-
-.reveal-box {
-  position: relative;
+  top: 0;
+  height: 100vh;
+  height: 100svh;
   overflow: hidden;
-  border-radius: 1.25rem;
-  background: #131c2e;
-  border: 1px solid rgb(148 197 253 / calc(0.12 + var(--p) * 0.35));
 }
-
-/* The box is fully clear at 60% of the scroll, leaving time to read it. */
-.reveal-content {
-  filter: blur(calc(max(0, 1 - var(--p) / 0.6) * 14px));
-}
-
-.reveal-frost {
+.hero-canvas {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.hero-hint {
+  position: absolute;
+  inset: auto 0 2rem;
+  text-align: center;
+  font-size: 1.15rem;
+  color: #a3a8a6;
+  opacity: calc(1 - var(--p) * 9);
+}
+.hero-after {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 0 max(1.5rem, calc(50% - 36rem)) 2.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1.5rem 3rem;
+  opacity: clamp(0, (var(--p) - 0.68) * 7, 1);
+  transform: translateY(calc(clamp(0, 1 - (var(--p) - 0.68) * 7, 1) * 1.5rem));
+}
+
+.hero-still {
+  height: auto;
+}
+.hero-still .hero-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+}
+.hero-name {
+  font-size: min(19vw, 45vh);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.side {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  background: rgb(8 12 20 / 0.86);
-  opacity: calc(1 - var(--p) / 0.6);
-  pointer-events: none;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: clamp(3rem, 8vw, 7rem) clamp(1.5rem, 5vw, 5rem);
+  text-align: left;
+  transition: background 200ms, color 200ms;
 }
-
-.reveal-principle {
-  opacity: clamp(0.12, (var(--p) - 0.35 - var(--i) * 0.17) * 8, 1);
+.side-title {
+  font-size: clamp(2.6rem, 6vw, 5.5rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.03em;
 }
-
-/* Also unpinned on short phones, where the pinned hero would not fit. */
-@media (prefers-reduced-motion: reduce), (max-height: 700px) and (max-width: 1023px) {
-  .reveal-track {
-    height: auto;
-  }
-  .reveal-stage {
-    position: static;
-  }
-  .reveal-content {
-    filter: none;
-  }
-  .reveal-frost {
-    display: none;
-  }
-  .reveal-principle {
-    opacity: 1;
-  }
+.side-text {
+  max-width: 34ch;
+  font-size: 1.15rem;
+  line-height: 1.5;
+  color: #a3a8a6;
+}
+.side:hover {
+  background: #f5f7f6;
+  color: #080909;
+}
+.side:hover .side-text {
+  color: #3c4240;
 }
 
 .weight-list {

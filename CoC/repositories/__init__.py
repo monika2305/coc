@@ -43,6 +43,7 @@ from . import (  # noqa: F401
     identity_migration,
     identity_schema,
     jobs,
+    ledger,
     organizations,
     overrides,
     protected_attributes,
@@ -62,6 +63,7 @@ from .base import (  # noqa: F401
 )
 from .identity_migration import apply_identity_migration  # noqa: F401
 from .identity_schema import apply_identity_schema  # noqa: F401
+from .ledger import _apply_schema as apply_ledger_schema  # noqa: F401
 from .schema import apply_tenancy_schema  # noqa: F401
 
 __all__ = [
@@ -71,6 +73,7 @@ __all__ = [
     "TenantScopeError",
     "apply_identity_migration",
     "apply_identity_schema",
+    "apply_ledger_schema",
     "apply_tenancy_schema",
     "candidates",
     "conflicts",
@@ -80,6 +83,7 @@ __all__ = [
     "identity_migration",
     "identity_schema",
     "jobs",
+    "ledger",
     "organizations",
     "overrides",
     "protected_attributes",

@@ -16,6 +16,7 @@ Clearing is restricted to an organization flagged ``is_demo``. A real customer
 organization should never be emptied by a demo button, and refusing here means
 that stays true even if a future caller passes the wrong context.
 """
+from . import ledger
 from .base import require_org
 from .organizations import is_demo_organization
 from .schema import CHILD_SCOPE_PARENTS, ORG_SCOPED_TABLES
@@ -98,4 +99,5 @@ def clear_organization_data(conn, ctx, *, include_jobs=True,
         if cursor.rowcount > 0:
             deleted[table] = cursor.rowcount
 
+    ledger.append(conn, ctx, ledger.EVENT_CLEARED, "", {"rows_deleted": deleted})
     return deleted

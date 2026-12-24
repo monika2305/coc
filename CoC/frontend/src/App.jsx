@@ -1,4 +1,7 @@
 import LandingPage from './components/LandingPage';
+import GovernancePanel from './components/GovernancePanel';
+import CandidateExplanation from './components/CandidateExplanation';
+import { API_BASE, apiFetch, getActorName, setActorName } from './api';
 import { useState, useEffect, useRef } from 'react';
 import {
   Eye,
@@ -30,8 +33,6 @@ import {
   Shield,
   BarChart3
 } from 'lucide-react';
-
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
 
 /**
  * Semantic Match Heatmap cell styling.
@@ -157,6 +158,7 @@ export default function App() {
   // ==========================================
   const [stage, setStage] = useState("jobs-dashboard");
   const [activeTab, setActiveTab] = useState("ranking");
+  const [actorName, setActorNameState] = useState(getActorName);
 
   // Active Job & Criteria
   const [jobsList, setJobsList] = useState([]);
@@ -379,7 +381,7 @@ export default function App() {
     setCompareError(null);
     setCompareLoading(true);
     try {
-      const res = await fetch(
+      const res = await apiFetch(
         `${API_BASE}/candidates/compare?candidate_a=${encodeURIComponent(idA)}&candidate_b=${encodeURIComponent(idB)}`
       );
       if (!res.ok) {
@@ -412,7 +414,7 @@ export default function App() {
     setFingerprintLoading(true);
     setFingerprintError(null);
     try {
-      const res = await fetch(`${API_BASE}/override-audit/summary`);
+      const res = await apiFetch(`${API_BASE}/override-audit/summary`);
       if (!res.ok) throw new Error(`Request failed (HTTP ${res.status})`);
       setFingerprint(await res.json());
     } catch (e) {
@@ -431,7 +433,7 @@ export default function App() {
     const targetJob = activeJob?.id || activeJob?.job_code || rankingData?.job_code || "job_001";
     setExportingReport(format);
     try {
-      const res = await fetch(`${API_BASE}/job/${targetJob}/audit-report?format=${format}`);
+      const res = await apiFetch(`${API_BASE}/job/${targetJob}/audit-report?format=${format}`);
       if (!res.ok) {
         let detail = `Report generation failed (HTTP ${res.status})`;
         try {
@@ -477,7 +479,7 @@ export default function App() {
     setHeatmapError(null);
     setHeatmapCell(null);
     try {
-      const res = await fetch(`${API_BASE}/job/${targetJob}/semantic-heatmap`);
+      const res = await apiFetch(`${API_BASE}/job/${targetJob}/semantic-heatmap`);
       if (!res.ok) throw new Error(`Request failed (HTTP ${res.status})`);
       const data = await res.json();
       setHeatmapData(data);
@@ -492,7 +494,7 @@ export default function App() {
   const fetchVerificationStatus = async (candidateId) => {
     try {
       const targetJob = activeJob?.id || activeJob?.job_code || rankingData?.job_code || "job_001";
-      const res = await fetch(`${API_BASE}/verification/${candidateId}?job_id=${targetJob}`);
+      const res = await apiFetch(`${API_BASE}/verification/${candidateId}?job_id=${targetJob}`);
       if (res.ok) {
         const data = await res.json();
         setVerifications(prev => ({ ...prev, [candidateId]: data }));
@@ -509,7 +511,7 @@ export default function App() {
 
   const handleRequestVerification = async (candidateId, jobId) => {
     try {
-      const res = await fetch(`${API_BASE}/verification/request`, {
+      const res = await apiFetch(`${API_BASE}/verification/request`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ candidate_id: candidateId, job_id: jobId })
@@ -529,7 +531,7 @@ export default function App() {
 
   const handleProvideConsent = async (reqId, candidateId) => {
     try {
-      const res = await fetch(`${API_BASE}/verification/${reqId}/consent`, {
+      const res = await apiFetch(`${API_BASE}/verification/${reqId}/consent`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ consent: true })
@@ -555,11 +557,11 @@ export default function App() {
       // Probe first: if credentials aren't configured the backend answers 200 JSON
       // with configured:false instead of redirecting, so the demo never breaks.
       // redirect:"manual" -- when LinkedIn is configured the backend answers with a
-      // 302 to linkedin.com. Following it inside fetch() is a cross-origin hop the
+      // 302 to linkedin.com. Following it inside apiFetch() is a cross-origin hop the
       // browser blocks (CORS), which used to surface as "Could not reach the
       // verification service". An unfollowed redirect comes back as an
       // opaqueredirect response, which is our cue to hand the whole page over.
-      const res = await fetch(`${API_BASE}/auth/linkedin/login?req_id=${reqId}`, {
+      const res = await apiFetch(`${API_BASE}/auth/linkedin/login?req_id=${reqId}`, {
         redirect: "manual"
       });
 
@@ -622,7 +624,7 @@ export default function App() {
     setUploadingDoc(true);
     setTimeout(async () => {
       try {
-        const res = await fetch(`${API_BASE}/verification/${reqId}/document?filename=${encodeURIComponent(filename)}&document_type=${encodeURIComponent(type)}`, {
+        const res = await apiFetch(`${API_BASE}/verification/${reqId}/document?filename=${encodeURIComponent(filename)}&document_type=${encodeURIComponent(type)}`, {
           method: "POST"
         });
         if (res.ok) {
@@ -640,14 +642,14 @@ export default function App() {
   const handleAnalyzeEvidence = async (reqId, candidateId) => {
     setAnalyzingDoc(true);
     try {
-      const res = await fetch(`${API_BASE}/verification/${reqId}/analyze`, {
+      const res = await apiFetch(`${API_BASE}/verification/${reqId}/analyze`, {
         method: "POST"
       });
       if (res.ok) {
         showNotification("Verification analysis complete.", "success");
         await fetchVerificationStatus(candidateId);
         // Refresh timeline
-        const timeRes = await fetch(`${API_BASE}/candidate/${candidateId}/timeline`);
+        const timeRes = await apiFetch(`${API_BASE}/candidate/${candidateId}/timeline`);
         if (timeRes.ok) {
           const timeData = await timeRes.json();
           setCandidateTimeline(timeData.timeline || []);
@@ -663,7 +665,7 @@ export default function App() {
 
   const handleReviewVerification = async (reqId, candidateId, action, notes) => {
     try {
-      const res = await fetch(`${API_BASE}/verification/${reqId}/review`, {
+      const res = await apiFetch(`${API_BASE}/verification/${reqId}/review`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, notes })
@@ -711,7 +713,7 @@ export default function App() {
       }
 
       try {
-        const res = await fetch(`${API_BASE}/verification/by-request/${verificationRouteId}`);
+        const res = await apiFetch(`${API_BASE}/verification/by-request/${verificationRouteId}`);
         if (!res.ok) {
           if (!cancelled) {
             showNotification("That verification request could not be found.", "error");
@@ -777,7 +779,7 @@ export default function App() {
     setCandidateJobNotFound(false);
     try {
       const idToFetch = jobIdOrCode || "GH-2026-001";
-      const res = await fetch(`${API_BASE}/job/${idToFetch}`);
+      const res = await apiFetch(`${API_BASE}/job/${idToFetch}`);
       if (!res.ok) {
         setCandidateJobNotFound(true);
         return;
@@ -785,7 +787,7 @@ export default function App() {
       const data = await res.json();
       setCandidateJob(data);
       
-      const aRes = await fetch(`${API_BASE}/job/${data.job_code || data.id}/assessment`);
+      const aRes = await apiFetch(`${API_BASE}/job/${data.job_code || data.id}/assessment`);
       if (aRes.ok) {
         const aData = await aRes.json();
         setCandidateAssessmentQuestions(aData.questions || []);
@@ -891,13 +893,13 @@ export default function App() {
     const formData = new FormData();
     formData.append("name", candidateName);
     formData.append("email", candidateEmail);
-    formData.append("phone", candidatePhone || "+1 (555) 012-3456");
-    formData.append("location", candidateLocation || "Remote");
+    formData.append("phone", candidatePhone || "");
+    formData.append("location", candidateLocation || "");
     formData.append("job_id", candidateJob?.id || "job_001");
     formData.append("resume_file", candidateResumeFile);
 
     try {
-      const res = await fetch(`${API_BASE}/candidate/apply`, {
+      const res = await apiFetch(`${API_BASE}/candidate/apply`, {
         method: "POST",
         body: formData,
       });
@@ -911,7 +913,7 @@ export default function App() {
         // never part of the application payload used for screening.
         if (declaredProtected || protConsent) {
           try {
-            await fetch(`${API_BASE}/candidate/${data.candidate_id}/protected-attributes`, {
+            await apiFetch(`${API_BASE}/candidate/${data.candidate_id}/protected-attributes`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -950,7 +952,7 @@ export default function App() {
     if (!currentCandidateId) return;
     setSubmittingAssessment(true);
     try {
-      const res = await fetch(`${API_BASE}/candidate/assessment/submit`, {
+      const res = await apiFetch(`${API_BASE}/candidate/assessment/submit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -972,7 +974,7 @@ export default function App() {
   // HR WORKSPACE HANDLERS
   const fetchCriteria = async () => {
     try {
-      const res = await fetch(`${API_BASE}/evaluation-criteria`);
+      const res = await apiFetch(`${API_BASE}/evaluation-criteria`);
       if (res.ok) {
         setCriteria(await res.json());
       }
@@ -983,7 +985,7 @@ export default function App() {
 
   const fetchJobsList = async () => {
     try {
-      const res = await fetch(`${API_BASE}/jobs`);
+      const res = await apiFetch(`${API_BASE}/jobs`);
       if (res.ok) {
         const data = await res.json();
         setJobsList(data.jobs || []);
@@ -1000,7 +1002,7 @@ export default function App() {
     setLoading(true);
     try {
       const url = jobId ? `${API_BASE}/rank?job_id=${jobId}` : `${API_BASE}/rank`;
-      const res = await fetch(url);
+      const res = await apiFetch(url);
       if (!res.ok) throw new Error("Failed to fetch ranking");
       const data = await res.json();
       setRankingData(data);
@@ -1026,7 +1028,7 @@ export default function App() {
         // Fetch in background and update map
         missingRevealed.forEach(async c => {
           try {
-            const iRes = await fetch(`${API_BASE}/candidate/${c.candidate_id}/reveal`, { method: "POST" });
+            const iRes = await apiFetch(`${API_BASE}/candidate/${c.candidate_id}/reveal`, { method: "POST" });
             if (iRes.ok) {
               const iData = await iRes.json();
               setRevealedIdentitiesMap(m => ({ ...m, [c.candidate_id]: iData }));
@@ -1049,7 +1051,7 @@ export default function App() {
   const fetchSelections = async (jobId = null) => {
     const targetJob = jobId || activeJob?.id || activeJob?.job_code || "job_001";
     try {
-      const res = await fetch(`${API_BASE}/job/${targetJob}/selections`);
+      const res = await apiFetch(`${API_BASE}/job/${targetJob}/selections`);
       if (res.ok) {
         const data = await res.json();
         const selections = data.selections || [];
@@ -1092,7 +1094,7 @@ export default function App() {
 
     const targetJob = activeJob?.id || activeJob?.job_code || rankingData?.job_code || "job_001";
     try {
-      const res = await fetch(`${API_BASE}/candidate/selection/toggle`, {
+      const res = await apiFetch(`${API_BASE}/candidate/selection/toggle`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1129,7 +1131,7 @@ export default function App() {
   const handleUpdateSelectionStatus = async (candidateId, status, decision = null) => {
     const targetJob = activeJob?.id || activeJob?.job_code || "job_001";
     try {
-      const res = await fetch(`${API_BASE}/candidate/selection/update-status`, {
+      const res = await apiFetch(`${API_BASE}/candidate/selection/update-status`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1152,7 +1154,7 @@ export default function App() {
 
   const fetchOverrides = async () => {
     try {
-      const res = await fetch(`${API_BASE}/overrides`);
+      const res = await apiFetch(`${API_BASE}/overrides`);
       if (res.ok) {
         const data = await res.json();
         setOverrides(data);
@@ -1164,7 +1166,7 @@ export default function App() {
 
   const fetchIdentityAudit = async () => {
     try {
-      const res = await fetch(`${API_BASE}/identity-audit`);
+      const res = await apiFetch(`${API_BASE}/identity-audit`);
       if (res.ok) {
         const data = await res.json();
         setIdentityAudit(data);
@@ -1190,7 +1192,7 @@ export default function App() {
     }
     setJdAnalyzing(true);
     try {
-      const res = await fetch(`${API_BASE}/ai/analyze-jd`, {
+      const res = await apiFetch(`${API_BASE}/ai/analyze-jd`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1234,7 +1236,7 @@ export default function App() {
       return;
     }
     try {
-      const res = await fetch(`${API_BASE}/job/create`, {
+      const res = await apiFetch(`${API_BASE}/job/create`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1283,7 +1285,7 @@ export default function App() {
     if (!editDesc.trim()) return;
     setEditAnalyzing(true);
     try {
-      const res = await fetch(`${API_BASE}/ai/analyze-jd`, {
+      const res = await apiFetch(`${API_BASE}/ai/analyze-jd`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1309,7 +1311,7 @@ export default function App() {
     if (!editingJob) return;
     setSavingEdit(true);
     try {
-      const res = await fetch(`${API_BASE}/job/${editingJob.id}/update`, {
+      const res = await apiFetch(`${API_BASE}/job/${editingJob.id}/update`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1371,7 +1373,7 @@ export default function App() {
 
   const handleResetDemoData = async () => {
     try {
-      await fetch(`${API_BASE}/reset`, { method: "POST" });
+      await apiFetch(`${API_BASE}/reset`, { method: "POST" });
       setRankingData(null);
       setOverrides([]);
       setIdentityAudit({
@@ -1397,7 +1399,7 @@ export default function App() {
   const handleLoadDemoDataset = async () => {
     setLoading(true);
     try {
-      await fetch(`${API_BASE}/seed-sample`, { method: "POST" });
+      await apiFetch(`${API_BASE}/seed-sample`, { method: "POST" });
       await fetchJobsList();
       await fetchRanking();
       await fetchOverrides();
@@ -1419,7 +1421,7 @@ export default function App() {
     const fetchSystemEvaluation = async () => {
     setEvaluatingSystem(true);
     try {
-      const res = await fetch(`${API_BASE}/ai/evaluate-system`, { method: "POST" });
+      const res = await apiFetch(`${API_BASE}/ai/evaluate-system`, { method: "POST" });
       if (res.ok) {
         const data = await res.json();
         setEvaluationData(data);
@@ -1434,12 +1436,12 @@ export default function App() {
   const fetchLearningAnalysis = async () => {
     setLearningLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/ai/learning-analysis`, { method: "POST" });
+      const res = await apiFetch(`${API_BASE}/ai/learning-analysis`, { method: "POST" });
       if (res.ok) {
         const data = await res.json();
         setLearningData(data);
       }
-      const fbRes = await fetch(`${API_BASE}/ai/feedback`);
+      const fbRes = await apiFetch(`${API_BASE}/ai/feedback`);
       if (fbRes.ok) {
         const fbData = await fbRes.json();
         setFeedbackHistory(fbData.feedback || []);
@@ -1453,7 +1455,7 @@ export default function App() {
 
   const handleQuickFeedback = async (feature, target, type, candId = null, comment = "", corrected = "") => {
     try {
-      const res = await fetch(`${API_BASE}/ai/feedback`, {
+      const res = await apiFetch(`${API_BASE}/ai/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1486,7 +1488,7 @@ export default function App() {
   const fetchStabilityAudit = async (candidateId) => {
     setStabilityError(null);
     try {
-      const res = await fetch(`${API_BASE}/candidate/${candidateId}/stability-audit`);
+      const res = await apiFetch(`${API_BASE}/candidate/${candidateId}/stability-audit`);
       if (res.ok) setStabilityData(await res.json());
     } catch (e) {
       /* a previous run simply may not exist yet */
@@ -1497,7 +1499,7 @@ export default function App() {
     setStabilityLoading(true);
     setStabilityError(null);
     try {
-      const res = await fetch(`${API_BASE}/candidate/${candidateId}/stability-audit`, { method: "POST" });
+      const res = await apiFetch(`${API_BASE}/candidate/${candidateId}/stability-audit`, { method: "POST" });
       if (!res.ok) {
         let detail = `Audit failed (HTTP ${res.status})`;
         try { const b = await res.json(); if (b?.detail) detail = b.detail; } catch (e) { /* non-JSON */ }
@@ -1524,7 +1526,7 @@ export default function App() {
     setReanalysisError(null);
 
     try {
-      const res = await fetch(`${API_BASE}/candidate/${cand.candidate_id}/evidence`);
+      const res = await apiFetch(`${API_BASE}/candidate/${cand.candidate_id}/evidence`);
       if (res.ok) {
         const data = await res.json();
         setCandidateEvidenceData(data);
@@ -1534,7 +1536,7 @@ export default function App() {
     }
 
     try {
-      const res = await fetch(`${API_BASE}/candidate/${cand.candidate_id}/timeline`);
+      const res = await apiFetch(`${API_BASE}/candidate/${cand.candidate_id}/timeline`);
       if (res.ok) {
         const data = await res.json();
         setCandidateTimeline(data.timeline || []);
@@ -1551,7 +1553,7 @@ export default function App() {
     setReanalysisResult(null);
 
     try {
-      const res = await fetch(`${API_BASE}/candidate/${candidateId}/reanalyze`, {
+      const res = await apiFetch(`${API_BASE}/candidate/${candidateId}/reanalyze`, {
         method: "POST",
       });
       if (!res.ok) {
@@ -1571,14 +1573,14 @@ export default function App() {
       }));
 
       // Refresh candidate evidence
-      const evRes = await fetch(`${API_BASE}/candidate/${candidateId}/evidence`);
+      const evRes = await apiFetch(`${API_BASE}/candidate/${candidateId}/evidence`);
       if (evRes.ok) {
         const evData = await evRes.json();
         setCandidateEvidenceData(evData);
       }
 
       // Refresh timeline
-      const timeRes = await fetch(`${API_BASE}/candidate/${candidateId}/timeline`);
+      const timeRes = await apiFetch(`${API_BASE}/candidate/${candidateId}/timeline`);
       if (timeRes.ok) {
         const timeData = await timeRes.json();
         setCandidateTimeline(timeData.timeline || []);
@@ -1600,7 +1602,7 @@ export default function App() {
     setXrayLoading(true);
     setXrayActive(true);
     try {
-      const res = await fetch(`${API_BASE}/xray/${candidateId}`);
+      const res = await apiFetch(`${API_BASE}/xray/${candidateId}`);
       if (!res.ok) throw new Error("Failed to run Decision X-Ray");
       const data = await res.json();
       setXrayData(data);
@@ -1614,7 +1616,7 @@ export default function App() {
   const handleRevealIdentity = async (candidateId) => {
     setRevealingCandidateId(candidateId);
     try {
-      const res = await fetch(`${API_BASE}/candidate/${candidateId}/reveal`, { method: "POST" });
+      const res = await apiFetch(`${API_BASE}/candidate/${candidateId}/reveal`, { method: "POST" });
       if (res.ok) {
         const data = await res.json();
         setRevealedIds(prev => new Set([...prev, candidateId]));
@@ -1676,7 +1678,7 @@ export default function App() {
     const isRevealed = revealedIds.has(decisionModalCandidate.candidate_id);
 
     try {
-      const res = await fetch(`${API_BASE}/override`, {
+      const res = await apiFetch(`${API_BASE}/override`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1693,7 +1695,7 @@ export default function App() {
         const targetJob = activeJob?.id || activeJob?.job_code || "job_001";
         // Synchronize with persistent candidate_selection status in SQLite
         try {
-          await fetch(`${API_BASE}/candidate/selection/update-status`, {
+          await apiFetch(`${API_BASE}/candidate/selection/update-status`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -1725,7 +1727,7 @@ export default function App() {
   const runAudit = async () => {
     setAuditLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/override-audit`, {
+      const res = await apiFetch(`${API_BASE}/override-audit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1791,6 +1793,7 @@ export default function App() {
               <p className="text-xs text-[#667085] max-w-md mx-auto leading-relaxed">
                 Thank you for applying for <strong>{candidateJob?.title}</strong>. Your resume and assessment evidence have been securely compiled and queued for blind recruiter screening.
               </p>
+              {currentCandidateId && <CandidateExplanation candidateId={currentCandidateId} />}
             </div>
           ) : (
             <div className="bg-white border border-[#E4E7EC] rounded-xl p-6 shadow-sm flex flex-col gap-6">
@@ -2221,6 +2224,18 @@ export default function App() {
 
         {/* Global Controls */}
         <div className="flex items-center gap-2">
+          <label className="hidden md:inline-flex items-center gap-1.5 text-xs text-[#667085]" title="Recorded with your actions in the audit trail. Not a login.">
+            <UserCheck className="w-3.5 h-3.5" />
+            <span className="sr-only">Your name for the audit trail</span>
+            <input
+              value={actorName}
+              maxLength={80}
+              placeholder="Your name"
+              onChange={(e) => { setActorNameState(e.target.value); setActorName(e.target.value); }}
+              className="w-32 px-2 py-1.5 rounded-lg border border-[#E4E7EC] bg-white text-[#172033] placeholder:text-[#667085]"
+            />
+          </label>
+
           <button
             onClick={handleLoadDemoDataset}
             disabled={loading}
@@ -2837,8 +2852,21 @@ export default function App() {
                 >
                   AI Learning &amp; Quality
                 </button>
+
+                <button
+                  onClick={() => setActiveTab("governance")}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
+                    activeTab === "governance"
+                      ? "bg-[#4F46E5] text-white font-semibold"
+                      : "bg-white text-[#334155] hover:bg-[#F8FAFC] border border-[#E4E7EC]"
+                  }`}
+                >
+                  Accountability
+                </button>
               </div>
             </div>
+
+            {activeTab === "governance" && <GovernancePanel jobId={activeJob?.id} notify={showNotification} />}
 
             {activeTab === "ranking" && (
               <div className="flex flex-col gap-4">
@@ -3167,7 +3195,7 @@ export default function App() {
                     <div className="p-4 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
                       <span className="text-[11px] text-[#667085] block mb-1">Binary Match F1-Score</span>
                       <span className="text-2xl font-extrabold text-[#2E7D32]">
-                        {evaluationData?.binary_metrics ? (evaluationData.binary_metrics.f1_score * 100).toFixed(1) : "84.7"}%
+                        {evaluationData?.binary_metrics ? `${(evaluationData.binary_metrics.f1_score * 100).toFixed(1)}%` : "\u2014"}
                       </span>
                       <span className="text-[10px] text-[#2E7D32] block mt-1">Precision &amp; Recall on Match</span>
                     </div>
@@ -3175,7 +3203,7 @@ export default function App() {
                     <div className="p-4 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
                       <span className="text-[11px] text-[#667085] block mb-1">NDCG@10 Ranking Quality</span>
                       <span className="text-2xl font-extrabold text-[#4F46E5]">
-                        {evaluationData?.ranking_metrics ? (evaluationData.ranking_metrics.ndcg_at_10 * 100).toFixed(1) : "96.3"}%
+                        {evaluationData?.ranking_metrics ? `${(evaluationData.ranking_metrics.ndcg_at_10 * 100).toFixed(1)}%` : "\u2014"}
                       </span>
                       <span className="text-[10px] text-[#4F46E5] block mt-1">Relative Top Candidate Order</span>
                     </div>
@@ -3538,9 +3566,9 @@ export default function App() {
                               </div>
                               <div className="flex flex-wrap items-center gap-4 text-xs font-sans text-[#172033]">
                                 <div><strong>Candidate:</strong> {identityInfo.name}</div>
-                                <div><strong>University:</strong> {identityInfo.college || "State University"}</div>
-                                <div><strong>Location:</strong> {identityInfo.location || "San Francisco, CA"}</div>
-                                <div><strong>Email:</strong> {identityInfo.email || `${cand.candidate_id.toLowerCase()}@example.com`}</div>
+                                <div><strong>University:</strong> {identityInfo.college || "Not stated"}</div>
+                                <div><strong>Location:</strong> {identityInfo.location || "Not stated"}</div>
+                                <div><strong>Email:</strong> {identityInfo.email || "Not stated"}</div>
                               </div>
                               <p className="text-[11px] text-[#312E81] font-mono italic pt-1 border-t border-[#E0E7FF]/60">
                                 &ldquo;Identity was hidden during screening and revealed only after recruiter selection.&rdquo;
@@ -3707,6 +3735,9 @@ export default function App() {
                                   <div className="space-y-3 pt-2 font-sans">
                                     <div className="text-xs font-bold text-[#172033] uppercase tracking-wider">
                                       Cross-Source Evidence Comparison
+                                      {verifications[cand.candidate_id].claims.some(c => c.simulated) && (
+                                        <span className="ml-2 px-2 py-0.5 rounded bg-[#F8EDE4] text-[#9C5821] border border-[#ECC8AF] normal-case">Simulated demo document</span>
+                                      )}
                                     </div>
                                     <div className="border border-[#E4E7EC] rounded-lg overflow-hidden bg-white">
                                       <table className="w-full text-left text-xs">
@@ -3773,11 +3804,23 @@ export default function App() {
                                       </div>
                                     )}
 
-                                    {/* Safe message if no difference */}
-                                    {!verifications[cand.candidate_id].claims.some(c => c.status === 'DIFFERENCE DETECTED') && (
-                                      <div className="p-3.5 rounded-lg bg-[#EAF4EC] border border-[#C3E6C9] text-[#1E4620] text-xs flex items-center gap-1.5">
-                                        <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />
-                                        <span>✓ Professional claims match supporting document evidence. Identity is confirmed.</span>
+                                    {verifications[cand.candidate_id].claims.some(c => c.status === 'NEEDS HUMAN CHECK') && (
+                                      <div className="p-3.5 rounded-lg bg-[#F8EDE4] border border-[#ECC8AF] text-[#7A4318] text-xs space-y-2">
+                                        <p>GlassBox has not read this document. Open it yourself, then record what you found.</p>
+                                        <div className="flex flex-wrap gap-2">
+                                          <button
+                                            onClick={() => handleReviewVerification(verifications[cand.candidate_id].id, cand.candidate_id, "Mark Verified", "Recruiter read the document and marked it verified.")}
+                                            className="px-3 py-1.5 rounded bg-[#2E7D32] hover:bg-[#25632A] text-white font-semibold transition"
+                                          >
+                                            I read it and it matches
+                                          </button>
+                                          <button
+                                            onClick={() => handleReviewVerification(verifications[cand.candidate_id].id, cand.candidate_id, "Mark Unresolved", "Recruiter could not confirm the claims.")}
+                                            className="px-3 py-1.5 rounded bg-white border border-[#CBD5E1] text-[#A82835] hover:bg-[#FAECEF] font-semibold transition"
+                                          >
+                                            Mark Unresolved
+                                          </button>
+                                        </div>
                                       </div>
                                     )}
                                   </div>
@@ -5530,6 +5573,7 @@ export default function App() {
                       <GitCommit className="w-3.5 h-3.5 text-[#4F46E5] mt-0.5 shrink-0" />
                       <div>
                         <strong className="text-[#172033] font-sans">{item.step_name}:</strong> {item.description}
+                        <span className="block text-[11px] text-[#667085]">By {item.actor || "not recorded"}</span>
                       </div>
                     </div>
                   ))}

@@ -120,7 +120,14 @@ check("precondition: roles have different skills", backend["required_skills"] !=
 r = c.post("/candidate/apply", data={"name": "ML Applicant", "email": "ml@x.com",
                                      "job_id": "job_002", "resume_text": RESUME})
 ml_cid = r.json()["candidate_id"]
-ml_questions = c.get("/job/job_002/assessment").json()["questions"]
+# The key used to be read from this public response, which was itself the bug:
+# candidates received the answers. The key now comes from the server's own bank.
+shown = c.get("/job/job_002/assessment").json()["questions"]
+check("candidates are not sent the answers",
+      all(set(q) == {"question_id", "skill", "title", "question", "options"} for q in shown), shown[0].keys())
+ml_questions = api.generate_assessment_for_jd(ml["required_skills"])
+check("the options shown are the options scored",
+      [q["options"] for q in shown] == [q["options"] for q in ml_questions])
 perfect = {q["question_id"]: q["correct_index"] for q in ml_questions}
 r = c.post("/candidate/assessment/submit", json={"candidate_id": ml_cid, "answers": perfect})
 check("ML applicant submission accepted", r.status_code == 200, r.status_code)
@@ -128,9 +135,19 @@ score = row(ml_cid)["assessment_score"]
 check("all-correct answers to the ML questions score 100%", abs(score - 1.0) < 1e-9, score)
 
 wrong = {q["question_id"]: (q["correct_index"] + 1) % len(q["options"]) for q in ml_questions}
-c.post("/candidate/assessment/submit", json={"candidate_id": ml_cid, "answers": wrong})
-check("all-wrong answers to the ML questions score 0%", row(ml_cid)["assessment_score"] == 0.0,
-      row(ml_cid)["assessment_score"])
+r = c.post("/candidate/assessment/submit", json={"candidate_id": ml_cid, "answers": wrong})
+check("a second attempt is refused and changes nothing",
+      r.status_code == 409 and row(ml_cid)["assessment_score"] == 1.0, r.status_code)
+# One attempt each, so the all-wrong case needs its own applicant.
+other = c.post("/candidate/apply", data={"name": "Second Applicant", "email": "m2@x.com",
+                                         "job_id": "job_002", "resume_text": RESUME}).json()["candidate_id"]
+c.post("/candidate/assessment/submit", json={"candidate_id": other, "answers": wrong})
+check("all-wrong answers to the ML questions score 0%", row(other)["assessment_score"] == 0.0,
+      row(other)["assessment_score"])
+every = api.generate_assessment_for_jd(["Python", "React", "SQL", "FastAPI", "Machine Learning",
+                                        "System Design", "Cloud/AWS", "Communication"])
+always_first = sum(q["correct_index"] == 0 for q in every) / len(every)
+check("always picking the first option no longer scores well", always_first <= 0.5, always_first)
 
 served = c.get(f"/candidate/assessment?candidate_id={ml_cid}").json()
 check("candidate assessment endpoint serves the ML role's questions",
@@ -139,7 +156,7 @@ check("candidate assessment endpoint names the ML role", served["role_title"] ==
 check("candidate status shows the ML role", c.get(f"/candidate/status/{ml_cid}").json()["role_title"] == ml["title"])
 
 # Backend applicants are still scored against backend questions.
-be_questions = c.get("/job/job_001/assessment").json()["questions"]
+be_questions = api.generate_assessment_for_jd(backend["required_skills"])
 c.post("/candidate/assessment/submit", json={"candidate_id": "C01",
                                              "answers": {q["question_id"]: q["correct_index"] for q in be_questions}})
 check("backend applicant scored against backend questions", abs(row("C01")["assessment_score"] - 1.0) < 1e-9,

@@ -35,6 +35,7 @@ sys.path.insert(0, str(ROOT))
 
 import api  # noqa: E402
 import engine  # noqa: E402
+import resume_dates  # noqa: E402
 import security  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -239,8 +240,9 @@ check("F2 /health still reports the formula as locked",
 print("")
 print("=== G. 'present' in a resume means now ===")
 src = io.open(ROOT / "api.py", encoding="utf-8").read()
+date_src = (ROOT / "resume_dates.py").read_text(encoding="utf-8")
 check("G1 the present-year is taken from the clock, not hardcoded",
-      'datetime.now().year if end_y in ("present", "current")' in src)
+      "datetime.now()" in date_src and "2026" not in date_src)
 check("G2 no hardcoded year remains in experience extraction",
       "e_int = 2026" not in src)
 
@@ -284,17 +286,18 @@ check("H2 consecutive dated roles are summed",
 check("H3 an explicit statement still takes precedence over dates",
       parse_years("6 years of experience\nAcme %d - present\n" % (this_year - 4)) == 6.0,
       parse_years("6 years of experience\nAcme %d - present\n" % (this_year - 4)))
-check("H4 a resume with no date information keeps the existing default",
-      parse_years("Engineer at Acme. Skills: Python, SQL\n") == 3.5,
+# H4 used to assert 3.5 and H5/H6 pinned the first version of the date reader.
+# Both were wrong: 3.5 was an invented number that fed the score, and that reader
+# missed month names, counted college years and double-counted overlaps.
+check("H4 a resume with no date information is credited no invented experience",
+      parse_years("Engineer at Acme. Skills: Python, SQL\n") == 0.0,
       parse_years("Engineer at Acme. Skills: Python, SQL\n"))
 check("H5 the date logic exists once, shared by both parsers",
-      src.count("def years_from_date_ranges") == 1
-      and src.count("years_from_date_ranges(") == 3,
-      "defs=%d uses=%d" % (src.count("def years_from_date_ranges"),
-                           src.count("years_from_date_ranges(")))
+      "def years_from" not in src and src.count("resume_dates.years_from_dates(") == 2,
+      src.count("resume_dates.years_from_dates("))
 check("H6 the range total stays capped as before",
-      api.years_from_date_ranges("acme 2000 - present") == 15.0,
-      api.years_from_date_ranges("acme 2000 - present"))
+      resume_dates.years_from_dates("acme 2000 - present") == 15.0,
+      resume_dates.years_from_dates("acme 2000 - present"))
 
 
 print("")

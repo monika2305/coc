@@ -15,6 +15,7 @@ default applies exactly as it did before tenancy. Setting it here would change
 which job an override belongs to, and therefore which job's audit it appears
 in, which is a behavioural change rather than a tenancy fix.
 """
+from . import ledger
 from .base import require_org
 
 
@@ -84,6 +85,10 @@ def delete_for_candidate_decision(conn, ctx, candidate_id, recruiter_decision):
            WHERE organization_id = ? AND candidate_id = ? AND recruiter_decision = ?""",
         (org_id, candidate_id, recruiter_decision),
     )
+    if cursor.rowcount:
+        # Re-selecting someone drops the earlier rejection from the statistics.
+        # The ledger keeps the fact that it existed.
+        ledger.append(conn, ctx, "OVERRIDE_WITHDRAWN", candidate_id, {"events": cursor.rowcount})
     return cursor.rowcount
 
 
@@ -92,4 +97,5 @@ def clear_events(conn, ctx):
     org_id = require_org(ctx)
     cursor = conn.cursor()
     cursor.execute("DELETE FROM override_events WHERE organization_id = ?", (org_id,))
+    ledger.append(conn, ctx, "OVERRIDES_CLEARED", "", {"events": cursor.rowcount})
     return cursor.rowcount

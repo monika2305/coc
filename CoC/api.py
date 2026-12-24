@@ -28,7 +28,7 @@ from dotenv import load_dotenv
 # .env only fills in values that are not already set.
 load_dotenv(override=False)
 
-from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form
+from fastapi import FastAPI, HTTPException, Query, Request, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -46,7 +46,7 @@ from conflict_detector import (
     sync_conflicts_to_db,
     get_candidate_conflicts_from_db
 )
-from assessment_bank import generate_assessment_for_jd, score_assessment_submission
+from assessment_bank import generate_assessment_for_jd, public_questions, score_assessment_submission
 import resume_stability
 from protected_attributes import (
     CandidateProtectedAttributes,
@@ -82,6 +82,10 @@ from repositories import OrgContext, TenantScopeError, default_org_context
 # operations with no identifiable owner (identity reveal, protected attribute
 # reads, destructive demo operations) are restricted server-side and fail closed.
 # This is NOT authentication and is replaced by RBAC in Phase 3F -- see security.py.
+import actors
+import explanation
+import fairness
+import resume_dates
 import security
 
 # Database path configuration
@@ -144,6 +148,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+# Every audit event names its actor; see actors.py for what is and is not claimed.
+app.add_middleware(actors.ActorMiddleware)
 
 
 # ---------------------------------------------------------------------------
@@ -278,7 +284,7 @@ def init_db():
             candidate_id TEXT NOT NULL,
             status TEXT DEFAULT 'SELECTED',
             selected_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            selected_by TEXT DEFAULT 'HR Recruiter',
+            selected_by TEXT,
             identity_revealed_at TIMESTAMP,
             final_decision TEXT,
             final_decision_at TIMESTAMP,
@@ -610,6 +616,9 @@ def init_db():
     # organizations.
     repositories.apply_identity_schema(cursor)
 
+    # Append-only, hash-chained audit ledger, and the timeline's actor column.
+    repositories.apply_ledger_schema(cursor)
+
     # Ensure evaluation criteria row exists
     cursor.execute("INSERT OR IGNORE INTO evaluation_criteria (id, weight_resume, weight_assessment, weight_experience, is_locked) VALUES (1, 0.50, 0.30, 0.20, 1)")
 
@@ -776,11 +785,11 @@ def ai_analyze_job_description(title: str, jd_text: str) -> Dict[str, Any]:
 
 def isolate_pii(text: str):
     email_match = re.search(r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+', text)
-    email = email_match.group(0) if email_match else "candidate@example.com"
+    email = email_match.group(0) if email_match else ""
     phone_match = re.search(r'(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}', text)
-    phone = phone_match.group(0) if phone_match else "+1 (555) 019-2834"
+    phone = phone_match.group(0) if phone_match else ""
     loc_match = re.search(r'\b(?:San Francisco|New York|Austin|Seattle|Boston|Chicago|Denver|London|Toronto|Berlin|Bangalore|Detroit|Dallas|Houston|Atlanta|Los Angeles|Remote)\b(?:,\s*[A-Z]{2})?', text, re.IGNORECASE)
-    location = loc_match.group(0) if loc_match else "San Francisco, CA"
+    location = loc_match.group(0) if loc_match else ""
     
     lines = [l.strip() for l in text.splitlines() if l.strip()]
     name = "Candidate"
@@ -834,7 +843,7 @@ def ai_analyze_resume_text(text: str) -> Dict[str, Any]:
         for kw in keywords:
             if re.search(r'\b' + re.escape(kw) + r'\b', text_lower):
                 matching_sentences = [s for s in sentences if re.search(r'\b' + re.escape(kw) + r'\b', s, re.IGNORECASE)]
-                evidence = matching_sentences[0] if matching_sentences else f"Demonstrated practical project proficiency in {kw}."
+                evidence = matching_sentences[0] if matching_sentences else f"'{kw}' is listed, with no supporting sentence."
                 display_name = canon_skill.title() if canon_skill not in ["sql", "aws", "ml", "ai"] else canon_skill.upper()
                 if display_name == "System Design": display_name = "System Design"
                 if display_name == "Fastapi": display_name = "FastAPI"
@@ -851,17 +860,10 @@ def ai_analyze_resume_text(text: str) -> Dict[str, Any]:
                     })
                 break
                 
-    exp_matches = re.findall(r'(\d+(?:\.\d+)?)\s*(?:\+|plus)?\s*(?:years?|yrs?)(?:\s+of)?\s+(?:experience|exp|working)', text_lower)
-    experience_years = 5.0
-    if exp_matches:
-        try:
-            experience_years = float(exp_matches[0])
-        except Exception:
-            experience_years = 5.0
-    else:
-        dated_years = years_from_date_ranges(text_lower)
-        if dated_years > 0:
-            experience_years = dated_years
+    # Zero when the resume does not say; this used to invent 5 years.
+    experience_years = resume_dates.stated_years(text)
+    if experience_years is None:
+        experience_years = resume_dates.years_from_dates(text) or 0.0
 
     projects = []
     proj_headers = [s for s in sentences if any(k in s.lower() for k in ["designed", "built", "implemented", "architected", "developed", "deployed"])]
@@ -870,12 +872,6 @@ def ai_analyze_resume_text(text: str) -> Dict[str, Any]:
             "summary": p.strip(),
             "confidence": "High"
         })
-
-    if not projects:
-        projects = [
-            {"summary": "Designed distributed microservices and RESTful APIs.", "confidence": "Medium"},
-            {"summary": "Implemented asynchronous background job processing and database optimization.", "confidence": "Medium"}
-        ]
 
     competencies = []
     for comp_name, comp_keywords in TECHNICAL_COMPETENCY_MAP.items():
@@ -892,7 +888,7 @@ def ai_analyze_resume_text(text: str) -> Dict[str, Any]:
         "experience_years": round(experience_years, 1),
         "projects": projects,
         "competencies": competencies,
-        "education": "B.S. in Computer Science or technical equivalent",
+        "education": "Not extracted",
         "raw_character_count": len(text)
     }
 
@@ -982,7 +978,7 @@ def match_candidate_against_job(candidate_qualifications: Dict[str, Any], job_re
         })
 
     avg_skill_evidence_score = total_semantic_score / max(1, len(job_requirements))
-    cand_exp = candidate_qualifications.get("experience_years", 4.0)
+    cand_exp = candidate_qualifications.get("experience_years", 0.0)
     exp_ratio = min(1.0, cand_exp / max(1.0, min_experience))
     experience_score = round(exp_ratio, 3)
 
@@ -1074,7 +1070,7 @@ def load_candidates_from_db(job_id: Optional[str] = None,
             name=r["name"] or f"Candidate {r['id']}",
             skills=skills,
             years_experience=float(r["years_experience"] or 0.0),
-            assessment_score=float(r["assessment_score"] if r["assessment_score"] is not None else 0.85),
+            assessment_score=float(r["assessment_score"] if r["assessment_score"] is not None else 0.0),
             assessment_skill_evidence=skill_evidence,
             college=r["college"] or "Unknown College",
             college_tier=r["college_tier"] or "tier2",
@@ -1111,17 +1107,17 @@ def load_candidate_records_dict(ctx: Optional[OrgContext] = None) -> Dict[str, D
             "skills": json.loads(r["skills"]) if r["skills"] else [],
             "years_experience": float(r["years_experience"] or 0.0),
             "evidence_snippets": json.loads(r["evidence_snippets"]) if r["evidence_snippets"] else [],
-            "assessment_score": float(r["assessment_score"] if r["assessment_score"] is not None else 0.85),
+            "assessment_score": float(r["assessment_score"] if r["assessment_score"] is not None else 0.0),
             "assessment_skill_evidence": json.loads(r["assessment_skill_evidence"]) if r["assessment_skill_evidence"] else {},
             # Input-quality annotation. Exposed for display only; never read by the scorer.
             "parsing_integrity_status": r["parsing_integrity_status"] or "OK",
             "parsing_integrity_reasons": json.loads(r["parsing_integrity_reasons"]) if r["parsing_integrity_reasons"] else [],
             "identity": {
                 "name": r["name"] or f"Candidate {r['id']}",
-                "email": r["email"] or f"{r['id'].lower()}@example.com",
-                "phone": r["phone"] or "+1 (555) 010-0000",
+                "email": r["email"] or "",
+                "phone": r["phone"] or "",
                 "location": r["location"] or "Unknown Location",
-                "college": r["college"] or "State University",
+                "college": r["college"] or "Not stated",
                 "college_tier": r["college_tier"] or "tier2",
                 "employment_gap_months": int(r["employment_gap_months"] or 0),
                 "zip_code": r["zip_code"] or "zip_00000",
@@ -1201,9 +1197,9 @@ class CandidateIn(BaseModel):
     skills: List[str]
     years_experience: float
     evidence_snippets: Optional[List[str]] = []
-    assessment_score: Optional[float] = 0.85
+    assessment_score: Optional[float] = 0.0
     assessment_skill_evidence: Optional[Dict[str, float]] = {}
-    college: str = "State University"
+    college: str = "Not stated"
     college_tier: str = "tier2"
     employment_gap_months: int = 0
     zip_code: str = "zip_94103"
@@ -1212,10 +1208,10 @@ class CandidateIn(BaseModel):
 class CandidateApplyIn(BaseModel):
     name: str
     email: str
-    phone: Optional[str] = "+1 (555) 012-3456"
-    location: Optional[str] = "San Francisco, CA"
+    phone: Optional[str] = ""
+    location: Optional[str] = ""
     resume_text: Optional[str] = ""
-    college: Optional[str] = "State University"
+    college: Optional[str] = "Not stated"
     college_tier: Optional[str] = "tier2"
     employment_gap_months: Optional[int] = 0
 
@@ -1348,6 +1344,37 @@ KNOWN_SKILLS = [
     "Data Pipelines", "GraphQL", "Git", "DevOps", "Microservices"
 ]
 
+# Other names for the same skill. Only true equivalents belong here: PostgreSQL
+# is SQL, but knowing Python is not evidence of FastAPI.
+SKILL_ALIASES = {
+    "SQL": ["PostgreSQL", "Postgres", "MySQL", "SQLite", "SQL Server"],
+    "PostgreSQL": ["Postgres"],
+    "Cloud/AWS": ["AWS", "Amazon Web Services"],
+    "Machine Learning": ["Deep Learning"],
+    "Node.js": ["NodeJS"],
+    "Kubernetes": ["K8s"],
+    "NLP": ["Natural Language Processing"],
+    "Data Pipelines": ["Data Pipeline"],
+    "Go": ["Golang"],
+}
+
+
+def _skill_pattern(skill: str):
+    # Lookarounds rather than \b, which never matches after the "+" in "C++".
+    names = "|".join(re.escape(n) for n in [skill] + SKILL_ALIASES.get(skill, []))
+    if skill == "Go":
+        # The language, not the verb: capitalised and not "Go to" or "Go-to".
+        return re.compile(r"(?<!\w)(?:Go(?![\w-]|\s+to\b)|[Gg]olang(?!\w))")
+    return re.compile(r"(?<!\w)(?:%s)(?!\w)" % names, re.IGNORECASE)
+
+
+_SKILL_PATTERNS = {skill: _skill_pattern(skill) for skill in KNOWN_SKILLS}
+
+
+def skills_in(text: str) -> List[str]:
+    """Known skills this text names, under any of their accepted names."""
+    return [skill for skill, pattern in _SKILL_PATTERNS.items() if pattern.search(text)]
+
 
 # ---------------------------------------------------------------------------
 # PARSING INTEGRITY CHECK
@@ -1441,72 +1468,50 @@ def check_parsing_integrity(extracted_text: str, filename: str) -> dict:
         }
 
 
-def years_from_date_ranges(lower_text: str) -> float:
-    """Total years covered by employment date ranges, 0.0 when there are none.
-
-    Shared by both resume parsers on purpose. The logic used to be written out
-    twice and the copies drifted: one knew how to read "2022 - present", the
-    other did not and quietly substituted a default, so a resume that dated its
-    roles -- which is how most resumes state experience -- produced a fabricated
-    number that still fed the experience component of the score.
-
-    "present" resolves against the clock, so an ongoing role does not lose a year
-    every January.
-    """
-    total = 0.0
-    for start_y, end_y in re.findall(r"(20\d\d)\s*(?:-|\u2013|to)\s*(20\d\d|present|current)", lower_text):
-        try:
-            start_int = int(start_y)
-            end_int = datetime.now().year if end_y in ("present", "current") else int(end_y)
-            total += max(0, end_int - start_int)
-        except Exception:
-            continue
-    return min(15.0, total)
+def note_extraction_gaps(integrity: dict, gaps: List[str]) -> dict:
+    """Add what the parser could not find to the integrity result shown to recruiters."""
+    if not gaps:
+        return integrity
+    return {**integrity, "status": "LOW_CONFIDENCE", "reasons": integrity["reasons"] + gaps}
 
 
 def extract_candidate_from_text(text: str, candidate_id: str, candidate_name: str = "") -> Dict[str, Any]:
     lower_text = text.lower()
 
     # 1. Skill Extraction
-    found_skills = []
-    for skill in KNOWN_SKILLS:
-        pattern = r"\b" + re.escape(skill.lower()) + r"\b"
-        if re.search(pattern, lower_text):
-            found_skills.append(skill)
-    if not found_skills:
-        found_skills = ["Python", "SQL", "Communication"]
+    found_skills = skills_in(text)
+    # No recognised skills means none. This used to credit Python, SQL and
+    # Communication to any resume the parser could not read.
 
     # 2. Years of Experience Extraction
-    exp_matches = re.findall(r"(\d+(?:\.\d+)?)\s*(?:\+|plus)?\s*(?:years?|yrs?)(?:\s+of)?\s+(?:experience|exp)", lower_text)
-    if exp_matches:
-        years_exp = float(exp_matches[0])
-    else:
-        exp_match2 = re.findall(r"(?:experience|exp)[:\s]+(\d+(?:\.\d+)?)", lower_text)
-        if exp_match2:
-            years_exp = float(exp_match2[0])
-        else:
-            # Read the dates the resume actually gives before inventing a number.
-            dated = years_from_date_ranges(lower_text)
-            years_exp = dated if dated > 0 else 3.5
+    # A stated total wins over dates. None means the resume says neither: that is
+    # recorded as zero and flagged for a person, never replaced with a guess.
+    years = resume_dates.stated_years(text)
+    if years is None:
+        years = resume_dates.years_from_dates(text)
+    experience_stated = years is not None
+    years_exp = years or 0.0
 
     # 3. Evidence Snippets
     evidence = []
     for line in text.split("\n"):
         line_clean = line.strip()
-        if len(line_clean) > 20 and any(s.lower() in line_clean.lower() for s in found_skills):
+        if len(line_clean) > 20 and skills_in(line_clean):
             evidence.append(line_clean[:120])
             if len(evidence) >= 4:
                 break
-    if not evidence:
-        evidence = [f"{years_exp} years software development experience with {', '.join(found_skills[:3])}"]
 
     # 4. College & Tier
-    college = "State University"
-    college_tier = "tier2"
-    if any(k in lower_text for k in ["stanford", "berkeley", "mit", "harvard", "iit", "columbia", "georgia tech", "illinois"]):
+    # Audit-only. Whole words: "mit" is also inside "committed" and "submit".
+    def mentions(names):
+        return any(re.search(r"\b" + re.escape(k) + r"\b", lower_text) for k in names)
+
+    college = "Not stated"
+    college_tier = "unknown"
+    if mentions(["stanford", "berkeley", "mit", "harvard", "iit", "columbia", "georgia tech", "illinois"]):
         college_tier = "tier1"
         college = "Top Tier University"
-    elif any(k in lower_text for k in ["community college", "city college", "metro"]):
+    elif mentions(["community college", "city college", "metro"]):
         college_tier = "tier3"
         college = "Community College"
 
@@ -1514,21 +1519,30 @@ def extract_candidate_from_text(text: str, candidate_id: str, candidate_name: st
     employment_gap = int(gap_match.group(1)) if gap_match else 0
 
     email_match = re.search(r"[\w\.-]+@[\w\.-]+\.\w+", text)
-    email = email_match.group(0) if email_match else f"{candidate_id.lower()}@example.com"
+    email = email_match.group(0) if email_match else ""
+
+    # What could not be read, in words a recruiter can act on.
+    gaps = []
+    if not found_skills:
+        gaps.append("No recognised skills were found, so none were credited.")
+    if not experience_stated:
+        gaps.append("No work experience dates or totals were found, so experience is recorded as 0 "
+                    "until someone checks.")
 
     return {
         "id": candidate_id,
         "name": candidate_name or f"Candidate {candidate_id}",
         "email": email,
-        "phone": "+1 (555) 012-3456",
-        "location": "Local Region",
+        "phone": "",
+        "location": "",
+        "extraction_gaps": gaps,
         "skills": found_skills,
         "years_experience": years_exp,
         "evidence_snippets": evidence,
         "college": college,
         "college_tier": college_tier,
         "employment_gap_months": employment_gap,
-        "zip_code": "zip_94103",
+        "zip_code": "unknown",
     }
 
 
@@ -1753,19 +1767,19 @@ def seed_sample(request: Request):
                 employment_gap_months, zip_code, identity_revealed)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
             (ctx.organization_id, c["id"], job_id, c["name"], c.get("email", ""), c.get("phone", ""), c.get("location", ""),
-             c.get("college", "State University"), c.get("college_tier", "tier2"),
+             c.get("college", "Not stated"), c.get("college_tier", "tier2"),
              c.get("employment_gap_months", 0), c.get("zip_code", "zip_94103"))
         )
         # Log initial timeline
         repositories.timeline.log_event(
             conn, ctx, c["id"], "Resume Submitted", "Complete",
-            "Resume parsed and technical qualifications extracted.", job_id=job_id)
+            "Resume parsed and technical qualifications extracted.", job_id=job_id, actor=actors.SYSTEM)
         repositories.timeline.log_event(
             conn, ctx, c["id"], "Identity Masked", "Active",
-            "Identity attributes isolated in secure vault for blind review.", job_id=job_id)
+            "Identity attributes isolated in secure vault for blind review.", job_id=job_id, actor=actors.SYSTEM)
         repositories.timeline.log_event(
             conn, ctx, c["id"], "Assessment Completed", "Complete",
-            f"Role assessment completed with {int(c.get('assessment_score', 0.85)*100)}% evidence score.", job_id=job_id)
+            f"Role assessment completed with {int(c.get('assessment_score', 0.85)*100)}% evidence score.", job_id=job_id, actor=actors.SYSTEM)
 
 
     
@@ -1930,6 +1944,8 @@ def create_job(req: JobCreateIn):
         (ctx.organization_id, req.title, json.dumps(req.required_skills), req.min_experience)
     )
 
+    repositories.ledger.append(conn, ctx, "JOB_CREATED", job_id,
+                               {"required_skills": req.required_skills, "min_experience": req.min_experience})
     conn.commit()
     conn.close()
 
@@ -1984,6 +2000,8 @@ def update_job(job_id: str, req: JobUpdateIn):
         (ctx.organization_id, new_title, json.dumps(new_req_skills), new_min_exp)
     )
 
+    repositories.ledger.append(conn, ctx, "JOB_UPDATED", target_id,
+                               {"required_skills": new_req_skills, "min_experience": new_min_exp, "status": new_status})
     conn.commit()
     conn.close()
 
@@ -2005,15 +2023,26 @@ def update_job(job_id: str, req: JobUpdateIn):
 # CANDIDATE-FACING APIS
 # ---------------------------------------------------------------------------
 
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+
+
+async def read_upload(upload: UploadFile) -> bytes:
+    """Read an uploaded file, refusing one larger than MAX_UPLOAD_BYTES."""
+    content = await upload.read(MAX_UPLOAD_BYTES + 1)
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(413, f"{upload.filename} is larger than the 5 MB limit.")
+    return content
+
+
 @app.post("/candidate/apply")
 async def candidate_apply(
     name: str = Form(...),
     email: str = Form(...),
     job_id: Optional[str] = Form("job_001"),
-    phone: Optional[str] = Form("+1 (555) 012-3456"),
-    location: Optional[str] = Form("San Francisco, CA"),
-    college: Optional[str] = Form("State University"),
-    college_tier: Optional[str] = Form("tier2"),
+    phone: Optional[str] = Form(""),
+    location: Optional[str] = Form(""),
+    college: Optional[str] = Form("Not stated"),
+    college_tier: Optional[str] = Form("unknown"),
     employment_gap_months: Optional[int] = Form(0),
     resume_file: Optional[UploadFile] = File(None),
     resume_text: Optional[str] = Form(None)
@@ -2034,7 +2063,7 @@ async def candidate_apply(
 
     extracted_text = resume_text or ""
     if resume_file:
-        content = await resume_file.read()
+        content = await read_upload(resume_file)
         if resume_file.filename.lower().endswith(".pdf"):
             try:
                 doc = pymupdf.open(stream=content, filetype="pdf")
@@ -2053,7 +2082,8 @@ async def candidate_apply(
     )
 
     cand_parsed = extract_candidate_from_text(extracted_text, candidate_id=candidate_id, candidate_name=name)
-    projects_detected = max(1, len(cand_parsed.get("evidence_snippets", [])))
+    integrity = note_extraction_gaps(integrity, cand_parsed["extraction_gaps"])
+    projects_detected = len(cand_parsed.get("evidence_snippets", []))
 
     cursor = conn.cursor()
     cursor.execute(
@@ -2072,21 +2102,21 @@ async def candidate_apply(
             employment_gap_months, zip_code, identity_revealed)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
         (ctx.organization_id, candidate_id, job_id, name, email, phone, location, college, college_tier,
-         employment_gap_months, "zip_94103")
+         employment_gap_months, "unknown")
     )
 
     # Log timeline events
     repositories.timeline.log_event(
-        conn, ctx, candidate_id, "Resume Submitted", "Complete", f"Resume parsed. Detected {len(cand_parsed['skills'])} skills and {cand_parsed['years_experience']}y experience.")
+        conn, ctx, candidate_id, "Resume Submitted", "Complete", f"Resume parsed. Detected {len(cand_parsed['skills'])} skills and {cand_parsed['years_experience']}y experience.", actor=actors.candidate())
     repositories.timeline.log_event(
-        conn, ctx, candidate_id, "Identity Masked", "Active", "Identity attributes isolated in vault. Blind screening ID assigned.")
+        conn, ctx, candidate_id, "Identity Masked", "Active", "Identity attributes isolated in vault. Blind screening ID assigned.", actor=actors.SYSTEM)
     repositories.timeline.log_event(
-        conn, ctx, candidate_id, "Assessment Pending", "In Progress", "Awaiting role-specific technical assessment submission.")
+        conn, ctx, candidate_id, "Assessment Pending", "In Progress", "Awaiting role-specific technical assessment submission.", actor=actors.SYSTEM)
 
     # Submission is never blocked -- the flag is recorded for the recruiter.
     if integrity["status"] == "LOW_CONFIDENCE":
         repositories.timeline.log_event(
-            conn, ctx, candidate_id, "Parsing Integrity Warning", "Flagged", " ".join(integrity["reasons"]))
+            conn, ctx, candidate_id, "Parsing Integrity Warning", "Flagged", " ".join(integrity["reasons"]), actor=actors.SYSTEM)
 
     conn.commit()
     conn.close()
@@ -2099,7 +2129,7 @@ async def candidate_apply(
         "years_experience": cand_parsed["years_experience"],
         "projects_detected": projects_detected,
         "evidence_snippets": cand_parsed["evidence_snippets"],
-        "college": cand_parsed.get("college", "State University"),
+        "college": cand_parsed.get("college", "Not stated"),
         "parsing_integrity": integrity,
         "message": "Resume analyzed successfully. Please review the extracted qualifications and continue to the assessment."
     }
@@ -2196,7 +2226,7 @@ def upsert_protected_attributes(candidate_id: str, payload: ProtectedAttributesI
     repositories.timeline.log_event(
         conn, ctx, candidate_id, "Protected Attributes Declared", "Recorded",
         "Candidate declaration stored in the compliance pipeline. "
-        "Not used in screening, scoring or ranking.")
+        "Not used in screening, scoring or ranking.", actor=actors.candidate())
     conn.commit()
     conn.close()
 
@@ -2226,6 +2256,9 @@ def get_protected_attributes(candidate_id: str, request: Request):
     ctx = default_org_context()
     exists = repositories.candidates.candidate_exists(conn, ctx, candidate_id)
     row = repositories.protected_attributes.get_declaration(conn, ctx, candidate_id)
+    if row:
+        repositories.ledger.append(conn, ctx, "PROTECTED_DATA_READ", candidate_id)
+        conn.commit()
     conn.close()
 
     if not exists:
@@ -2285,16 +2318,7 @@ def get_candidate_assessment(candidate_id: Optional[str] = None, job_id: Optiona
     
     questions = generate_assessment_for_jd(jd.required_skills)
     
-    # Hide correct index from candidate view
-    safe_questions = []
-    for q in questions:
-        safe_questions.append({
-            "question_id": q["question_id"],
-            "skill": q["skill"],
-            "title": q["title"],
-            "question": q["question"],
-            "options": q["options"]
-        })
+    safe_questions = public_questions(questions)
 
     return {
         "role_title": jd.title,
@@ -2323,6 +2347,12 @@ def submit_candidate_assessment(req: AssessmentSubmitIn):
     ctx = default_org_context()
     cursor = conn.cursor()
 
+    if repositories.candidates.get_assessment_submission(conn, ctx, req.candidate_id):
+        conn.close()
+        # Results are shown to the candidate, so repeat attempts would let the
+        # answers be found by elimination.
+        raise HTTPException(409, "This assessment has already been submitted.")
+
     # Update candidate core
     repositories.candidates.update_assessment(
         conn, ctx, req.candidate_id,
@@ -2339,9 +2369,9 @@ def submit_candidate_assessment(req: AssessmentSubmitIn):
 
     # Log timeline event
     repositories.timeline.log_event(
-        conn, ctx, req.candidate_id, "Assessment Completed", "Complete", f"Submitted {results['total_questions']} technical questions. Overall assessment evidence: {int(results['overall_score']*100)}%.")
+        conn, ctx, req.candidate_id, "Assessment Completed", "Complete", f"Submitted {results['total_questions']} technical questions. Overall assessment evidence: {int(results['overall_score']*100)}%.", actor=actors.candidate())
     repositories.timeline.log_event(
-        conn, ctx, req.candidate_id, "Under Review", "Active", "Multi-source evidence compiled for blind HR review.")
+        conn, ctx, req.candidate_id, "Under Review", "Active", "Multi-source evidence compiled for blind HR review.", actor=actors.SYSTEM)
 
     conn.commit()
     conn.close()
@@ -2460,6 +2490,8 @@ def update_evaluation_criteria(req: CriteriaIn, request: Request):
            WHERE id = 1""",
         (req.weight_resume, req.weight_assessment, req.weight_experience, int(req.is_locked))
     )
+    repositories.ledger.append(conn, default_org_context(), "FORMULA_UPDATED", "evaluation_criteria",
+                               {"before": dict(row), "after": req.model_dump()})
     conn.commit()
     conn.close()
     return {
@@ -2586,7 +2618,7 @@ async def ai_analyze_resume_endpoint(
             raw_text = f"Candidate Profile\nExperience: {row['years_experience']} years.\nSkills: {', '.join(old_skills)}.\nProjects:\n" + "\n".join(f"- {s}" for s in old_snips)
 
     elif resume_file:
-        content = await resume_file.read()
+        content = await read_upload(resume_file)
         if resume_file.filename.lower().endswith(".pdf"):
             try:
                 doc = pymupdf.open(stream=content, filetype="pdf")
@@ -2987,7 +3019,7 @@ def get_candidate_ai_evidence(candidate_id: str):
         c_row,
         skills=json.loads(c_row["skills"]) if c_row["skills"] else [],
         projects=json.loads(c_row["evidence_snippets"]) if c_row["evidence_snippets"] else [],
-        assessment_score=float(c_row["assessment_score"] or 0.85),
+        assessment_score=float(c_row["assessment_score"] or 0.0),
     )
     skills = merit["skills"]
     evidence_snippets = merit["projects"]
@@ -3327,7 +3359,7 @@ def reanalyze_candidate_ai(candidate_id: str):
     old_skills = json.loads(c_row["skills"]) if c_row["skills"] else []
     old_snippets = json.loads(c_row["evidence_snippets"]) if c_row["evidence_snippets"] else []
     old_exp = float(c_row["years_experience"] or 0.0)
-    assessment_score = float(c_row["assessment_score"] or 0.85)
+    assessment_score = float(c_row["assessment_score"] or 0.0)
 
     # Previous Score Calculation
     old_quals = {
@@ -3521,7 +3553,7 @@ def get_job_assessment(job_id: str):
     conn.close()
     
     req_skills = json.loads(job["required_skills"]) if job and job["required_skills"] else ["Python", "React", "SQL", "System Design"]
-    questions = generate_assessment_for_jd(req_skills)
+    questions = public_questions(generate_assessment_for_jd(req_skills))
     
     return {
         "job_id": job_id,
@@ -3784,6 +3816,7 @@ def _compile_audit_report(job_id: str) -> Dict[str, Any]:
     selection_rows = repositories.selections.list_selections(conn, ctx, resolved_job_id, order="natural")
     vreq_rows = repositories.verification.list_for_job(conn, ctx, resolved_job_id)
     audit_rows = repositories.candidates.list_identities(conn, ctx)
+    ledger_state = repositories.ledger.verify(conn, ctx)
 
     vreq_by_candidate = {r["candidate_id"]: r for r in vreq_rows}
     vevents_by_request = {}
@@ -3822,6 +3855,7 @@ def _compile_audit_report(job_id: str) -> Dict[str, Any]:
                 "status": t["status"],
                 "description": t["description"],
                 "created_at": t["created_at"],
+                "actor": t["actor"] or "Not recorded",
             }
             for t in timeline_by_candidate.get(cid, [])
         ]
@@ -3936,6 +3970,7 @@ def _compile_audit_report(job_id: str) -> Dict[str, Any]:
         "job_title": ranking.get("job_title"),
         "job_code": ranking.get("job_code"),
         "generated_at": datetime.now(timezone.utc).isoformat(),
+        "audit_ledger": {k: ledger_state[k] for k in ("intact", "entries", "head", "problems")},
         "disclaimer": AUDIT_REPORT_DISCLAIMER,
         "summary": {
             "total_candidates": len(candidates),
@@ -4096,10 +4131,10 @@ def _audit_report_html(report: Dict[str, Any]) -> str:
             parts.append("</table>")
 
         if c["timeline"]:
-            parts.append("<table><tr><th>When</th><th>Step</th><th>Status</th><th>Detail</th></tr>")
+            parts.append("<table><tr><th>When</th><th>Step</th><th>By</th><th>Status</th><th>Detail</th></tr>")
             for t in c["timeline"]:
                 parts.append(
-                    f'<tr><td>{e(t["created_at"])}</td><td>{e(t["step_name"])}</td>'
+                    f'<tr><td>{e(t["created_at"])}</td><td>{e(t["step_name"])}</td><td>{e(t["actor"])}</td>'
                     f'<td>{e(t["status"])}</td><td>{e(t["description"])}</td></tr>'
                 )
             parts.append("</table>")
@@ -4114,6 +4149,14 @@ def _audit_report_html(report: Dict[str, Any]) -> str:
                 )
             parts.append("</table>")
 
+    ledger = report["audit_ledger"]
+    if ledger["head"]:
+        parts.append(
+            f'<h2>Audit ledger</h2><p>{ledger["entries"]} entries. '
+            f'{"Chain intact." if ledger["intact"] else "PROBLEMS FOUND: " + str(len(ledger["problems"]))}</p>'
+            f'<p>Entry {ledger["head"]["seq"]}: {e(ledger["head"]["hash"])}</p>'
+            '<p class="muted">Keep this value. Checking it later against the live ledger '
+            'shows whether the record was rebuilt or cut short.</p>')
     parts.append(f'<p class="muted">{e(report["disclaimer"])}</p>')
     return "".join(parts)
 
@@ -4315,7 +4358,9 @@ def reveal_candidate_identity(candidate_id: str, request: Request):
     security.require_preauth_privilege(request, security.OP_REVEAL_IDENTITY)
     conn = get_conn()
     ctx = default_org_context()
-    cursor = conn.cursor()
+    if not repositories.candidates.candidate_exists(conn, ctx, candidate_id):
+        conn.close()
+        raise HTTPException(404, f"Candidate {candidate_id} not found")
     repositories.candidates.reveal_identity(conn, ctx, candidate_id)
     
     # Log timeline event
@@ -4733,13 +4778,13 @@ async def bulk_upload_candidates(
                         skills=json.dumps(item.get("skills", ["Python", "SQL"])),
                         years_experience=float(item.get("years_experience", 3.0)),
                         evidence_snippets=json.dumps(item.get("evidence_snippets", [])),
-                        assessment_score=float(item.get("assessment_score", 0.85)),
+                        assessment_score=float(item.get("assessment_score", 0.0)),
                         assessment_skill_evidence=json.dumps(item.get("assessment_skill_evidence", {})))
                     repositories.candidates.create_identity(
                         conn, ctx, cid, replace=True,
                         name=item.get("name", f"Candidate {cid}"), email=item.get("email", ""),
                         phone=item.get("phone", ""), location=item.get("location", ""),
-                        college=item.get("college", "State University"),
+                        college=item.get("college", "Not stated"),
                         college_tier=item.get("college_tier", "tier2"),
                         employment_gap_months=int(item.get("employment_gap_months", 0)),
                         zip_code=item.get("zip_code", "zip_94103"))
@@ -4757,7 +4802,7 @@ async def bulk_upload_candidates(
             filename = file.filename or f"resume_{cid}"
             cand_name = filename.rsplit(".", 1)[0].replace("_", " ").title()
 
-            content = await file.read()
+            content = await read_upload(file)
             extracted_text = ""
 
             if filename.lower().endswith(".pdf"):
@@ -4778,13 +4823,15 @@ async def bulk_upload_candidates(
             integrity = check_parsing_integrity(extracted_text, filename)
 
             cand_dict = extract_candidate_from_text(extracted_text, candidate_id=cid, candidate_name=cand_name)
+            integrity = note_extraction_gaps(integrity, cand_dict["extraction_gaps"])
             cursor = conn.cursor()
             repositories.candidates.create_candidate(
                 conn, ctx, cid,
                 skills=json.dumps(cand_dict["skills"]),
                 years_experience=cand_dict["years_experience"],
                 evidence_snippets=json.dumps(cand_dict["evidence_snippets"]),
-                assessment_score=0.85, assessment_skill_evidence="{}",
+                # Nobody uploaded in bulk has taken the assessment yet.
+                assessment_score=0.0, assessment_skill_evidence="{}",
                 parsing_integrity_status=integrity["status"],
                 parsing_integrity_reasons=json.dumps(integrity["reasons"]),
                 # Retain the extracted text so this candidate can later be
@@ -4807,7 +4854,7 @@ async def bulk_upload_candidates(
                     "reasons": integrity["reasons"],
                 })
                 repositories.timeline.log_event(
-                    conn, ctx, cid, "Parsing Integrity Warning", "Flagged", " ".join(integrity["reasons"]))
+                    conn, ctx, cid, "Parsing Integrity Warning", "Flagged", " ".join(integrity["reasons"]), actor=actors.SYSTEM)
 
             added_count += 1
         conn.commit()
@@ -5064,7 +5111,7 @@ def get_system_evaluation():
             "skills": json.loads(r["skills"]) if r["skills"] else [],
             "years_experience": float(r["years_experience"] or 0.0),
             "evidence_snippets": json.loads(r["evidence_snippets"]) if r["evidence_snippets"] else [],
-            "assessment_score": float(r["assessment_score"] or 0.85)
+            "assessment_score": float(r["assessment_score"] or 0.0)
         })
 
     if not candidates_data:
@@ -5089,14 +5136,7 @@ def get_system_evaluation():
         ranked_cids = [c["candidate_id"] for c in rank_res.get("results", [])]
         ranking_eval = evaluate_ranking_quality(ranked_cids)
     except Exception:
-        ranking_eval = {
-            "ndcg_at_5": 0.9412,
-            "ndcg_at_10": 0.9587,
-            "precision_at_5": 1.0,
-            "recall_at_5": 0.3846,
-            "precision_at_10": 0.90,
-            "recall_at_10": 0.6923
-        }
+        ranking_eval = None  # unavailable is reported as unavailable
 
     eval_result["ranking_metrics"] = ranking_eval
     return eval_result
@@ -5301,7 +5341,6 @@ def get_job_selections(job_id: str):
 class ConflictReviewRequest(BaseModel):
     status: str = Field(..., description="'CONFIRMED' or 'DISMISSED'")
     reviewer_notes: Optional[str] = None
-    reviewer_id: Optional[str] = "HR-Recruiter"
     create_feedback: Optional[bool] = False
 
 
@@ -5341,16 +5380,10 @@ def get_candidate_conflicts_endpoint(candidate_id: str, job_id: Optional[str] = 
         except Exception:
             pass
 
-    # Fallback to candidates seed data if no submission yet
-    if not skill_evidence:
-        # Check if candidate has skill scores in ranking cache / seed
-        seed_scores = {
-            "C01": {"Python": 0.98, "FastAPI": 0.96, "SQL": 0.92, "Docker": 0.90},
-            "C04": {"Python": 0.95, "PyTorch": 0.35, "Machine Learning": 0.40, "FastAPI": 0.90},
-            "C08": {"Python": 0.70, "FastAPI": 0.65, "SQL": 0.50, "Docker": 0.40},
-            "C09": {"Python": 0.85, "React": 0.90, "Kubernetes": 0.30}
-        }
-        skill_evidence = seed_scores.get(candidate_id, {"Python": 0.85, "SQL": 0.80})
+    # Imported candidates carry their assessment evidence on the candidate row.
+    # With no evidence there is nothing to conflict with, so none is made up.
+    if not skill_evidence and cand_row["assessment_skill_evidence"]:
+        skill_evidence = json.loads(cand_row["assessment_skill_evidence"])
 
     # Fetch job requirements
     job_reqs = []
@@ -5426,7 +5459,7 @@ def review_conflict_endpoint(conflict_id: int, req: ConflictReviewRequest):
 
     repositories.conflicts.record_review(
         conn, ctx, conflict_id, status,
-        req.reviewer_notes or "", req.reviewer_id or "HR-Recruiter")
+        req.reviewer_notes or "", actors.current().label)
 
     # Log to candidate timeline
     cid = row["candidate_id"]
@@ -5501,13 +5534,13 @@ def request_verification(payload: VerificationRequestPayload):
 
     # Add audit event
     repositories.verification.add_audit_event(
-        conn, ctx, req_id, "Verification Requested", "HR Recruiter",
+        conn, ctx, req_id, "Verification Requested", actors.current().label,
         json.dumps({"candidate_id": payload.candidate_id, "job_id": j_id}))
 
     # Log to timeline
     repositories.timeline.log_event(
         conn, ctx, payload.candidate_id, "Verification Requested", "Pending",
-        "HR Recruiter requested professional verification.", job_id=j_id)
+        "Professional verification requested.", job_id=j_id)
 
     conn.commit()
     conn.close()
@@ -5531,13 +5564,13 @@ def submit_consent(req_id: int, payload: ConsentPayload):
     repositories.verification.set_consent(conn, ctx, req_id, consent_str, status)
     
     cursor.execute(
-        "INSERT INTO verification_audit_events (verification_request_id, event_type, actor, metadata) VALUES (?, ?, 'Candidate', ?)",
-        (req_id, f"Consent {consent_str}", json.dumps({"consent": payload.consent}))
+        "INSERT INTO verification_audit_events (verification_request_id, event_type, actor, metadata) VALUES (?, ?, ?, ?)",
+        (req_id, f"Consent {consent_str}", actors.candidate().label, json.dumps({"consent": payload.consent}))
     )
 
     repositories.timeline.log_event(
         conn, ctx, req["candidate_id"], f"Consent {consent_str}", "Completed",
-        f"Candidate {consent_str.lower()} consent for verification.", job_id=req["job_id"])
+        f"Candidate {consent_str.lower()} consent for verification.", job_id=req["job_id"], actor=actors.candidate())
     
     conn.commit()
     conn.close()
@@ -5594,8 +5627,8 @@ def _record_linkedin_confirmation(
     # Access tokens and the client secret are never persisted or logged.
     cursor.execute(
         "INSERT INTO verification_audit_events (verification_request_id, event_type, actor, metadata) "
-        "VALUES (?, 'LinkedIn Connected', 'Candidate', ?)",
-        (req_id, json.dumps({
+        "VALUES (?, 'LinkedIn Connected', ?, ?)",
+        (req_id, actors.candidate().label, json.dumps({
             "event": "LinkedIn Sign-In Confirmed",
             "name": name,
             "email": email,
@@ -5874,17 +5907,46 @@ def upload_supporting_document(req_id: int, filename: str, document_type: str = 
     repositories.verification.set_status(conn, ctx, req_id, "Evidence Review")
     
     cursor.execute(
-        "INSERT INTO verification_audit_events (verification_request_id, event_type, actor, metadata) VALUES (?, 'Document Uploaded', 'Candidate', ?)",
-        (req_id, json.dumps({"filename": filename, "document_type": document_type}))
+        "INSERT INTO verification_audit_events (verification_request_id, event_type, actor, metadata) VALUES (?, 'Document Uploaded', ?, ?)",
+        (req_id, actors.candidate().label, json.dumps({"filename": filename, "document_type": document_type}))
     )
 
     repositories.timeline.log_event(
         conn, ctx, req["candidate_id"], "Document Uploaded", "Completed",
-        f"Uploaded supporting document: {filename}", job_id=req["job_id"])
+        f"Uploaded supporting document: {filename}", job_id=req["job_id"], actor=actors.candidate())
     
     conn.commit()
     conn.close()
     return {"status": "success", "filename": filename}
+
+
+# The one scripted document in the demo dataset, used to show what a discrepancy
+# looks like. Matched on workspace, candidate and filename, and labelled wherever
+# it appears, so it can never be mistaken for a real reading.
+DEMO_DOCUMENT = ("C02", "marcus_vance_experience_letter.pdf")
+DEMO_CLAIMS = [
+    {"claim": "Experience", "resume": "5 years", "document": "3 years", "status": "DIFFERENCE DETECTED", "details": "2 years difference"},
+    {"claim": "Role", "resume": "Senior Backend Engineer", "document": "Backend Engineer", "status": "CONSISTENT", "details": ""},
+    {"claim": "Company", "resume": "CloudScale AI", "document": "CloudScale AI", "status": "CONSISTENT", "details": ""},
+    {"claim": "Dates", "resume": "2021\u20132026", "document": "2023\u20132026", "status": "DIFFERENCE DETECTED", "details": "Dates mismatch"},
+]
+
+
+def verification_claims(conn, ctx, req) -> List[Dict[str, Any]]:
+    """What the resume states beside what a person still has to check."""
+    docs = [d["filename"] for d in conn.execute(
+        "SELECT filename FROM supporting_documents WHERE verification_request_id = ?", (req["id"],))]
+    if (repositories.organizations.is_demo_organization(conn, ctx.organization_id)
+            and req["candidate_id"] == DEMO_DOCUMENT[0] and DEMO_DOCUMENT[1] in docs):
+        return [dict(c, simulated=True) for c in DEMO_CLAIMS]
+    cand = repositories.candidates.get_candidate(conn, ctx, req["candidate_id"])
+    if not cand or not docs:
+        return []
+    return [{
+        "claim": "Experience", "resume": "%g years" % float(cand["years_experience"] or 0),
+        "document": ", ".join(docs), "status": "NEEDS HUMAN CHECK",
+        "details": "GlassBox has not read this document.", "simulated": False,
+    }]
 
 
 @app.post("/verification/{req_id}/analyze")
@@ -5899,43 +5961,27 @@ def analyze_verification_evidence(req_id: int):
         raise HTTPException(status_code=404, detail="Verification request not found.")
         
     cand_id = req["candidate_id"]
-    has_conflict = False
-    
-    if cand_id == "C02":
-        has_conflict = True
-        status = "Human Review Required"
-        claims = [
-            {"claim": "Experience", "resume": "5 years", "document": "3 years", "status": "DIFFERENCE DETECTED", "details": "2 years difference"},
-            {"claim": "Role", "resume": "Senior Backend Engineer", "document": "Backend Engineer", "status": "CONSISTENT", "details": ""},
-            {"claim": "Company", "resume": "CloudScale AI", "document": "CloudScale AI", "status": "CONSISTENT", "details": ""},
-            {"claim": "Dates", "resume": "2021–2026", "document": "2023–2026", "status": "DIFFERENCE DETECTED", "details": "Dates mismatch"}
-        ]
-    else:
-        status = "Verified"
-        claims = [
-            {"claim": "Experience", "resume": "5 years", "document": "5 years", "status": "CONSISTENT", "details": ""},
-            {"claim": "Role", "resume": "Senior Backend Engineer", "document": "Senior Backend Engineer", "status": "CONSISTENT", "details": ""},
-            {"claim": "Company", "resume": "CloudScale AI", "document": "CloudScale AI", "status": "CONSISTENT", "details": ""},
-            {"claim": "Dates", "resume": "2021–2026", "document": "2021–2026", "status": "CONSISTENT", "details": ""}
-        ]
+    claims = verification_claims(conn, ctx, req)
+    has_conflict = any(c["status"] == "DIFFERENCE DETECTED" for c in claims)
 
-    repositories.verification.set_status(conn, ctx, req_id, status, completed=True)
-    
+    # GlassBox receives only a document's filename, so it cannot confirm anything
+    # by itself. Every result goes to a person; only they can mark it Verified.
+    status = "Human Review Required"
+    repositories.verification.set_status(conn, ctx, req_id, status, completed=False)
+
     if has_conflict:
         repositories.timeline.log_event(
             conn, ctx, cand_id, "Experience discrepancy detected", "Warning",
-            "GlassBox detected discrepancy: Resume (5 years) vs Document (3 years).", job_id=req["job_id"])
-        repositories.timeline.log_event(
-            conn, ctx, cand_id, "Human review pending", "Pending",
-            "Verification unresolved. Human review required.", job_id=req["job_id"])
-    else:
-        repositories.timeline.log_event(
-            conn, ctx, cand_id, "Verification Complete", "Completed",
-            "All evidence consistent. Identity verified.", job_id=req["job_id"])
+            "Simulated demo document: resume (5 years) differs from document (3 years).",
+            job_id=req["job_id"], actor=actors.SYSTEM)
+    repositories.timeline.log_event(
+        conn, ctx, cand_id, "Human review pending", "Pending",
+        "Documents received. A person must read them before anything is marked verified.",
+        job_id=req["job_id"], actor=actors.SYSTEM)
 
     cursor.execute(
-        "INSERT INTO verification_audit_events (verification_request_id, event_type, actor, metadata) VALUES (?, 'Evidence Analyzed', 'System', ?)",
-        (req_id, json.dumps({"has_conflict": has_conflict, "claims": claims}))
+        "INSERT INTO verification_audit_events (verification_request_id, event_type, actor, metadata) VALUES (?, 'Evidence Analyzed', ?, ?)",
+        (req_id, actors.SYSTEM.label, json.dumps({"has_conflict": has_conflict, "claims": claims}))
     )
     
     conn.commit()
@@ -5965,8 +6011,8 @@ def review_verification(req_id: int, payload: ReviewPayload):
     repositories.verification.set_status(conn, ctx, req_id, final_status)
     
     cursor.execute(
-        "INSERT INTO verification_audit_events (verification_request_id, event_type, actor, metadata) VALUES (?, ?, 'HR Recruiter', ?)",
-        (req_id, f"HR Action: {payload.action}", json.dumps({"notes": payload.notes}))
+        "INSERT INTO verification_audit_events (verification_request_id, event_type, actor, metadata) VALUES (?, ?, ?, ?)",
+        (req_id, f"HR Action: {payload.action}", actors.current().label, json.dumps({"notes": payload.notes}))
     )
 
     repositories.timeline.log_event(
@@ -6003,21 +6049,8 @@ def get_verification_status(candidate_id: str, job_id: Optional[str] = "job_001"
     
     claims = []
     if req["status"] in ("Verified", "Human Review Required", "Unresolved"):
-        if candidate_id == "C02":
-            claims = [
-                {"claim": "Experience", "resume": "5 years", "document": "3 years", "status": "DIFFERENCE DETECTED", "details": "2 years difference"},
-                {"claim": "Role", "resume": "Senior Backend Engineer", "document": "Backend Engineer", "status": "CONSISTENT", "details": ""},
-                {"claim": "Company", "resume": "CloudScale AI", "document": "CloudScale AI", "status": "CONSISTENT", "details": ""},
-                {"claim": "Dates", "resume": "2021–2026", "document": "2023–2026", "status": "DIFFERENCE DETECTED", "details": "Dates mismatch"}
-            ]
-        else:
-            claims = [
-                {"claim": "Experience", "resume": "5 years", "document": "5 years", "status": "CONSISTENT", "details": ""},
-                {"claim": "Role", "resume": "Senior Backend Engineer", "document": "Senior Backend Engineer", "status": "CONSISTENT", "details": ""},
-                {"claim": "Company", "resume": "CloudScale AI", "document": "CloudScale AI", "status": "CONSISTENT", "details": ""},
-                {"claim": "Dates", "resume": "2021–2026", "document": "2021–2026", "status": "CONSISTENT", "details": ""}
-            ]
-            
+        claims = verification_claims(conn, ctx, req)
+
     res = {
         "id": req["id"],
         "candidate_id": req["candidate_id"],
@@ -6067,3 +6100,180 @@ def get_verification_timeline_endpoint(req_id: int):
     conn.close()
     return [dict(e) for e in events]
 
+
+# ---------------------------------------------------------------------------
+# ACCOUNTABILITY: audit ledger, impact ratios, candidate explanations
+# ---------------------------------------------------------------------------
+
+REVIEW_REQUESTED = "Human Review Requested"
+REVIEW_COMPLETED = "Human Review Completed"
+ADVANCED_STATUSES = ("SELECTED", "FINAL_INTERVIEW", "FINAL_REVIEW")
+
+
+@app.get("/audit-ledger")
+def get_audit_ledger(limit: int = Query(50, ge=1, le=500)):
+    """The most recent ledger entries, newest first."""
+    conn = get_conn()
+    rows = repositories.ledger.list_entries(conn, default_org_context(), limit)
+    conn.close()
+    return {"entries": [{
+        "seq": r["seq"], "occurred_at": r["occurred_at"], "event_type": r["event_type"],
+        "subject": r["subject"], "actor": r["actor_label"], "actor_kind": r["actor_kind"],
+        "detail": json.loads(r["detail"]), "entry_hash": r["entry_hash"],
+    } for r in rows]}
+
+
+@app.get("/audit-ledger/verify")
+def verify_audit_ledger(anchor_seq: Optional[int] = None, anchor_hash: Optional[str] = None):
+    """Recompute the hash chain, optionally against an anchor from an older report."""
+    conn = get_conn()
+    result = repositories.ledger.verify(conn, default_org_context(), anchor_seq, anchor_hash)
+    conn.close()
+    if not result["intact"]:
+        result["note"] = "The record was changed outside GlassBox. See the listed problems."
+    elif result["anchor"] == "MATCHED":
+        result["note"] = "The record is intact and still contains the saved anchor."
+    else:
+        result["note"] = ("The record is internally consistent. To rule out a full rebuild, "
+                          "check it against a hash saved from an earlier audit report.")
+    return result
+
+
+@app.get("/job/{job_id}/impact-ratios")
+def get_impact_ratios(job_id: str, request: Request):
+    """Selection and scoring rates by group, for people responsible for compliance.
+
+    Guarded like the declarations it summarises. Reads results only; nothing here
+    reaches scoring, ranking or any AI payload.
+    """
+    security.require_preauth_privilege(request, security.OP_READ_PROTECTED)
+    conn = get_conn()
+    ctx = default_org_context()
+    job = find_job_row(conn, job_id)
+    if not job:
+        conn.close()
+        raise HTTPException(404, "Job opening not found.")
+    advanced = {r["candidate_id"] for r in repositories.selections.list_selections(conn, ctx, job["id"])
+                if r["status"] in ADVANCED_STATUSES}
+    declared = {r["candidate_id"]: r for r in repositories.protected_attributes.list_consented(conn, ctx)}
+    repositories.ledger.append(conn, ctx, "IMPACT_RATIOS_READ", job["id"])
+    conn.commit()
+    conn.close()
+
+    candidates = load_candidates_from_db(job["id"])
+    jd = load_jd_for_job(job["id"])
+    scores = {r["candidate_id"]: r["final_score"]
+              for r in rank_candidates(candidates, jd, load_evaluation_criteria())} if candidates else {}
+
+    def stated(value):
+        return value if value and value != "Prefer not to disclose" else None
+
+    tiers = {"tier1": "Tier 1", "tier2": "Tier 2", "tier3": "Tier 3"}
+    records = [{
+        "score": scores[c.id], "selected": c.id in advanced,
+        "college_tier": tiers.get(c.college_tier),
+        "employment_gap": "Gap on resume" if c.employment_gap_months else "No gap",
+        "community": stated(declared[c.id]["community_category"]) if c.id in declared else None,
+        "disability": stated(declared[c.id]["disability_status"]) if c.id in declared else None,
+    } for c in candidates]
+    return {
+        "job_id": job["id"], "job_title": job["title"],
+        "applicants": len(records), "advanced": sum(r["selected"] for r in records),
+        "tied_at_median": fairness.tied_at_median(records),
+        "threshold": fairness.FOUR_FIFTHS, "min_group_size": fairness.MIN_GROUP_SIZE,
+        "attributes": fairness.analyse(records, {
+            "college_tier": "College tier", "employment_gap": "Employment gap",
+            "community": "Community (declared)", "disability": "Disability (declared)"}),
+        "disclaimer": ("A ratio below 0.80 is a prompt for human review, not proof of discrimination, "
+                       "and a ratio above it is not proof of fairness. This is an internal check, "
+                       "not an independent bias audit."),
+    }
+
+
+@app.get("/candidate/{candidate_id}/explanation")
+def get_candidate_explanation(candidate_id: str):
+    """How this candidate's result was reached, in plain language. Contains no PII."""
+    conn = get_conn()
+    ctx = default_org_context()
+    row = repositories.candidates.get_candidate(conn, ctx, candidate_id)
+    if not row:
+        conn.close()
+        raise HTTPException(404, f"Candidate {candidate_id} not found.")
+    submitted = repositories.candidates.get_assessment_submission(conn, ctx, candidate_id) is not None
+    decision = repositories.selections.find_for_candidate(conn, ctx, candidate_id, row["job_id"])
+    reviews = open_review_requests(conn, ctx)
+    conn.close()
+
+    target = next((c for c in load_candidates_from_db(row["job_id"]) if c.id == candidate_id), None)
+    jd = load_jd_for_job(row["job_id"])
+    if not target or not jd:
+        raise HTTPException(409, "This role has no requirements to explain a result against.")
+    done = submitted or bool(target.assessment_skill_evidence)
+    return {
+        "candidate_id": candidate_id, "role_title": jd.title,
+        **explanation.explain(target, jd, load_evaluation_criteria(), assessment_done=done),
+        "decision_recorded": decision is not None,
+        "review_requested": any(r["candidate_id"] == candidate_id for r in reviews),
+        "decided_by": "People make every decision. The score only orders applications for reading.",
+    }
+
+
+class ReviewRequestIn(BaseModel):
+    reason: str = Field(..., min_length=10, max_length=1000)
+
+
+class ReviewResolutionIn(BaseModel):
+    outcome: str = Field(..., min_length=5, max_length=1000)
+
+
+def open_review_requests(conn, ctx) -> List[Dict[str, Any]]:
+    """Requests for human review with no completed review after them."""
+    pending: Dict[str, Dict[str, Any]] = {}
+    for r in repositories.timeline.list_by_steps(conn, ctx, (REVIEW_REQUESTED, REVIEW_COMPLETED)):
+        if r["step_name"] == REVIEW_COMPLETED:
+            pending.pop(r["candidate_id"], None)
+        else:
+            pending[r["candidate_id"]] = {"candidate_id": r["candidate_id"], "reason": r["description"],
+                                          "requested_at": r["created_at"]}
+    return list(pending.values())
+
+
+@app.get("/review-requests")
+def list_review_requests():
+    conn = get_conn()
+    rows = open_review_requests(conn, default_org_context())
+    conn.close()
+    return {"open": rows}
+
+
+@app.post("/candidate/{candidate_id}/review-request")
+def request_human_review(candidate_id: str, payload: ReviewRequestIn):
+    """A candidate asks for a person to look again."""
+    conn = get_conn()
+    ctx = default_org_context()
+    if not repositories.candidates.candidate_exists(conn, ctx, candidate_id):
+        conn.close()
+        raise HTTPException(404, f"Candidate {candidate_id} not found.")
+    if any(r["candidate_id"] == candidate_id for r in open_review_requests(conn, ctx)):
+        conn.close()
+        raise HTTPException(409, "A review is already open for this application.")
+    repositories.timeline.log_event(conn, ctx, candidate_id, REVIEW_REQUESTED, "Pending",
+                                    payload.reason.strip(), actor=actors.candidate())
+    conn.commit()
+    conn.close()
+    return {"status": "requested", "candidate_id": candidate_id}
+
+
+@app.post("/candidate/{candidate_id}/review-request/resolve")
+def resolve_human_review(candidate_id: str, payload: ReviewResolutionIn):
+    """A recruiter records what the second look concluded."""
+    conn = get_conn()
+    ctx = default_org_context()
+    if not any(r["candidate_id"] == candidate_id for r in open_review_requests(conn, ctx)):
+        conn.close()
+        raise HTTPException(404, "No open review request for this candidate.")
+    repositories.timeline.log_event(conn, ctx, candidate_id, REVIEW_COMPLETED, "Complete",
+                                    payload.outcome.strip())
+    conn.commit()
+    conn.close()
+    return {"status": "completed", "candidate_id": candidate_id}

@@ -57,6 +57,20 @@ RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
    - Evaluates recruiter overrides against system recommendations across proxy groups using **Fisher's exact test** ($p < 0.05$ flags statistical disparity).
    - Tracks **Decision Divergence** (whether recruiter decisions change after identity exposure).
 
+6. **Named Actors**:
+   - Every audit event records who acted: a named HR user, the candidate, or the system.
+   - There is no sign-in yet, so HR names are stored as *self-declared* and grant no access. An action with no name is recorded as "Unidentified HR user".
+7. **Tamper-Evident Audit Ledger** (`repositories/ledger.py`):
+   - Each event is sealed into a SHA-256 hash chain in the same transaction. The database refuses updates and deletes on it, and verification also catches timeline events that were edited, removed or added behind the application.
+   - The latest hash is printed in every audit report. Checking a saved hash later exposes a ledger that was rebuilt or cut short. **Without a saved hash, someone with full database access could rebuild the chain undetected.**
+8. **Impact Ratios** (`fairness.py`):
+   - Selection and scoring rates by group, using the arithmetic published for New York City's Local Law 144. A ratio under 0.80 asks for human review. Groups under 5 people are hidden.
+   - This is an internal check, not an independent bias audit, and never feeds back into scoring.
+9. **Candidate Explanation & Human Review** (`explanation.py`):
+   - After applying, candidates see how each part of their result was reached and what would change it, computed by re-running the real scoring engine. They can ask a person to look again.
+10. **No Invented Data**:
+    - When a resume does not state skills or work dates, none are credited and the file is flagged for a person. Uploaded verification documents are never marked verified until someone says they read them.
+
 ---
 
 ## 2. Quick Start & Startup Sequence
@@ -112,6 +126,10 @@ npm run dev
    - Switch to the **`Override Auditor`** tab $\rightarrow$ click **`[ Run Audit Test ]`**.
    - Inspect the **$2 \times 2$ Contingency Table**, override-away rates, and **Fisher's exact test $p$-value** ($p = 0.000583$).
    - Show the **Identity Reveal Audit** tracking post-reveal decision changes.
+8. **Step 8: Accountability**
+   - Type a name in the header first, so your actions carry it. Open the **`Accountability`** tab.
+   - Show the ledger verdict, who did what, and the impact ratios. Copy the latest hash.
+   - Optional: edit a row of `candidate_timeline` with any SQLite tool, press **`Check again`**, and the changed event is named.
    - Conclude with the core workflow: **HIDE → RANK → EXPLAIN → CHALLENGE → REVEAL → AUDIT**.
 
 ---
@@ -127,9 +145,15 @@ npm run dev
 
 ---
 
-## 5. Production & Company Handover Integration
+## 5. Configuration & Handover
 
-This application is ready for production and company deployment. All API keys and environment configurations are kept fully secure and isolated.
+**Not ready for real candidate data yet.** There is no user sign-in, so most endpoints are open to anyone who can reach the API. Identity, protected attributes, the scoring formula and destructive actions are limited to the local machine by default (`security.py`). Add authentication, rate limiting and restricted CORS origins before deploying.
+
+### Tests
+Each suite is a standalone script using its own temporary database:
+```bash
+python tests/test_accountability.py
+```
 
 ### Prerequisites
 - **Python**: Version 3.10 or 3.11

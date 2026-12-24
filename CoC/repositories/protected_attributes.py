@@ -73,6 +73,15 @@ def upsert_declaration(conn, ctx, declared):
     )
 
 
+def list_consented(conn, ctx):
+    """Declarations candidates consented to, for aggregate reporting only."""
+    org_id = require_org(ctx)
+    return conn.execute(
+        """SELECT candidate_id, community_category, disability_status
+           FROM candidate_protected_attributes
+           WHERE organization_id = ? AND consent_given = 1""", (org_id,)).fetchall()
+
+
 def count_declarations(conn, ctx) -> int:
     org_id = require_org(ctx)
     row = conn.execute(

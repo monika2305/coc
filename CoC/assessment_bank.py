@@ -3,6 +3,7 @@ Glass Box Deterministic Role-Specific Question Bank
 Zero paid APIs. 100% offline. Maps confirmed job requirements to technical assessment questions.
 """
 
+import random
 from typing import List, Dict, Any
 
 QUESTION_BANK: Dict[str, List[Dict[str, Any]]] = {
@@ -179,6 +180,26 @@ QUESTION_BANK: Dict[str, List[Dict[str, Any]]] = {
 }
 
 
+def _shuffle_options(question: Dict[str, Any]) -> Dict[str, Any]:
+    """Reorder a question's options, the same way every time.
+
+    The bank lists the right answer first in most questions, so picking option
+    one throughout used to score 100%. Seeding on the question id keeps the
+    order identical when the question is shown and when it is scored.
+    """
+    order = list(range(len(question["options"])))
+    random.Random("glassbox:" + question["question_id"]).shuffle(order)
+    return {**question,
+            "options": [question["options"][i] for i in order],
+            "correct_index": order.index(question["correct_index"])}
+
+
+def public_questions(questions: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Questions as a candidate may see them: no answer and no explanation."""
+    return [{k: q[k] for k in ("question_id", "skill", "title", "question", "options")}
+            for q in questions]
+
+
 def generate_assessment_for_jd(required_skills: List[str]) -> List[Dict[str, Any]]:
     """
     Deterministically generates a 5-8 question assessment matching confirmed job requirements.
@@ -225,7 +246,7 @@ def generate_assessment_for_jd(required_skills: List[str]) -> List[Dict[str, Any
                 if len(questions) >= 6:
                     break
 
-    return questions[:8]
+    return [_shuffle_options(q) for q in questions[:8]]
 
 
 def score_assessment_submission(

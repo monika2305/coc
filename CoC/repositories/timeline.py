@@ -11,6 +11,9 @@ Writes take the organization from the context, never from the caller's data, so
 a timeline row cannot be attributed to an organization the caller is not acting
 for.
 """
+import actors
+
+from . import ledger
 from .base import require_org
 
 # Steps that record a decision rather than a process milestone. Kept here so the
@@ -23,23 +26,32 @@ DECISION_STEPS = (
 )
 
 
-def log_event(conn, ctx, candidate_id, step_name, status, description, job_id=None):
-    """Append one timeline event for a candidate in this organization."""
+def log_event(conn, ctx, candidate_id, step_name, status, description, job_id=None, actor=None):
+    """Append one timeline event and seal it in the audit ledger.
+
+    The actor defaults to whoever made the current request. Pass one explicitly
+    only for steps taken by the candidate or by GlassBox itself.
+    """
     org_id = require_org(ctx)
-    if job_id is None:
-        conn.execute(
-            """INSERT INTO candidate_timeline
-               (organization_id, candidate_id, step_name, status, description)
-               VALUES (?, ?, ?, ?, ?)""",
-            (org_id, candidate_id, step_name, status, description),
-        )
-    else:
-        conn.execute(
-            """INSERT INTO candidate_timeline
-               (organization_id, candidate_id, job_id, step_name, status, description)
-               VALUES (?, ?, ?, ?, ?, ?)""",
-            (org_id, candidate_id, job_id, step_name, status, description),
-        )
+    actor = actor or actors.current()
+    columns = ["organization_id", "candidate_id", "step_name", "status", "description", "actor"]
+    values = [org_id, candidate_id, step_name, status, description, actor.label]
+    if job_id is not None:
+        columns.append("job_id")
+        values.append(job_id)
+    event_id = conn.execute(
+        "INSERT INTO candidate_timeline (%s) VALUES (%s)"
+        % (", ".join(columns), ", ".join("?" * len(values))), values).lastrowid
+    ledger.append(conn, ctx, ledger.EVENT_TIMELINE, candidate_id, {"step": step_name},
+                  actor=actor, timeline_id=event_id)
+
+
+def list_by_steps(conn, ctx, steps):
+    """Events with any of these step names, oldest first."""
+    org_id = require_org(ctx)
+    return conn.execute(
+        "SELECT * FROM candidate_timeline WHERE organization_id = ? AND step_name IN (%s) ORDER BY id"
+        % ",".join("?" * len(steps)), (org_id,) + tuple(steps)).fetchall()
 
 
 def list_for_candidate(conn, ctx, candidate_id):

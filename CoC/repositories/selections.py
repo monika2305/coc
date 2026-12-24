@@ -4,6 +4,8 @@ Override events used to be read through here as well. They now have their own
 module (``repositories.overrides``) so there is exactly one data-access path per
 table rather than two that could drift apart.
 """
+import actors
+
 from .base import require_org
 
 
@@ -91,13 +93,14 @@ def upsert_decision(conn, ctx, job_id, candidate_id, status, final_decision) -> 
     # the other by upserting.
     conn.execute(
         """INSERT INTO candidate_selection
-           (organization_id, job_id, candidate_id, status, final_decision, final_decision_at)
-           VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+           (organization_id, job_id, candidate_id, status, final_decision, selected_by, final_decision_at)
+           VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
            ON CONFLICT(organization_id, job_id, candidate_id) DO UPDATE SET
                status = excluded.status,
                final_decision = excluded.final_decision,
+               selected_by = excluded.selected_by,
                final_decision_at = CURRENT_TIMESTAMP""",
-        (org_id, job_id, candidate_id, status, final_decision),
+        (org_id, job_id, candidate_id, status, final_decision, actors.current().label),
     )
 
 

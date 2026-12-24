@@ -52,6 +52,15 @@ const HEATMAP_STATES = {
 
 const heatmapStyle = (state) => HEATMAP_STATES[state] || HEATMAP_STATES.UNCLEAR;
 
+// Render a stored weight as the percentage the console reports. `fallback` is the
+// shipped value, used only until /evaluation-criteria has answered, so the chips
+// never flash a figure that contradicts the formula actually in force.
+const formatWeight = (weight, fallback) => {
+  const value = typeof weight === "number" && isFinite(weight) ? weight : fallback;
+  const pct = value * 100;
+  return `${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
+};
+
 /**
  * Parsing-integrity warning chip for a candidate whose resume text looks
  * suspect. Styled to match the existing Evidence Consistency badge in the
@@ -151,6 +160,10 @@ export default function App() {
 
   // Active Job & Criteria
   const [jobsList, setJobsList] = useState([]);
+  // The real, stored scoring formula. The weights and the lock badge used to be
+  // written into the markup by hand, so the console asserted "50/30/20, locked"
+  // even when the stored row said otherwise.
+  const [criteria, setCriteria] = useState(null);
   const [activeJob, setActiveJob] = useState(null);
   const [jobTitle, setJobTitle] = useState("Senior Full-Stack AI/Python Engineer");
   const [jobDescriptionText, setJobDescriptionText] = useState(DEFAULT_SAMPLE_JD_TEXT);
@@ -746,6 +759,7 @@ export default function App() {
       // /verification/:id renders the HR portal behind the modal, so it loads
       // the same dashboard data as the root route.
       fetchJobsList();
+      fetchCriteria();
       fetchRanking();
       fetchOverrides();
       fetchIdentityAudit();
@@ -956,6 +970,17 @@ export default function App() {
   };
 
   // HR WORKSPACE HANDLERS
+  const fetchCriteria = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/evaluation-criteria`);
+      if (res.ok) {
+        setCriteria(await res.json());
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   const fetchJobsList = async () => {
     try {
       const res = await fetch(`${API_BASE}/jobs`);
@@ -2724,16 +2749,23 @@ export default function App() {
                 <div className="flex flex-wrap items-center gap-3 mt-1.5 font-sans">
                   <span className="text-xs text-[#667085] font-medium">Multi-source Ranking Engine:</span>
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono font-medium">
-                    <span className="px-2 py-0.5 rounded bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF]">Resume Semantic Evidence (50%)</span>
+                    <span className="px-2 py-0.5 rounded bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF]">Resume Semantic Evidence ({formatWeight(criteria?.weight_resume, 0.5)})</span>
                     <span className="text-[#667085]">+</span>
-                    <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-100">Assessment Evidence (30%)</span>
+                    <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-100">Assessment Evidence ({formatWeight(criteria?.weight_assessment, 0.3)})</span>
                     <span className="text-[#667085]">+</span>
-                    <span className="px-2 py-0.5 rounded bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9]">Experience Chronology (20%)</span>
+                    <span className="px-2 py-0.5 rounded bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9]">Experience Chronology ({formatWeight(criteria?.weight_experience, 0.2)})</span>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-[#16A37A]/10 text-[#16A37A] border border-[#16A37A]/20">
-                    <Shield className="w-2.5 h-2.5 text-[#16A37A]" />
-                    <span>FORMULA LOCKED</span>
-                  </span>
+                  {criteria && criteria.is_locked === false ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-[#B54708]/10 text-[#B54708] border border-[#B54708]/20">
+                      <Shield className="w-2.5 h-2.5 text-[#B54708]" />
+                      <span>FORMULA UNLOCKED</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-[#16A37A]/10 text-[#16A37A] border border-[#16A37A]/20">
+                      <Shield className="w-2.5 h-2.5 text-[#16A37A]" />
+                      <span>FORMULA LOCKED</span>
+                    </span>
+                  )}
                 </div>
               </div>
 

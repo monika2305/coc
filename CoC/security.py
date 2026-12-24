@@ -78,6 +78,7 @@ OP_RESET_DEMO = "reset_demo_data"
 OP_SEED_DEMO = "seed_demo_data"
 OP_CLEAR_OVERRIDES = "clear_override_history"
 OP_BULK_REPLACE = "bulk_replace_candidates"
+OP_UPDATE_CRITERIA = "update_evaluation_criteria"
 
 # The role that should own each operation once RBAC exists (Phase 3F).
 FUTURE_OWNER = {
@@ -88,6 +89,7 @@ FUTURE_OWNER = {
     OP_SEED_DEMO: "Organization Admin",
     OP_CLEAR_OVERRIDES: "Organization Admin",
     OP_BULK_REPLACE: "Organization Admin",
+    OP_UPDATE_CRITERIA: "Organization Admin",
 }
 
 

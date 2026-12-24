@@ -10,6 +10,7 @@ Docs: http://localhost:8000/docs
 
 import json
 import sqlite3
+import math
 import re
 import csv
 import io
@@ -30,7 +31,7 @@ load_dotenv(override=False)
 from fastapi import FastAPI, HTTPException, Request, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 import pymupdf  # Local PDF resume parser
 import requests  # Outbound HTTP for the LinkedIn OpenID Connect token + userinfo calls
@@ -858,18 +859,9 @@ def ai_analyze_resume_text(text: str) -> Dict[str, Any]:
         except Exception:
             experience_years = 5.0
     else:
-        year_ranges = re.findall(r'(20\d\d)\s*(?:-|–|to)\s*(20\d\d|present|current)', text_lower)
-        if year_ranges:
-            total_y = 0.0
-            for start_y, end_y in year_ranges:
-                try:
-                    s_int = int(start_y)
-                    e_int = 2026 if end_y in ["present", "current"] else int(end_y)
-                    total_y += max(0, e_int - s_int)
-                except Exception:
-                    pass
-            if total_y > 0:
-                experience_years = min(15.0, total_y)
+        dated_years = years_from_date_ranges(text_lower)
+        if dated_years > 0:
+            experience_years = dated_years
 
     projects = []
     proj_headers = [s for s in sentences if any(k in s.lower() for k in ["designed", "built", "implemented", "architected", "developed", "deployed"])]
@@ -1234,10 +1226,44 @@ class AssessmentSubmitIn(BaseModel):
 
 
 class CriteriaIn(BaseModel):
+    """Proposed scoring weights.
+
+    Validated here because these three numbers *are* the scoring formula. The
+    engine divides by their sum, so a set that does not add up to 1.0 still
+    produces scores in range -- but it stops the stored row reading as the
+    percentages the product reports everywhere ("50/30/20"), and a negative or
+    all-zero set is genuinely destructive: a negative weight inverts the meaning
+    of a component, and an all-zero set collapses every candidate to 0.0 and
+    destroys ranking entirely.
+    """
+
     weight_resume: float = 0.50
     weight_assessment: float = 0.30
     weight_experience: float = 0.20
     is_locked: bool = True
+
+    @field_validator("weight_resume", "weight_assessment", "weight_experience")
+    @classmethod
+    def _within_unit_interval(cls, value: float, info) -> float:
+        if not math.isfinite(value):
+            raise ValueError("%s must be a finite number." % info.field_name)
+        if value < 0.0 or value > 1.0:
+            raise ValueError(
+                "%s must be between 0.0 and 1.0; a negative weight would invert "
+                "the meaning of that evidence source." % info.field_name
+            )
+        return value
+
+    @model_validator(mode="after")
+    def _weights_must_total_one(self) -> "CriteriaIn":
+        total = self.weight_resume + self.weight_assessment + self.weight_experience
+        if abs(total - 1.0) > 1e-6:
+            raise ValueError(
+                "Weights must total 1.0 (currently %.4f). GlassBox reports these "
+                "as percentages of the final score, so they have to add up."
+                % total
+            )
+        return self
 
 
 class JobCreateIn(BaseModel):
@@ -1415,6 +1441,29 @@ def check_parsing_integrity(extracted_text: str, filename: str) -> dict:
         }
 
 
+def years_from_date_ranges(lower_text: str) -> float:
+    """Total years covered by employment date ranges, 0.0 when there are none.
+
+    Shared by both resume parsers on purpose. The logic used to be written out
+    twice and the copies drifted: one knew how to read "2022 - present", the
+    other did not and quietly substituted a default, so a resume that dated its
+    roles -- which is how most resumes state experience -- produced a fabricated
+    number that still fed the experience component of the score.
+
+    "present" resolves against the clock, so an ongoing role does not lose a year
+    every January.
+    """
+    total = 0.0
+    for start_y, end_y in re.findall(r"(20\d\d)\s*(?:-|\u2013|to)\s*(20\d\d|present|current)", lower_text):
+        try:
+            start_int = int(start_y)
+            end_int = datetime.now().year if end_y in ("present", "current") else int(end_y)
+            total += max(0, end_int - start_int)
+        except Exception:
+            continue
+    return min(15.0, total)
+
+
 def extract_candidate_from_text(text: str, candidate_id: str, candidate_name: str = "") -> Dict[str, Any]:
     lower_text = text.lower()
 
@@ -1433,7 +1482,12 @@ def extract_candidate_from_text(text: str, candidate_id: str, candidate_name: st
         years_exp = float(exp_matches[0])
     else:
         exp_match2 = re.findall(r"(?:experience|exp)[:\s]+(\d+(?:\.\d+)?)", lower_text)
-        years_exp = float(exp_match2[0]) if exp_match2 else 3.5
+        if exp_match2:
+            years_exp = float(exp_match2[0])
+        else:
+            # Read the dates the resume actually gives before inventing a number.
+            dated = years_from_date_ranges(lower_text)
+            years_exp = dated if dated > 0 else 3.5
 
     # 3. Evidence Snippets
     evidence = []
@@ -1856,7 +1910,7 @@ def create_job(req: JobCreateIn):
     cursor = conn.cursor()
     # Generated per organization, keeping the readable job_NNN format.
     job_id = repositories.jobs.next_job_id(conn, ctx)
-    job_code = f"GH-2026-{repositories.jobs.count_jobs(conn, ctx) + 1:03d}"
+    job_code = f"GH-{datetime.now().year}-{repositories.jobs.count_jobs(conn, ctx) + 1:03d}"
 
     cursor.execute(
         """INSERT INTO job_openings
@@ -2345,9 +2399,61 @@ def get_evaluation_criteria():
 
 
 @app.post("/evaluation-criteria")
-def update_evaluation_criteria(req: CriteriaIn):
+def update_evaluation_criteria(req: CriteriaIn, request: Request):
+    """Change the scoring weights.
+
+    Two guarantees that the earlier version of this endpoint only claimed:
+
+    1. ``is_locked`` is *enforced*. GlassBox reports the formula as locked in
+       /health and in every exported audit report; that assertion was previously
+       decorative, because this endpoint rewrote the weights whatever the flag
+       said. While the stored row is locked, a weight change is refused. Clearing
+       the lock is a separate call that may not also change weights, so altering
+       the formula always takes two deliberate, separately auditable steps.
+    2. It is a privileged operation. Altering the weights re-scores and re-ranks
+       every candidate, so it belongs with the other guarded operations rather
+       than being callable by any client that can reach the port.
+    """
+    security.require_preauth_privilege(request, security.OP_UPDATE_CRITERIA)
+
     conn = get_conn()
     cursor = conn.cursor()
+    row = cursor.execute(
+        """SELECT weight_resume, weight_assessment, weight_experience, is_locked
+             FROM evaluation_criteria WHERE id = 1"""
+    ).fetchone()
+
+    if row is None:
+        conn.close()
+        raise HTTPException(
+            status_code=404,
+            detail="Evaluation criteria have not been initialised.",
+        )
+
+    changed = [
+        name
+        for name, proposed, stored in (
+            ("weight_resume", req.weight_resume, row["weight_resume"]),
+            ("weight_assessment", req.weight_assessment, row["weight_assessment"]),
+            ("weight_experience", req.weight_experience, row["weight_experience"]),
+        )
+        if abs(float(proposed) - float(stored)) > 1e-9
+    ]
+
+    if changed and bool(row["is_locked"]):
+        conn.close()
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The evaluation formula is locked, so %s cannot be changed. "
+                "Clear the lock first with a request that sets is_locked to false "
+                "and leaves the weights untouched, then submit the new weights. "
+                "The formula is reported as locked in /health and in exported "
+                "audit reports, so changing it has to be deliberate."
+                % ", ".join(changed)
+            ),
+        )
+
     cursor.execute(
         """UPDATE evaluation_criteria 
            SET weight_resume = ?, weight_assessment = ?, weight_experience = ?, is_locked = ? 
@@ -2356,7 +2462,11 @@ def update_evaluation_criteria(req: CriteriaIn):
     )
     conn.commit()
     conn.close()
-    return {"status": "updated", "criteria": req.dict()}
+    return {
+        "status": "updated",
+        "criteria": req.model_dump(),
+        "weights_changed": changed,
+    }
 
 
 # ---------------------------------------------------------------------------

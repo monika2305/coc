@@ -1,10 +1,16 @@
 """Create and manage GlassBox accounts from the server's command line.
 
     python manage_users.py add you@example.com "Your Name" --role admin
+    python manage_users.py role you@example.com reviewer
     python manage_users.py password you@example.com
     python manage_users.py suspend you@example.com
     python manage_users.py restore you@example.com
     python manage_users.py list
+
+Roles: admin runs the workspace; recruiter hires; reviewer checks decisions and
+answers candidates; compliance alone reads protected declarations.
+
+Creating the first account turns sign-in on for the whole HR workspace.
 
 There is no public sign-up. Passwords are typed at a hidden prompt, never passed
 as an argument, so they do not end up in shell history.
@@ -15,12 +21,13 @@ import re
 import sqlite3
 import sys
 
+import access
 import actors
 import api
 import passwords
 import repositories
 
-ROLES = ("admin", "recruiter", "reviewer", "compliance")
+ROLES = tuple(access.ROLES)
 
 
 def ask_password():
@@ -40,6 +47,9 @@ def main(argv=None):
     add.add_argument("email")
     add.add_argument("name")
     add.add_argument("--role", choices=ROLES, default="recruiter")
+    role = commands.add_parser("role")
+    role.add_argument("email")
+    role.add_argument("role", choices=ROLES)
     for name in ("password", "suspend", "restore"):
         commands.add_parser(name).add_argument("email")
     commands.add_parser("list")
@@ -72,11 +82,15 @@ def main(argv=None):
             if args.command == "password":
                 repositories.accounts.set_password(conn, ctx, user_id, ask_password())
                 event = "PASSWORD_CHANGED"
+            elif args.command == "role":
+                repositories.accounts.set_role(conn, ctx, user_id, args.role)
+                event = "ROLE_CHANGED"
             else:
                 status = "suspended" if args.command == "suspend" else "active"
                 repositories.accounts.set_member_status(conn, ctx, user_id, status)
                 event = "ACCOUNT_SUSPENDED" if status == "suspended" else "ACCOUNT_RESTORED"
-        repositories.ledger.append(conn, ctx, event, user_id)
+        detail = {"role": args.role} if args.command in ("add", "role") else None
+        repositories.ledger.append(conn, ctx, event, user_id, detail=detail)
         conn.commit()
         print("Done.")
     finally:

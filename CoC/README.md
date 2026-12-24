@@ -147,9 +147,18 @@ npm run dev
 
 ## 5. Configuration & Handover
 
-**Not ready for real candidate data yet.** People can sign in, but signing in is optional and roles are not enforced, so most endpoints are open to anyone who can reach the API. Identity, protected attributes, the scoring formula and destructive actions are limited to the local machine by default (`security.py`). Enforce roles, add rate limiting beyond sign-in, and serve over HTTPS before deploying.
+**Not ready for real candidate data yet.** Once an account exists, the HR workspace requires signing in and every endpoint checks the person's role (`access.py`). Candidate pages stay public and trust the candidate number in the address: anyone who guesses one can read that explanation or submit an assessment, a declaration or a review request in its place. Give each applicant a private link, add rate limiting beyond sign-in, and serve over HTTPS before deploying.
 
 ### Accounts
+
+Until the first account exists, GlassBox runs as an open local demo and only sensitive actions are limited to this machine (`security.py`). Creating an account turns sign-in on for good.
+
+| Role | Can do | Cannot do |
+|---|---|---|
+| `admin` | Everything below except individual declarations; also the scoring formula and demo data | Read one person's declared community or disability |
+| `recruiter` | Hire: roles, uploads, decisions, reveals, verification | Close a candidate's review request, see group rates |
+| `reviewer` | Read decisions and group rates, answer review requests | See revealed names, change decisions |
+| `compliance` | Read group rates and individual declarations | See revealed names, change decisions |
 
 There is no public sign-up. Create accounts on the server; the password is typed at a hidden prompt:
 
@@ -158,7 +167,7 @@ python manage_users.py add you@example.com "Your Name" --role admin
 python manage_users.py list
 ```
 
-`password`, `suspend` and `restore` take an email and end that person's sessions where needed. Sessions last 12 hours. The console and API must share a hostname (both `localhost`, or both `127.0.0.1`) for the sign-in cookie to be sent.
+`role you@example.com reviewer` changes a role at once. `password`, `suspend` and `restore` take an email and end that person's sessions where needed. Sessions last 12 hours. The console and API must share a hostname (both `localhost`, or both `127.0.0.1`) for the sign-in cookie to be sent.
 
 ### Tests
 Each suite is a standalone script using its own temporary database:

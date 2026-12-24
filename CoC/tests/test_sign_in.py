@@ -57,7 +57,7 @@ def enter(c, email=EMAIL, password=None):
 
 print("== A. accounts")
 manage_users.getpass.getpass = lambda prompt: SECRET
-manage_users.main(["add", EMAIL, "Asha (admin)", "--role", "recruiter"])
+manage_users.main(["add", EMAIL, "Asha (admin)", "--role", "admin"])
 row = sql("SELECT * FROM users")[0]
 check("A1 the password itself is not stored", SECRET not in str(tuple(row)) and row["password_hash"].startswith("scrypt$"))
 check("A2 a name cannot carry its own qualifier", row["display_name"] == "Asha admin", row["display_name"])
@@ -75,7 +75,7 @@ except SystemExit:
 
 print("== B. signing in")
 c = client()
-check("B1 signed out by default", c.get("/auth/me").json() == {"signed_in": False, "user": None})
+check("B1 signed out by default", c.get("/auth/me").json()["signed_in"] is False)
 wrong, unknown = enter(c, password="not the password"), enter(c, email="nobody@example.com")
 check("B2 wrong password and unknown email look the same",
       wrong.status_code == unknown.status_code == 401 and wrong.json() == unknown.json(), (wrong.text, unknown.text))
@@ -105,17 +105,17 @@ c.post("/candidate/C03/reveal", headers={"X-GlassBox-Actor": "Somebody Else"})
 actor = c.get("/candidate/C03/timeline").json()["timeline"][-1]["actor"]
 check("C1 actions carry the signed-in person, not a typed name", actor == "Asha admin (%s)" % EMAIL, actor)
 anonymous = client()
-anonymous.post("/candidate/C04/reveal", headers={"X-GlassBox-Actor": "Asha admin %28" + EMAIL + "%29"})
-actor = c.get("/candidate/C04/timeline").json()["timeline"][-1]["actor"]
-check("C2 typing someone's name cannot pass as them", actor.endswith("(self-declared)"), actor)
+r = anonymous.post("/candidate/C04/reveal", headers={"X-GlassBox-Actor": "Asha admin %28" + EMAIL + "%29"})
+check("C2 typing someone's name cannot pass as them", r.status_code == 401
+      and "Identity Revealed" not in c.get("/candidate/C04/timeline").text, r.status_code)
 events = [e["event_type"] for e in c.get("/audit-ledger?limit=500").json()["entries"]]
 check("C3 account creation and sign-in are in the ledger", {"ACCOUNT_CREATED", "SIGNED_IN"} <= set(events), events[-5:])
 check("C4 the ledger is intact", c.get("/audit-ledger/verify").json()["intact"])
 check("C5 a demo reset does not remove accounts",
       c.post("/reset").status_code == 200 and c.get("/auth/me").json()["signed_in"])
-check("C6 signing in does not lift the local-only rule",
-      (lambda far: (enter(far).status_code, far.get("/candidate/C03/identity").status_code))
-      (client(host="203.0.113.9")) == (200, 403))
+far = client(host="203.0.113.9")
+check("C6 signing in works from another machine, by role rather than address",
+      enter(far).status_code == 200 and far.get("/rank").status_code != 403)
 
 print("== D. ending a session")
 token = c.cookies[sign_in.COOKIE]

@@ -12,7 +12,7 @@ This module records exactly what is known and says so in the label itself:
     "System"                     something GlassBox did by itself
 
 A self-declared name is an accountability aid, NOT authentication, and grants no
-permission anywhere. It is ignored for anyone who is signed in.
+permission anywhere. Once accounts exist, HR endpoints require signing in instead.
 """
 import re
 from contextvars import ContextVar
@@ -23,6 +23,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.requests import HTTPConnection
 from starlette.responses import JSONResponse
+
+import access
 
 HEADER = "X-GlassBox-Actor"
 MAX_NAME_LENGTH = 80
@@ -111,8 +113,10 @@ class ActorMiddleware:
             user = await run_in_threadpool(self.find_user, session) if session else None
         except HTTPException as error:
             return await JSONResponse({"detail": error.detail}, error.status_code)(scope, receive, send)
+        user_token = access.current_user.set(user)
         token = _current.set(from_user(user) if user else from_header(raw.decode("latin-1")))
         try:
             await self.app(scope, receive, send)
         finally:
             _current.reset(token)
+            access.current_user.reset(user_token)

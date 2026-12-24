@@ -5,6 +5,21 @@ export const API_BASE = import.meta.env.VITE_API_BASE_URL || `http://${localHost
 
 const ACTOR_KEY = "glassbox.actorName";
 
+// Raised so the app can react in one place, whichever request was refused.
+export const SIGNED_OUT = "glassbox:signed-out";
+export const DENIED = "glassbox:denied";
+
+const send = async (url, options) => {
+  const res = await fetch(url, { ...options, credentials: "include" });
+  if (res.status === 401 && !url.includes("/auth/")) window.dispatchEvent(new Event(SIGNED_OUT));
+  // Only for something the person did, not for a panel loading in the background.
+  if (res.status === 403 && (options.method || "GET") !== "GET") {
+    const body = await res.clone().json().catch(() => ({}));
+    window.dispatchEvent(new CustomEvent(DENIED, { detail: body.detail || "You do not have access to that." }));
+  }
+  return res;
+};
+
 export const getActorName = () => localStorage.getItem(ACTOR_KEY) || "";
 export const setActorName = (name) => localStorage.setItem(ACTOR_KEY, name);
 
@@ -18,9 +33,9 @@ export const setActorName = (name) => localStorage.setItem(ACTOR_KEY, name);
 export const apiFetch = (url, options = {}) => {
   if (window.location.pathname.startsWith("/apply")) return fetch(url, { ...options, credentials: "omit" });
   const name = getActorName().trim();
-  if (!name) return fetch(url, { ...options, credentials: "include" });
+  if (!name) return send(url, options);
   const headers = new Headers(options.headers);
   // Header values are ASCII only, so names in any script are percent-encoded.
   headers.set("X-GlassBox-Actor", encodeURIComponent(name));
-  return fetch(url, { ...options, headers, credentials: "include" });
+  return send(url, { ...options, headers });
 };

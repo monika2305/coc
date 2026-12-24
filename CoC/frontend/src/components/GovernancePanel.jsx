@@ -44,7 +44,7 @@ function RatioTable({ caption, table, threshold }) {
   );
 }
 
-export default function GovernancePanel({ jobId, notify }) {
+export default function GovernancePanel({ jobId, notify, can }) {
   const [ledger, setLedger] = useState(null);
   const [check, setCheck] = useState(null);
   const [impact, setImpact] = useState(null);
@@ -52,6 +52,8 @@ export default function GovernancePanel({ jobId, notify }) {
   const [outcomes, setOutcomes] = useState({});
   const [anchor, setAnchor] = useState({ seq: "", hash: "" });
   const [error, setError] = useState("");
+
+  const mayReadImpact = can("impact");
 
   const load = useCallback(async () => {
     setError("");
@@ -63,14 +65,14 @@ export default function GovernancePanel({ jobId, notify }) {
         return body;
       };
       // Reading the ratios is itself recorded, so read them before the ledger.
-      if (jobId) setImpact(await get(`/job/${jobId}/impact-ratios`));
+      if (jobId && mayReadImpact) setImpact(await get(`/job/${jobId}/impact-ratios`));
       setReviews((await get("/review-requests")).open);
       setLedger((await get("/audit-ledger?limit=15")).entries);
       setCheck(await get("/audit-ledger/verify"));
     } catch (e) {
       setError(e.message);
     }
-  }, [jobId]);
+  }, [jobId, mayReadImpact]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -153,12 +155,12 @@ export default function GovernancePanel({ jobId, notify }) {
         {reviews.map((r) => (
           <div key={r.candidate_id} className="border-t border-[#E4E7EC] pt-3 text-sm space-y-2">
             <p><strong className="text-[#172033]">Candidate #{r.candidate_id.replace("C", "")}:</strong> {r.reason}</p>
-            <div className="flex flex-wrap gap-2">
+            {can("review") ? <div className="flex flex-wrap gap-2">
               <input aria-label={`Outcome for candidate ${r.candidate_id}`} placeholder="What did you find?" value={outcomes[r.candidate_id] || ""}
                 onChange={(e) => setOutcomes({ ...outcomes, [r.candidate_id]: e.target.value })}
                 className="flex-1 min-w-[12rem] px-2 py-1.5 text-xs border border-[#E4E7EC] rounded-lg" />
               <button className={button} onClick={() => resolve(r.candidate_id)}>Close review</button>
-            </div>
+            </div> : <p className="text-xs text-[#667085]">A reviewer or admin answers this.</p>}
           </div>
         ))}
       </section>

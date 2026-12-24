@@ -28,7 +28,7 @@ from dotenv import load_dotenv
 # .env only fills in values that are not already set.
 load_dotenv(override=False)
 
-from fastapi import FastAPI, HTTPException, Query, Request, UploadFile, File, Form
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -78,10 +78,9 @@ from ai.schemas import SkillIntelligenceRequest, FeedbackSubmissionRequest
 import repositories
 from repositories import OrgContext, TenantScopeError, default_org_context
 
-# Interim authorization for privileged operations. GlassBox has no users yet, so
-# operations with no identifiable owner (identity reveal, protected attribute
-# reads, destructive demo operations) are restricted server-side and fail closed.
-# This is NOT authentication and is replaced by RBAC in Phase 3F -- see security.py.
+# access.py decides what each role may call. security.py covers the time before the
+# first account exists, when there is nobody to sign in.
+import access
 import actors
 import explanation
 import fairness
@@ -132,6 +131,7 @@ app = FastAPI(
     title="Glass Box API",
     description="The Auditable Hiring Decision Layer (ArchiTechs — Code O'Clock PS5)",
     version="3.0.0",
+    dependencies=[Depends(access.build_guard(lambda: get_conn(), lambda: default_org_context()))],
 )
 
 allowed_origins_env = os.getenv("ALLOWED_ORIGINS")
@@ -3696,7 +3696,7 @@ def rank(job_id: Optional[str] = None):
             "match_tier": "Strong Match" if r["final_score"] >= 0.85 else "Good Match" if r["final_score"] >= 0.70 else "Potential Match",
             "identity_revealed": is_revealed
         }
-        if is_revealed and revealed_name:
+        if is_revealed and revealed_name and access.allowed(access.IDENTITY):
             cand_payload["revealed_name"] = revealed_name
 
         enriched.append(cand_payload)
@@ -5321,7 +5321,7 @@ def get_job_selections(job_id: str):
             "identity_revealed": is_revealed
         }
 
-        if is_revealed and audit_row:
+        if is_revealed and audit_row and access.allowed(access.IDENTITY):
             cand_data["name"] = audit_row["name"]
             cand_data["email"] = audit_row["email"]
             cand_data["phone"] = audit_row["phone"]
@@ -6152,7 +6152,7 @@ def get_impact_ratios(job_id: str, request: Request):
     Guarded like the declarations it summarises. Reads results only; nothing here
     reaches scoring, ranking or any AI payload.
     """
-    security.require_preauth_privilege(request, security.OP_READ_PROTECTED)
+    security.require_preauth_privilege(request, security.OP_READ_IMPACT)
     conn = get_conn()
     ctx = default_org_context()
     job = find_job_row(conn, job_id)

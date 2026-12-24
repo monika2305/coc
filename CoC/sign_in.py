@@ -1,7 +1,6 @@
 """Sign-in: POST /auth/sign-in, POST /auth/sign-out, GET /auth/me.
 
-This establishes WHO is acting. It does not yet decide what they may do: no
-endpoint requires a session, and roles are stored but not checked.
+This establishes WHO is acting. access.py decides what they may do.
 
 The browser holds a random token in a cookie that page scripts cannot read and
 other sites cannot send. The database holds only that token's hash.
@@ -14,6 +13,7 @@ from threading import Lock
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+import access
 import actors
 import passwords
 import repositories
@@ -109,7 +109,9 @@ def build_router(get_conn, organization):
     @router.get("/me")
     def me(request: Request):
         user = find_user(get_conn, organization, request.cookies.get(COOKIE))
-        return {"signed_in": bool(user), "user": _public(user) if user else None}
+        return {"signed_in": bool(user), "user": _public(user) if user else None,
+                "sign_in_required": bool(user) or access.sign_in_required(get_conn, organization),
+                "permissions": sorted(access.ROLES[user["role"]]) if user else []}
 
     return router
 

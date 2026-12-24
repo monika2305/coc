@@ -8,9 +8,8 @@ person hold different roles in different organizations, and session storage that
 can express expiry and revocation -- with the database enforcing the shape, so
 the model cannot be quietly broken by application code later.
 
-What is still absent: public sign-up and any role check. Sign-in now exists and
-is covered by test_sign_in.py; here we assert that nobody is signed in without
-asking, and that `default_org_context()` is still the source of organization context.
+Sign-in and roles are covered by test_sign_in.py and test_roles.py; here we assert
+that there is no public sign-up, that nobody is signed in without asking, and that `default_org_context()` is still the source of organization context.
 
 Runs against a throwaway SQLite DB; reads clearhire.db only to confirm the
 migration preserved it.
@@ -396,7 +395,7 @@ else:
 
 
 # =========================================================================
-# 20. NEGATIVE: no sign-up, no roles, and no session unless someone signs in
+# 20. NEGATIVE: no sign-up, and no session unless someone signs in
 # =========================================================================
 # The schema, not app.routes: routes from an included router are not listed there.
 paths = set(api.app.openapi()["paths"])
@@ -424,16 +423,14 @@ check("N default_org_context() still exists and is still used",
 check("N the ranking response is unchanged in shape (no user/role fields)",
       not ({"user", "user_id", "role", "session"} & set(resp.json().keys())),
       sorted(resp.json().keys()))
-check("N no RBAC/role enforcement exists in api.py",
-      not any(tok in io.open(ROOT / "api.py", encoding="utf-8").read()
-              for tok in ("require_role", "current_user", "has_role(", "Depends(")))
+check("N with no accounts, sign-in is not required", nc.get("/auth/me").json()["sign_in_required"] is False)
 check("N no password hashing library is imported",
       not any(tok in io.open(ROOT / "api.py", encoding="utf-8").read()
               for tok in ("passlib", "bcrypt", "argon2", "hashlib.pbkdf2")))
 check("N identity tables are not consulted by the request path",
       not any(t in io.open(ROOT / "api.py", encoding="utf-8").read()
               for t in ("FROM users", "FROM sessions", "FROM organization_memberships")))
-check("N the interim pre-auth guard is still the only authorization mechanism",
+check("N sensitive operations are still guarded before accounts exist",
       "security.require_preauth_privilege" in io.open(ROOT / "api.py", encoding="utf-8").read())
 
 

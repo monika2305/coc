@@ -171,8 +171,8 @@ check("D3 a remote caller cannot rewrite even an unlocked formula",
 check("D4 the weights survived the remote attempt",
       round(stored()["weight_resume"], 4) == 0.5, stored())
 check("D5 the operation is declared in the security vocabulary",
-      security.OP_UPDATE_CRITERIA in security.FUTURE_OWNER,
-      sorted(security.FUTURE_OWNER))
+      security.OP_UPDATE_CRITERIA in security.PERMISSION,
+      sorted(security.PERMISSION))
 relock()
 
 

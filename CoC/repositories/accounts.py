@@ -21,6 +21,15 @@ def find_for_sign_in(conn, ctx, email):
         (org_id, email)).fetchone()
 
 
+def any_exist(conn, ctx):
+    """Whether anyone was ever given an account here, suspended or not."""
+    org_id = require_org(ctx)
+    return conn.execute(
+        """SELECT 1 FROM organization_memberships m JOIN users u ON u.id = m.user_id
+           WHERE m.organization_id = ? AND u.password_hash IS NOT NULL LIMIT 1""",
+        (org_id,)).fetchone() is not None
+
+
 def list_members(conn, ctx):
     org_id = require_org(ctx)
     return conn.execute(
@@ -67,6 +76,13 @@ def set_member_status(conn, ctx, user_id, status):
                      "WHERE organization_id = ? AND user_id = ? AND revoked_at IS NULL",
                      (org_id, user_id))
     return changed
+
+
+def set_role(conn, ctx, user_id, role):
+    org_id = require_org(ctx)
+    return conn.execute(
+        """UPDATE organization_memberships SET role = ?, updated_at = CURRENT_TIMESTAMP
+           WHERE organization_id = ? AND user_id = ?""", (role, org_id, user_id)).rowcount
 
 
 def create_session(conn, ctx, session_id, user_id, hours, user_agent, ip):

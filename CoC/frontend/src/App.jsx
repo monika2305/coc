@@ -2,7 +2,9 @@ import LandingPage from './components/LandingPage';
 import GovernancePanel from './components/GovernancePanel';
 import CandidateExplanation from './components/CandidateExplanation';
 import AccountMenu from './components/AccountMenu';
-import { API_BASE, apiFetch } from './api';
+import { SignInPage } from './components/SignInForm';
+import { API_BASE, apiFetch, DENIED } from './api';
+import { useSession } from './session';
 import { useState, useEffect, useRef } from 'react';
 import {
   Eye,
@@ -153,6 +155,9 @@ export default function App() {
   const candidateJobIdParam = isCandidateRoute ? currentPath.replace("/apply/", "").replace("/apply", "").trim() : null;
   const isHrRoute = currentPath.startsWith("/hr");
   const isLandingRoute = !isCandidateRoute && !isHrRoute;
+
+  const session = useSession();
+  const hrOpen = session.ready && !session.locked;
 
   // ==========================================
   // HR WORKFLOW STATE
@@ -697,7 +702,7 @@ export default function App() {
   // The verification row is re-read from the backend by request id, so the
   // restored screen always reflects linkedin_verifications as it stands in the DB.
   useEffect(() => {
-    if (verificationRouteId === null) return;
+    if (verificationRouteId === null || !hrOpen) return;
 
     let cancelled = false;
 
@@ -752,12 +757,12 @@ export default function App() {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [verificationRouteId]);
+  }, [verificationRouteId, hrOpen]);
 
   useEffect(() => {
     if (isCandidateRoute) {
       fetchCandidateJobDetails(candidateJobIdParam);
-    } else {
+    } else if (hrOpen) {
       // /verification/:id renders the HR portal behind the modal, so it loads
       // the same dashboard data as the root route.
       fetchJobsList();
@@ -766,7 +771,13 @@ export default function App() {
       fetchOverrides();
       fetchIdentityAudit();
     }
-  }, [isCandidateRoute ? `apply:${candidateJobIdParam}` : "hr"]);
+  }, [isCandidateRoute ? `apply:${candidateJobIdParam}` : `hr:${hrOpen}`]);
+
+  useEffect(() => {
+    const denied = (e) => showNotification(e.detail, "error");
+    window.addEventListener(DENIED, denied);
+    return () => window.removeEventListener(DENIED, denied);
+  }, []);
 
   const showNotification = (msg, type = "success") => {
     setStatusMessage({ text: msg, type });
@@ -1024,11 +1035,12 @@ export default function App() {
         const missingRevealed = data.results?.filter(
           c => c.identity_revealed && !prevMap[c.candidate_id]
         ) || [];
-        if (missingRevealed.length === 0) return prevMap;
+        if (missingRevealed.length === 0 || !session.can("identity")) return prevMap;
         // Fetch in background and update map
         missingRevealed.forEach(async c => {
           try {
-            const iRes = await apiFetch(`${API_BASE}/candidate/${c.candidate_id}/reveal`, { method: "POST" });
+            // A read, not another reveal: revealing again would add a false audit event.
+            const iRes = await apiFetch(`${API_BASE}/candidate/${c.candidate_id}/identity`);
             if (iRes.ok) {
               const iData = await iRes.json();
               setRevealedIdentitiesMap(m => ({ ...m, [c.candidate_id]: iData }));
@@ -1057,7 +1069,7 @@ export default function App() {
         const selections = data.selections || [];
         setSelectedCandidates(selections);
         setSelectedCandidateIds(new Set(selections.filter(s => s.status !== 'REJECTED').map(s => s.candidate_id)));
-        selections.forEach(c => {
+        if (session.can("identity")) selections.forEach(c => {
           fetchVerificationStatus(c.candidate_id);
         });
       }
@@ -1373,7 +1385,8 @@ export default function App() {
 
   const handleResetDemoData = async () => {
     try {
-      await apiFetch(`${API_BASE}/reset`, { method: "POST" });
+      const res = await apiFetch(`${API_BASE}/reset`, { method: "POST" });
+      if (!res.ok) throw new Error("Reset refused");
       setRankingData(null);
       setOverrides([]);
       setIdentityAudit({
@@ -1399,7 +1412,8 @@ export default function App() {
   const handleLoadDemoDataset = async () => {
     setLoading(true);
     try {
-      await apiFetch(`${API_BASE}/seed-sample`, { method: "POST" });
+      const res = await apiFetch(`${API_BASE}/seed-sample`, { method: "POST" });
+      if (!res.ok) throw new Error("Load refused");
       await fetchJobsList();
       await fetchRanking();
       await fetchOverrides();
@@ -2186,6 +2200,9 @@ export default function App() {
     return <LandingPage onNavigate={navigate} />;
   }
 
+  if (!session.ready) return <p className="p-8 text-sm text-[#667085]" role="status">Loading GlassBox</p>;
+  if (session.locked) return <SignInPage onHome={() => navigate("/")} />;
+
   // =========================================================================
   // VIEW RENDER 2: HR / RECRUITER WORKSPACE (/hr)
   // =========================================================================
@@ -2224,33 +2241,33 @@ export default function App() {
 
         {/* Global Controls */}
         <div className="flex items-center gap-2">
-          <AccountMenu />
+          <AccountMenu user={session.user} notify={showNotification} />
 
-          <button
+          {session.can("admin") && (<button
             onClick={handleLoadDemoDataset}
             disabled={loading}
             className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#172033] border border-[#E4E7EC] transition disabled:opacity-50"
           >
             <Activity className="w-3.5 h-3.5 text-[#4F46E5]" />
             <span>Load Demo</span>
-          </button>
+          </button>)}
 
-          <button
+          {session.can("admin") && (<button
             onClick={handleResetDemoData}
             className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#667085] hover:text-[#A82835] border border-[#E4E7EC] transition"
             title="Clear all data"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset</span>
-          </button>
+          </button>)}
 
-          <button
+          {session.can("hire") && (<button
             onClick={handleStartNewJobOpening}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>New<span className="sr-only sm:not-sr-only"> Job Opening</span></span>
-          </button>
+          </button>)}
         </div>
       </header>
 
@@ -2322,13 +2339,13 @@ export default function App() {
                 </p>
               </div>
 
-              <button
+              {session.can("hire") && (<button
                 onClick={handleStartNewJobOpening}
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-[#4F46E5] hover:bg-[#4338CA] text-white transition shadow-sm"
               >
                 <Plus className="w-4 h-4" />
                 <span>New Job Opening</span>
-              </button>
+              </button>)}
             </div>
 
             {/* Jobs Grid */}
@@ -2349,21 +2366,21 @@ export default function App() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                    <button
+                    {session.can("admin") && (<button
                       onClick={handleLoadDemoDataset}
                       disabled={loading}
                       className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-[#4F46E5] hover:bg-[#4338CA] text-white transition shadow-sm disabled:opacity-50"
                     >
                       <Activity className="w-4 h-4" />
                       <span>{loading ? "Loading Demo..." : "Load Controlled Demo (20 Candidates)"}</span>
-                    </button>
-                    <button
+                    </button>)}
+                    {session.can("hire") && (<button
                       onClick={handleStartNewJobOpening}
                       className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-medium bg-white hover:bg-[#F8FAFC] text-[#334155] border border-[#E4E7EC] transition"
                     >
                       <Plus className="w-4 h-4" />
                       <span>Create New Role</span>
-                    </button>
+                    </button>)}
                   </div>
                 </div>
               ) : (
@@ -2427,13 +2444,13 @@ export default function App() {
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <button
+                          {session.can("hire") && (<button
                             onClick={() => handleOpenEditRoleModal(job)}
                             className="px-2.5 py-1 rounded-md text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#334155] border border-[#E4E7EC] transition inline-flex items-center gap-1"
                           >
                             <Edit3 className="w-3 h-3" />
                             <span>Edit Role</span>
-                          </button>
+                          </button>)}
                           
                           <button
                             onClick={() => handleCopyApplicationLink(job)}
@@ -2856,7 +2873,7 @@ export default function App() {
               </div>
             </div>
 
-            {activeTab === "governance" && <GovernancePanel jobId={activeJob?.id} notify={showNotification} />}
+            {activeTab === "governance" && <GovernancePanel jobId={activeJob?.id} notify={showNotification} can={session.can} />}
 
             {activeTab === "ranking" && (
               <div className="flex flex-col gap-4">
@@ -3069,7 +3086,8 @@ export default function App() {
                                       return (
                                         <button
                                           onClick={() => handleToggleSelection(cand.candidate_id)}
-                                          className="px-3 py-1 rounded-md text-xs font-semibold bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9] font-bold shadow-2xs flex items-center gap-1 hover:bg-[#DCF2DF] transition"
+                                          disabled={!session.can("hire")}
+                                          className="disabled:opacity-60 disabled:pointer-events-none px-3 py-1 rounded-md text-xs font-semibold bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9] font-bold shadow-2xs flex items-center gap-1 hover:bg-[#DCF2DF] transition"
                                           title="Candidate selected for review. Click to remove."
                                         >
                                           <CheckCircle2 className="w-3 h-3 text-[#2E7D32]" />
@@ -3081,7 +3099,8 @@ export default function App() {
                                       return (
                                         <button
                                           onClick={() => handleToggleSelection(cand.candidate_id)}
-                                          className="px-3 py-1 rounded-md text-xs font-semibold bg-[#FAECEF] text-[#A82835] border border-[#F1CCD2] shadow-2xs flex items-center gap-1 hover:bg-[#F9DCE2] transition"
+                                          disabled={!session.can("hire")}
+                                          className="disabled:opacity-60 disabled:pointer-events-none px-3 py-1 rounded-md text-xs font-semibold bg-[#FAECEF] text-[#A82835] border border-[#F1CCD2] shadow-2xs flex items-center gap-1 hover:bg-[#F9DCE2] transition"
                                           title="Candidate declined / not selected. Click to select."
                                         >
                                           <X className="w-3 h-3 text-[#A82835]" />
@@ -3092,7 +3111,8 @@ export default function App() {
                                     return (
                                       <button
                                         onClick={() => handleToggleSelection(cand.candidate_id)}
-                                        className="px-3 py-1 rounded-md text-xs font-semibold bg-white text-[#334155] border border-[#E4E7EC] hover:bg-[#F6F8FC] transition flex items-center gap-1"
+                                          disabled={!session.can("hire")}
+                                        className="disabled:opacity-60 disabled:pointer-events-none px-3 py-1 rounded-md text-xs font-semibold bg-white text-[#334155] border border-[#E4E7EC] hover:bg-[#F6F8FC] transition flex items-center gap-1"
                                         title="Click to select candidate"
                                       >
                                         <Plus className="w-3 h-3 text-[#667085]" />
@@ -3570,7 +3590,7 @@ export default function App() {
                                 <Lock className="w-4 h-4 text-[#667085]" />
                                 <span>Identity attributes remain isolated in audit vault during candidate comparison.</span>
                               </div>
-                              <button
+                              {session.can("identity") && (<button
                                 onClick={async () => {
                                   await handleRevealIdentity(cand.candidate_id);
                                   await fetchSelections(activeJob?.id);
@@ -3579,7 +3599,7 @@ export default function App() {
                               >
                                 <Unlock className="w-3.5 h-3.5 text-[#4F46E5]" />
                                 <span>Reveal Identity</span>
-                              </button>
+                              </button>)}
                             </div>
                           )}
                           </>)}
@@ -3595,12 +3615,12 @@ export default function App() {
                                 <span>Inspect Evidence</span>
                               </button>
 
-                              <button
+                              {session.can("hire") && (<button
                                 onClick={() => handleToggleSelection(cand.candidate_id)}
                                 className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#667085] hover:text-[#A82835] hover:bg-[#FAECEF] transition"
                               >
                                 Remove from Pool
-                              </button>
+                              </button>)}
                             </div>
 
                             <div className="flex items-center gap-2">
@@ -3611,27 +3631,27 @@ export default function App() {
                               )}
 
                               {cand.status !== 'FINAL_INTERVIEW' && cand.status !== 'REJECTED' && (
-                                <button
+                                session.can("hire") && (<button
                                   onClick={() => handleUpdateSelectionStatus(cand.candidate_id, "FINAL_INTERVIEW", "Advanced to Final Interview")}
                                   className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#4F46E5] hover:bg-[#4338CA] text-white transition shadow-2xs flex items-center gap-1.5"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   <span>Move to Final Interview</span>
-                                </button>
+                                </button>)
                               )}
 
                               {cand.status !== 'REJECTED' && (
-                                <button
+                                session.can("hire") && (<button
                                   onClick={() => handleUpdateSelectionStatus(cand.candidate_id, "REJECTED", "Rejected in Final Review")}
                                   className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[#FAECEF] hover:bg-[#F9DCE2] text-[#A82835] border border-[#F1CCD2] transition"
                                 >
                                   Reject Candidate
-                                </button>
+                                </button>)
                               )}
                             </div>
                           </div>
 
-                          {cand.status !== 'REJECTED' && (<>
+                          {cand.status !== 'REJECTED' && session.can("identity") && (<>
                           {/* POST-SHORTLIST VERIFICATION Section */}
                           <div className="mt-4 pt-4 border-t border-[#E4E7EC] bg-[#F6F8FC] -mx-6 -mb-6 p-6 rounded-b-2xl">
                             <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
@@ -4981,14 +5001,14 @@ export default function App() {
                     </span>
                   </div>
                 ) : (
-                  <button
+                  session.can("identity") && (<button
                     onClick={() => handleRevealIdentity(inspectCandidate.candidate_id)}
                     disabled={revealingCandidateId === inspectCandidate.candidate_id}
                     className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-[#F8FAFC] text-[#4F46E5] border border-[#4F46E5]/40 inline-flex items-center gap-1.5 shadow-2xs transition"
                   >
                     <Unlock className="w-3.5 h-3.5" />
                     <span>{revealingCandidateId === inspectCandidate.candidate_id ? "Unmasking..." : "Reveal Identity"}</span>
-                  </button>
+                  </button>)
                 )}
               </div>
             </div>
@@ -5021,7 +5041,7 @@ export default function App() {
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0">
-                    <button
+                    {session.can("hire") && (<button
                       onClick={() => handleReanalyzeCandidateWithAI(inspectCandidate.candidate_id)}
                       disabled={reanalyzing}
                       className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50 shadow-xs"
@@ -5029,7 +5049,7 @@ export default function App() {
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${reanalyzing ? 'animate-spin' : ''}`} />
                       <span>{reanalyzing ? "Re-analyzing with AI…" : "Re-analyze with AI"}</span>
-                    </button>
+                    </button>)}
                   </div>
                 </div>
 
@@ -5099,12 +5119,12 @@ export default function App() {
                       <AlertTriangle className="w-4 h-4 text-[#A82835]" />
                       <span>{reanalysisError}</span>
                     </div>
-                    <button
+                    {session.can("hire") && (<button
                       onClick={() => handleReanalyzeCandidateWithAI(inspectCandidate.candidate_id)}
                       className="px-2.5 py-1 rounded bg-white text-[#A82835] border border-[#F1CCD2] hover:bg-[#F6F8FC] font-medium"
                     >
                       Retry
-                    </button>
+                    </button>)}
                   </div>
                 )}
 
@@ -5233,7 +5253,7 @@ export default function App() {
                               Source: AI-extracted resume evidence
                             </span>
 
-                            <button
+                            {session.can("hire") && (<button
                               onClick={() => {
                                 if (evidenceFeedbackReq === match.requirement) {
                                   setEvidenceFeedbackReq(null);
@@ -5246,7 +5266,7 @@ export default function App() {
                             >
                               <AlertTriangle className="w-3 h-3 text-[#A82835]" />
                               <span>Mark Evidence Incorrect</span>
-                            </button>
+                            </button>)}
                           </div>
 
                           {/* Feedback form opens inline under the requirement it is about */}
@@ -5586,14 +5606,14 @@ export default function App() {
                       The candidate&apos;s stored record is never modified.
                     </p>
                   </div>
-                  <button
+                  {session.can("hire") && (<button
                     onClick={() => runStabilityAudit(inspectCandidate.candidate_id)}
                     disabled={stabilityLoading}
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50 shrink-0"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${stabilityLoading ? 'animate-spin' : ''}`} />
                     <span>{stabilityLoading ? "Running..." : (stabilityData?.has_run || stabilityData?.results ? "Re-run Audit" : "Run Stability Audit")}</span>
-                  </button>
+                  </button>)}
                 </div>
 
                 {stabilityError && (
@@ -5766,7 +5786,7 @@ export default function App() {
               </button>
 
               <div className="flex items-center gap-2.5">
-                {(() => {
+                {session.can("hire") && (() => {
                   const inspectState = getCandidateSelectionState(inspectCandidate.candidate_id);
                   if (inspectState === "SELECTED") {
                     return (

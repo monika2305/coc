@@ -1,9 +1,10 @@
 import LandingPage from './components/LandingPage';
 import GovernancePanel from './components/GovernancePanel';
 import CandidateExplanation from './components/CandidateExplanation';
+import PrivateLink from './components/PrivateLink';
 import AccountMenu from './components/AccountMenu';
 import { SignInPage } from './components/SignInForm';
-import { API_BASE, apiFetch, DENIED } from './api';
+import { API_BASE, apiFetch, applicationLink, applicationToken, APPLICATION_PATH, DENIED } from './api';
 import { useSession } from './session';
 import { useState, useEffect, useRef } from 'react';
 import {
@@ -280,6 +281,7 @@ export default function App() {
   const [candidateResumeFile, setCandidateResumeFile] = useState(null);
   const [candidateUploading, setCandidateUploading] = useState(false);
   const [currentCandidateId, setCurrentCandidateId] = useState(null);
+  const [candidateLinkInvalid, setCandidateLinkInvalid] = useState(false);
 
 
   const [candidateExtractedData, setCandidateExtractedData] = useState(null);
@@ -773,6 +775,13 @@ export default function App() {
     }
   }, [isCandidateRoute ? `apply:${candidateJobIdParam}` : `hr:${hrOpen}`]);
 
+  // Pasting another private link changes only the "#" part, which does not reload.
+  useEffect(() => {
+    const changed = () => window.location.pathname === APPLICATION_PATH && window.location.reload();
+    window.addEventListener("hashchange", changed);
+    return () => window.removeEventListener("hashchange", changed);
+  }, []);
+
   useEffect(() => {
     const denied = (e) => showNotification(e.detail, "error");
     window.addEventListener(DENIED, denied);
@@ -789,7 +798,20 @@ export default function App() {
     setCandidateJobLoading(true);
     setCandidateJobNotFound(false);
     try {
-      const idToFetch = jobIdOrCode || "GH-2026-001";
+      let idToFetch = jobIdOrCode || "GH-2026-001";
+      // A private link: reopen the application where it was left.
+      if (window.location.pathname === APPLICATION_PATH) {
+        const own = await apiFetch(`${API_BASE}/application`);
+        if (!own.ok) {
+          setCandidateLinkInvalid(own.status === 401);
+          setCandidateJobNotFound(true);
+          return;
+        }
+        const application = await own.json();
+        idToFetch = application.job_id;
+        setCurrentCandidateId(application.candidate_id);
+        setCandidateStage(application.stages.assessment_completed ? "submitted" : "assessment");
+      }
       const res = await apiFetch(`${API_BASE}/job/${idToFetch}`);
       if (!res.ok) {
         setCandidateJobNotFound(true);
@@ -918,13 +940,15 @@ export default function App() {
         const data = await res.json();
         setCurrentCandidateId(data.candidate_id);
         setCandidateExtractedData(data);
+        // The address becomes the private link, so a refresh or bookmark returns here.
+        window.history.replaceState({}, "", applicationLink(data.application_token));
         showNotification("Resume parsed. Review extracted skills below.", "success");
 
         // Separate call to the separate compliance endpoint: these values are
         // never part of the application payload used for screening.
         if (declaredProtected || protConsent) {
           try {
-            await apiFetch(`${API_BASE}/candidate/${data.candidate_id}/protected-attributes`, {
+            const saved = await apiFetch(`${API_BASE}/candidate/${data.candidate_id}/protected-attributes`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -938,6 +962,7 @@ export default function App() {
                 consent_given: protConsent
               })
             });
+            if (!saved.ok) throw new Error("Declaration refused");
           } catch (e) {
             showNotification("Your application was submitted, but the reservation details could not be saved.", "error");
           }
@@ -974,6 +999,8 @@ export default function App() {
       if (res.ok) {
         setCandidateStage("submitted");
         showNotification("Application submitted successfully.", "success");
+      } else {
+        throw new Error("Submission refused");
       }
     } catch (err) {
       showNotification("Error submitting application", "error");
@@ -1627,6 +1654,19 @@ export default function App() {
     }
   };
 
+  const handleIssuePrivateLink = async (candidateId) => {
+    if (!window.confirm("Create a new private link for this candidate? Their current link will stop working.")) return;
+    try {
+      const res = await apiFetch(`${API_BASE}/candidate/${candidateId}/private-link`, { method: "POST" });
+      if (!res.ok) return;
+      const link = applicationLink((await res.json()).application_token);
+      // Shown rather than only copied: it cannot be read again later.
+      window.prompt("Send this link to the candidate only. It will not be shown again.", link);
+    } catch {
+      showNotification("The link was not created. Check that the server is running.", "error");
+    }
+  };
+
   const handleRevealIdentity = async (candidateId) => {
     setRevealingCandidateId(candidateId);
     try {
@@ -1793,9 +1833,11 @@ export default function App() {
           ) : candidateJobNotFound ? (
             <div className="p-12 text-center bg-white border border-[#E4E7EC] rounded-xl space-y-3">
               <AlertTriangle className="w-8 h-8 text-[#9C5821] mx-auto" />
-              <h3 className="text-base font-semibold text-[#172033]">Job Opening Not Found</h3>
+              <h3 className="text-base font-semibold text-[#172033]">{candidateLinkInvalid ? "This link does not work" : "Job Opening Not Found"}</h3>
               <p className="text-xs text-[#667085] max-w-sm mx-auto">
-                Job opening not found or no longer available. Please check the application link and try again.
+                {candidateLinkInvalid
+                  ? "Check that you copied the whole link. If it was replaced, ask the hiring team for a new one."
+                  : "Job opening not found or no longer available. Please check the application link and try again."}
               </p>
             </div>
           ) : candidateStage === "submitted" ? (
@@ -1807,6 +1849,7 @@ export default function App() {
               <p className="text-xs text-[#667085] max-w-md mx-auto leading-relaxed">
                 Thank you for applying for <strong>{candidateJob?.title}</strong>. Your resume and assessment evidence have been securely compiled and queued for blind recruiter screening.
               </p>
+              {applicationToken() && <PrivateLink token={applicationToken()} />}
               {currentCandidateId && <CandidateExplanation candidateId={currentCandidateId} />}
             </div>
           ) : (
@@ -5784,6 +5827,15 @@ export default function App() {
               >
                 Close Inspector
               </button>
+              {session.can("identity") && (
+                <button
+                  onClick={() => handleIssuePrivateLink(inspectCandidate.candidate_id)}
+                  title="For a candidate who lost their link. Replaces it, and is recorded in the timeline."
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-[#667085] hover:bg-[#F1F5F9]"
+                >
+                  Replace private link
+                </button>
+              )}
 
               <div className="flex items-center gap-2.5">
                 {session.can("hire") && (() => {

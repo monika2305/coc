@@ -12,6 +12,7 @@ from contextvars import ContextVar
 
 from fastapi import HTTPException, Request
 
+import passwords
 import repositories
 
 VIEW = "view"            # blind rankings, evidence and the audit trail
@@ -21,6 +22,7 @@ REVIEW = "review"        # answer a candidate's request for a human review
 IMPACT = "impact"        # selection rates by group, small groups hidden
 PROTECTED = "protected"  # one person's declared community or disability
 ADMIN = "admin"          # scoring formula, demo data, wiping history
+CANDIDATE = "candidate"  # the applicant, proven by their private link, not a role
 PUBLIC = None
 
 # Duties are split on purpose. The recruiter whose decision is questioned cannot
@@ -44,12 +46,15 @@ _TABLE = {
         GET  /job/{job_id}/assessment
         POST /candidate/apply
         GET  /candidate/assessment
+        GET  /protected-attributes/allowed-values
+    """,
+    CANDIDATE: """
+        GET  /application
         POST /candidate/assessment/submit
         GET  /candidate/status/{candidate_id}
         GET  /candidate/{candidate_id}/explanation
         POST /candidate/{candidate_id}/review-request
         POST /candidate/{candidate_id}/protected-attributes
-        GET  /protected-attributes/allowed-values
     """,
     VIEW: """
         GET  /jobs
@@ -100,6 +105,7 @@ _TABLE = {
     IDENTITY: """
         GET  /candidate/{candidate_id}/identity
         POST /candidate/{candidate_id}/reveal
+        POST /candidate/{candidate_id}/private-link
         POST /verification/request
         POST /verification/{req_id}/consent
         POST /verification/{req_id}/linkedin/connect
@@ -140,6 +146,33 @@ def require(permission) -> None:
         raise HTTPException(403, "Your role (%s) does not allow this." % current_user.get()["role"])
 
 
+APPLICATION_HEADER = "X-Application-Token"
+
+
+def require_applicant(request: Request, get_conn, organization, candidate_id=None):
+    """Return whose application this is, or refuse.
+
+    ``candidate_id`` is the one the request names; it must be the link's own. A
+    signed-in recruiter does not pass: acting as a candidate is not a hiring right.
+    Before any account exists the local operator may act for demo candidates.
+    """
+    import security  # it depends on this module
+
+    token = request.headers.get(APPLICATION_HEADER, "")
+    if token:
+        conn = get_conn()
+        try:
+            owner = repositories.applicants.find_by_link(conn, organization(), passwords.token_id(token))
+        finally:
+            conn.close()
+        if owner and candidate_id in (None, owner):
+            return owner
+    elif (candidate_id and security.preauth_allows(request, security.OP_ACT_FOR_CANDIDATE)
+          and not sign_in_required(get_conn, organization)):
+        return candidate_id
+    raise HTTPException(401, "Open this page with your private application link.")
+
+
 def sign_in_required(get_conn, organization) -> bool:
     conn = get_conn()
     try:
@@ -156,6 +189,12 @@ def build_guard(get_conn, organization):
         except KeyError:
             raise HTTPException(403, "This endpoint has no access rule, so it is closed.") from None
         if permission is PUBLIC:
+            return
+        if permission == CANDIDATE:
+            # The submission names its candidate in the body, so its handler checks.
+            if path != "/candidate/assessment/submit":
+                request.state.applicant = require_applicant(
+                    request, get_conn, organization, request.path_params.get("candidate_id"))
             return
         if current_user.get() is None and sign_in_required(get_conn, organization):
             raise HTTPException(401, "Sign in to continue.")

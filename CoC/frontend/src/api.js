@@ -20,6 +20,15 @@ const send = async (url, options) => {
   return res;
 };
 
+/**
+ * A candidate's private link. The secret follows the "#", which browsers never
+ * send to a server, so it stays out of access logs and referrer headers.
+ */
+export const APPLICATION_PATH = "/apply/application";
+export const applicationLink = (token) => `${window.location.origin}${APPLICATION_PATH}#${token}`;
+export const applicationToken = () =>
+  (window.location.pathname === APPLICATION_PATH ? window.location.hash.slice(1) : "");
+
 export const getActorName = () => localStorage.getItem(ACTOR_KEY) || "";
 export const setActorName = (name) => localStorage.setItem(ACTOR_KEY, name);
 
@@ -31,7 +40,11 @@ export const setActorName = (name) => localStorage.setItem(ACTOR_KEY, name);
  * the candidate.
  */
 export const apiFetch = (url, options = {}) => {
-  if (window.location.pathname.startsWith("/apply")) return fetch(url, { ...options, credentials: "omit" });
+  if (window.location.pathname.startsWith("/apply")) {
+    const headers = new Headers(options.headers);
+    if (applicationToken()) headers.set("X-Application-Token", applicationToken());
+    return fetch(url, { ...options, headers, credentials: "omit" });
+  }
   const name = getActorName().trim();
   if (!name) return send(url, options);
   const headers = new Headers(options.headers);

@@ -140,7 +140,10 @@ check("I5 ranking is unchanged for a remote caller (not a privileged operation)"
 # =========================================================================
 # Candidate self-declaration is public intake and must keep working: this is how
 # the application form submits a declaration.
-decl = REMOTE.post("/candidate/C04/protected-attributes",
+link = {"X-Application-Token": LOCAL.post("/candidate/C04/private-link").json()["application_token"]}
+check("A7 a stranger without the candidate's link cannot declare for them",
+      REMOTE.post("/candidate/C04/protected-attributes", json={"consent_given": False}).status_code == 401)
+decl = REMOTE.post("/candidate/C04/protected-attributes", headers=link,
                    json={"community_category": "BC", "consent_given": True})
 check("A7 a candidate can still submit their own declaration", decl.status_code == 200,
       decl.status_code)

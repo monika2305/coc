@@ -37,6 +37,7 @@ primary key, which is a separate breaking migration.
 """
 from . import (  # noqa: F401
     accounts,
+    applicants,
     candidates,
     conflicts,
     demo,
@@ -62,6 +63,7 @@ from .base import (  # noqa: F401
     default_org_context,
     require_org,
 )
+from .applicants import _apply_schema as apply_applicant_schema  # noqa: F401
 from .identity_migration import apply_identity_migration  # noqa: F401
 from .identity_schema import apply_identity_schema  # noqa: F401
 from .ledger import _apply_schema as apply_ledger_schema  # noqa: F401
@@ -85,6 +87,7 @@ __all__ = [
     "identity_schema",
     "jobs",
     "accounts",
+    "applicants",
     "ledger",
     "organizations",
     "overrides",

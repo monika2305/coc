@@ -79,6 +79,12 @@ REFUSED = "does not allow this"
 for (method, path), permission in sorted(access.POLICY.items(), key=str):
     if permission is access.PUBLIC:
         continue
+    if permission == access.CANDIDATE:
+        # Needs the candidate's own link, which no role stands in for.
+        # A 422 is a body refused before the handler could check the link.
+        codes = {call(c, method, path).status_code for c in [client(), *people.values()]}
+        check("C3 no role acts as a candidate: %s %s" % (method, path), codes <= {401, 422}, codes)
+        continue
     r = call(client(), method, path)
     check("C1 signed out: %s %s" % (method, path), r.status_code == 401, r.status_code)
     wrong = []
@@ -122,7 +128,8 @@ check("E4 the old open setting no longer opens anything",
 os.environ.pop("GLASSBOX_PREAUTH_ACCESS")
 check("E5 a typed name is not a sign-in", client().get("/rank", headers={"X-GlassBox-Actor": "Admin"}).status_code == 401)
 check("E6 candidates still need no account", client("203.0.113.9").get("/job/job_001").status_code == 200
-      and client("203.0.113.9").get("/candidate/C03/explanation").status_code == 200)
+      and client("203.0.113.9").post("/candidate/apply", data={
+          "name": "New Person", "email": "n@example.com", "resume_text": "Python"}).status_code == 200)
 
 print("== F. changing roles")
 manage_users.main(["role", "recruiter@example.com", "reviewer"])

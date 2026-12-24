@@ -83,6 +83,7 @@ from repositories import OrgContext, TenantScopeError, default_org_context
 import access
 import actors
 import explanation
+import passwords
 import fairness
 import resume_dates
 import security
@@ -624,6 +625,10 @@ def init_db():
 
     # Append-only, hash-chained audit ledger, and the timeline's actor column.
     repositories.apply_ledger_schema(cursor)
+
+    # Private application links. After the identity migration, which gives
+    # candidate_core the key these refer to.
+    repositories.apply_applicant_schema(cursor)
 
     # Ensure evaluation criteria row exists
     cursor.execute("INSERT OR IGNORE INTO evaluation_criteria (id, weight_resume, weight_assessment, weight_experience, is_locked) VALUES (1, 0.50, 0.30, 0.20, 1)")
@@ -2111,6 +2116,9 @@ async def candidate_apply(
          employment_gap_months, "unknown")
     )
 
+    link_token = passwords.new_token()
+    repositories.applicants.set_link(conn, ctx, candidate_id, passwords.token_id(link_token))
+
     # Log timeline events
     repositories.timeline.log_event(
         conn, ctx, candidate_id, "Resume Submitted", "Complete", f"Resume parsed. Detected {len(cand_parsed['skills'])} skills and {cand_parsed['years_experience']}y experience.", actor=actors.candidate())
@@ -2130,6 +2138,8 @@ async def candidate_apply(
     return {
         "status": "success",
         "candidate_id": candidate_id,
+        # Shown once and stored only as a hash: the candidate's key to this application.
+        "application_token": link_token,
         "blind_label": f"Candidate #{candidate_id.replace('C', '')}",
         "skills_detected": cand_parsed["skills"],
         "years_experience": cand_parsed["years_experience"],
@@ -2305,13 +2315,14 @@ def protected_attribute_options():
 
 
 @app.get("/candidate/assessment")
-def get_candidate_assessment(candidate_id: Optional[str] = None, job_id: Optional[str] = None):
+def get_candidate_assessment(request: Request, candidate_id: Optional[str] = None, job_id: Optional[str] = None):
     """Returns the 5-8 question role-specific technical assessment.
 
     Uses the candidate's own role (or the given job) when provided; otherwise the
     global JD, as before.
     """
     if candidate_id:
+        access.require_applicant(request, get_conn, default_org_context, candidate_id)
         jd = load_jd_for_candidate(candidate_id)
     else:
         jd = load_jd_for_job(job_id)
@@ -2335,11 +2346,13 @@ def get_candidate_assessment(candidate_id: Optional[str] = None, job_id: Optiona
 
 
 @app.post("/candidate/assessment/submit")
-def submit_candidate_assessment(req: AssessmentSubmitIn):
+def submit_candidate_assessment(req: AssessmentSubmitIn, request: Request):
     """
     Evaluates candidate assessment answers deterministically.
     Updates candidate core record with verified skill evidence and logs timeline.
     """
+    access.require_applicant(request, get_conn, default_org_context, req.candidate_id)
+
     # Score against the SAME question set the candidate was shown: the one built
     # from their own role's required skills (see GET /job/{job_id}/assessment).
     jd = load_jd_for_candidate(req.candidate_id)
@@ -2391,6 +2404,12 @@ def submit_candidate_assessment(req: AssessmentSubmitIn):
     }
 
 
+@app.get("/application")
+def get_own_application(request: Request):
+    """What a private link opens. The link alone says whose application it is."""
+    return get_candidate_status(request.state.applicant)
+
+
 @app.get("/candidate/status/{candidate_id}")
 def get_candidate_status(candidate_id: str):
     """Returns application progress for the candidate dashboard."""
@@ -2406,6 +2425,7 @@ def get_candidate_status(candidate_id: str):
 
     return {
         "candidate_id": candidate_id,
+        "job_id": cand["job_id"],
         "role_title": jd.title if jd else "Software Engineer",
         "stages": {
             "resume_submitted": True,
@@ -4390,6 +4410,29 @@ def reveal_candidate_identity(candidate_id: str, request: Request):
         "college": row["college"],
         "identity_revealed": True,
     }
+
+
+@app.post("/candidate/{candidate_id}/private-link")
+def issue_private_link(candidate_id: str, request: Request):
+    """A new link for a candidate who lost theirs, or who never had one.
+
+    It replaces the old link and is recorded, because whoever holds it can act as
+    the candidate.
+    """
+    security.require_preauth_privilege(request, security.OP_ISSUE_LINK)
+    conn = get_conn()
+    ctx = default_org_context()
+    if not repositories.candidates.candidate_exists(conn, ctx, candidate_id):
+        conn.close()
+        raise HTTPException(404, f"Candidate {candidate_id} not found")
+    token = passwords.new_token()
+    repositories.applicants.set_link(conn, ctx, candidate_id, passwords.token_id(token))
+    repositories.timeline.log_event(
+        conn, ctx, candidate_id, "Private Link Issued", "Audited",
+        "A new private application link was issued. Any earlier link stopped working.")
+    conn.commit()
+    conn.close()
+    return {"candidate_id": candidate_id, "application_token": token}
 
 
 @app.get("/candidate/{candidate_id}/timeline")

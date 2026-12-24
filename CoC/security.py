@@ -35,6 +35,8 @@ ENV_VAR = "GLASSBOX_PREAUTH_ACCESS"
 
 # Operations guarded here.
 OP_REVEAL_IDENTITY = "reveal_candidate_identity"
+OP_ISSUE_LINK = "issue_application_link"
+OP_ACT_FOR_CANDIDATE = "act_for_candidate"
 OP_READ_IDENTITY = "read_candidate_identity"
 OP_READ_PROTECTED = "read_protected_attributes"
 OP_READ_IMPACT = "read_impact_ratios"
@@ -49,6 +51,7 @@ OP_UPDATE_CRITERIA = "update_evaluation_criteria"
 PERMISSION = {
     OP_REVEAL_IDENTITY: access.IDENTITY,
     OP_READ_IDENTITY: access.IDENTITY,
+    OP_ISSUE_LINK: access.IDENTITY,
     OP_READ_PROTECTED: access.PROTECTED,
     OP_READ_IMPACT: access.IMPACT,
     OP_RESET_DEMO: access.ADMIN,

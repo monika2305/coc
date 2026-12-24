@@ -147,7 +147,7 @@ npm run dev
 
 ## 5. Configuration & Handover
 
-**Not ready for real candidate data yet.** Once an account exists, the HR workspace requires signing in and every endpoint checks the person's role (`access.py`). Candidate pages stay public and trust the candidate number in the address: anyone who guesses one can read that explanation or submit an assessment, a declaration or a review request in its place. Give each applicant a private link, add rate limiting beyond sign-in, and serve over HTTPS before deploying.
+**Not ready for real candidate data yet.** Once an account exists, the HR workspace requires signing in and every endpoint checks the person's role (`access.py`). Candidates need no account: applying gives them a private link, and only that link opens their application or acts on it. The database stores its hash, not the link, and a recruiter can replace a lost one from the candidate inspector, which is recorded in the timeline. Before the first account exists, someone on the local machine can still open demo candidates without a link. Add rate limiting beyond sign-in and serve over HTTPS before deploying.
 
 ### Accounts
 

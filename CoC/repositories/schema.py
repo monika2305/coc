@@ -80,6 +80,7 @@ ORG_SCOPED_TABLES = (
     ("ai_reanalysis_audit", "defense in depth: AI decision history read by candidate_id"),
     ("evidence_conflicts", "root in practice: reviewed by a client-supplied conflict id"),
     ("assessment_submissions", "keyed by a tenant-local candidate id, and upserted"),
+    ("candidate_links", "root: an application is found by its private link"),
 )
 
 # Tables whose organization must be derived from a parent row rather than from

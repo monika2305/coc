@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Eye, ArrowRight, ChevronRight } from "lucide-react";
+import { Eye, ArrowRight } from "lucide-react";
 
 import HeroReveal from "./landing/HeroReveal";
 import XRayToy from "./landing/XRayToy";
@@ -73,11 +73,11 @@ export default function LandingPage({ onNavigate }) {
 
           <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-[#94A3B8]">
             <a href="#decision-xray" className="hover:text-white transition">Try the X-Ray</a>
+            <a href="#weights" className="hover:text-white transition">Scoring</a>
+            <a href="#override-auditor" className="hover:text-white transition">Override Auditor</a>
             <a href="#why-glassbox" className="hover:text-white transition">Why GlassBox</a>
-            <a href="#wow-factors" className="hover:text-white transition">Auditability</a>
             <a href="#ai-engine" className="hover:text-white transition">AI Engine</a>
             <a href="#how-it-works" className="hover:text-white transition">How It Works</a>
-            <a href="#scoring" className="hover:text-white transition">Scoring</a>
           </nav>
 
           <div className="flex items-center gap-3">
@@ -99,109 +99,7 @@ export default function LandingPage({ onNavigate }) {
       <BeforeAfter onNavigate={onNavigate} />
 
       {/* ========================================================================= */}
-      {/* 🛡️ SECTION 3 — WOW FACTORS (THREE DIFFERENTIATORS)                         */}
-      {/* ========================================================================= */}
-      <section id="wow-factors" className="py-28 px-6 bg-[#0B0F17]">
-        <div className="max-w-6xl mx-auto">
-          <div className="text-center max-w-3xl mx-auto mb-20">
-            <span className="text-xs font-mono font-bold uppercase tracking-widest text-[#38BDF8]">
-              The Three Wow Factors
-            </span>
-            <h2 className="text-3xl sm:text-5xl font-extrabold text-white mt-3 mb-5">
-              Don&rsquo;t just trust the recommendation. <br />
-              <span className="text-[#38BDF8]">Test it.</span>
-            </h2>
-            <p className="text-base text-[#94A3B8] leading-relaxed">
-              Three verifiable architectural layers designed to challenge AI recommendations and prevent human bias.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            {/* Block 1: Decision X-Ray */}
-            <div className="p-8 rounded-3xl bg-[#131926] border border-white/10 flex flex-col justify-between shadow-xl hover:border-[#315FCE] transition group">
-              <div>
-                <span className="text-xs font-mono font-bold text-[#38BDF8] uppercase tracking-wider block mb-3">01 &bull; PROXY FAIRNESS</span>
-                <h3 className="text-2xl font-bold text-white mb-3">Decision X-Ray</h3>
-                <p className="text-sm text-[#94A3B8] leading-relaxed mb-6">
-                  Change audit-only proxy attributes while holding qualifications constant and test whether the recommendation changes.
-                </p>
-
-                {/* Micro Demo Card */}
-                <div className="p-4 rounded-2xl bg-black/50 border border-white/10 font-mono text-xs space-y-2 mb-6">
-                  <div className="text-[#38BDF8] font-bold pb-2 border-b border-white/10">Qualifications: CONSTANT</div>
-                  <div className="flex justify-between text-[#94A3B8]"><span>College:</span> <span className="text-white">Tier 1 &rarr; Tier 3</span></div>
-                  <div className="flex justify-between text-[#94A3B8]"><span>Career Gap:</span> <span className="text-white">0 &rarr; 12 months</span></div>
-                  <div className="pt-2 border-t border-white/10 text-[#4ADE80] font-bold flex items-center justify-between">
-                    <span>Result:</span>
-                    <span>✓ PROXY-STABLE</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-white/10 text-xs font-mono text-[#38BDF8] font-semibold flex items-center justify-between">
-                <span>Counterfactual sensitivity test</span>
-                <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition" />
-              </div>
-            </div>
-
-            {/* Block 2: Override Auditor */}
-            <div className="p-8 rounded-3xl bg-[#131926] border border-white/10 flex flex-col justify-between shadow-xl hover:border-[#A78BFA] transition group">
-              <div>
-                <span className="text-xs font-mono font-bold text-[#A78BFA] uppercase tracking-wider block mb-3">02 &bull; HUMAN AUDIT</span>
-                <h3 className="text-2xl font-bold text-white mb-3">Override Auditor</h3>
-                <p className="text-sm text-[#94A3B8] leading-relaxed mb-6">
-                  AI isn&rsquo;t the only source of bias. GlassBox audits human overrides too when recruiter decisions diverge from recommendations.
-                </p>
-
-                {/* Micro Demo Card */}
-                <div className="p-4 rounded-2xl bg-black/50 border border-white/10 font-mono text-xs space-y-2 mb-6">
-                  <div className="flex justify-between text-[#94A3B8]"><span>AI Recommendation:</span> <span className="text-[#4ADE80]">ADVANCE</span></div>
-                  <div className="flex justify-between text-[#94A3B8]"><span>Human Decision:</span> <span className="text-[#EF4444]">REJECT</span></div>
-                  <div className="pt-2 border-t border-white/10 flex justify-between text-[#A78BFA] font-bold">
-                    <span>Divergence Analysis:</span>
-                    <span>Fisher&rsquo;s Exact Test</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-white/10 text-xs font-mono text-[#A78BFA] font-semibold flex items-center justify-between">
-                <span>Audit the human in the loop</span>
-                <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition" />
-              </div>
-            </div>
-
-            {/* Block 3: Feedback Learning */}
-            <div className="p-8 rounded-3xl bg-[#131926] border border-white/10 flex flex-col justify-between shadow-xl hover:border-[#34D399] transition group">
-              <div>
-                <span className="text-xs font-mono font-bold text-[#34D399] uppercase tracking-wider block mb-3">03 &bull; QUALITY AUDIT</span>
-                <h3 className="text-2xl font-bold text-white mb-3">Feedback Learning</h3>
-                <p className="text-sm text-[#94A3B8] leading-relaxed mb-6">
-                  GlassBox learns from AI mistakes without blindly learning recruiter bias. Safety gate quarantines forbidden demographic proxies.
-                </p>
-
-                {/* Micro Demo Card */}
-                <div className="p-4 rounded-2xl bg-black/50 border border-white/10 font-mono text-xs space-y-1.5 mb-6 text-[#94A3B8]">
-                  <div className="text-[#34D399] font-bold">AI Mistake &rarr; Human Feedback</div>
-                  <div>&bull; Safety Gate: <span className="text-[#34D399]">Proxy Biases Quarantined</span></div>
-                  <div>&bull; Gemini Insight: <span className="text-white">Pattern Diagnosis</span></div>
-                  <div className="pt-2 border-t border-white/10 text-white font-bold flex justify-between">
-                    <span>Scoring Formula:</span>
-                    <span className="text-[#34D399]">Untouched</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-4 border-t border-white/10 text-xs font-mono text-[#34D399] font-semibold flex items-center justify-between">
-                <span>Learn without losing control</span>
-                <ChevronRight className="w-4 h-4 group-hover:translate-x-1 transition" />
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ========================================================================= */}
-      {/* 🧠 SECTION 4 — AI CAPABILITIES                                            */}
+      {/* 🧠 AI CAPABILITIES                                            */}
       {/* ========================================================================= */}
       <section id="ai-engine" className="py-24 px-6 bg-[#0E131F] border-y border-white/10">
         <div className="max-w-6xl mx-auto">
@@ -213,7 +111,7 @@ export default function LandingPage({ onNavigate }) {
               AI where language understanding matters.
             </h2>
             <p className="text-sm sm:text-base text-[#94A3B8] leading-relaxed">
-              Google Gemini handles unstructured language understanding; GlassBox handles the decision logic.
+              Google Gemini handles unstructured language understanding; it never sets a score, a ranking or a hiring decision.
             </p>
           </div>
 
@@ -243,7 +141,7 @@ export default function LandingPage({ onNavigate }) {
       </section>
 
       {/* ========================================================================= */}
-      {/* 🔄 SECTION 5 — HOW IT WORKS (CLEAN HORIZONTAL PIPELINE)                    */}
+      {/* 🔄 HOW IT WORKS (CLEAN HORIZONTAL PIPELINE)                    */}
       {/* ========================================================================= */}
       <section id="how-it-works" className="py-24 px-6 bg-[#0B0F17]">
         <div className="max-w-6xl mx-auto">
@@ -301,55 +199,9 @@ export default function LandingPage({ onNavigate }) {
               <span className="text-[10px] text-[#38BDF8] font-bold block mb-2">PHASE 05</span>
               <div>
                 <h4 className="text-sm font-bold text-white mb-1">Governance</h4>
-                <p className="text-[11px] text-[#94A3B8]">Override Disparity Audit &rarr; Supervised Feedback Learning</p>
+                <p className="text-[11px] text-[#94A3B8]">Override Audit &rarr; Recruiter Feedback, with comments about protected traits quarantined</p>
               </div>
             </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ========================================================================= */}
-      {/* ⚖️ SECTION 6 — TRANSPARENT SCORING (THE GOVERNING PRINCIPLE)              */}
-      {/* ========================================================================= */}
-      <section id="scoring" className="py-24 px-6 bg-[#0E131F] border-t border-white/10 text-center">
-        <div className="max-w-4xl mx-auto">
-          <span className="text-xs font-mono font-bold uppercase tracking-widest text-[#38BDF8]">
-            Intelligence Without Surrendering Control
-          </span>
-          <h2 className="text-3xl sm:text-5xl font-extrabold text-white mt-3 mb-5 leading-tight">
-            &ldquo;Gemini provides the intelligence. <br />
-            <span className="text-[#38BDF8]">GlassBox provides the accountability.</span>&rdquo;
-          </h2>
-          <p className="text-base text-[#94A3B8] max-w-2xl mx-auto leading-relaxed mb-12">
-            Large language models handle unstructured linguistic evidence. The final hiring score remains strictly deterministic, and the LLM never decides rankings or hire/reject verdicts.
-          </p>
-
-          {/* Large Formula Display */}
-          <div className="bg-[#161B26] border border-white/15 rounded-3xl p-8 max-w-3xl mx-auto shadow-2xl">
-            <span className="text-xs uppercase font-mono tracking-widest text-[#94A3B8] block mb-6 font-semibold">
-              Locked Deterministic Scoring Formula
-            </span>
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 font-mono">
-              <div className="p-5 rounded-2xl bg-black/40 border border-white/10">
-                <span className="text-3xl font-extrabold text-[#38BDF8] block">50%</span>
-                <span className="text-xs text-[#94A3B8] mt-1.5 block">Skills Match</span>
-              </div>
-              <div className="p-5 rounded-2xl bg-black/40 border border-white/10">
-                <span className="text-3xl font-extrabold text-[#A78BFA] block">30%</span>
-                <span className="text-xs text-[#94A3B8] mt-1.5 block">Role Assessment</span>
-              </div>
-              <div className="p-5 rounded-2xl bg-black/40 border border-white/10">
-                <span className="text-3xl font-extrabold text-[#34D399] block">20%</span>
-                <span className="text-xs text-[#94A3B8] mt-1.5 block">Experience Match</span>
-              </div>
-              <div className="p-5 rounded-2xl bg-[#315FCE] text-white border border-[#60A5FA]/40 shadow-lg">
-                <span className="text-3xl font-extrabold block">100%</span>
-                <span className="text-xs text-white/90 mt-1.5 block font-bold">Final Score</span>
-              </div>
-            </div>
-            <p className="text-xs sm:text-sm text-[#94A3B8] mt-8 pt-5 border-t border-white/10">
-              The LLM does not determine the final ranking. Demographic proxies (College, Gap, Location, Gender) are mathematically excluded.
-            </p>
           </div>
         </div>
       </section>

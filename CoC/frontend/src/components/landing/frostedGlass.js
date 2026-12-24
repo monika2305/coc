@@ -13,14 +13,13 @@ const FRAGMENT = `#version 300 es
 precision highp float;
 in vec2 uv;
 out vec4 color;
-uniform sampler2D words;   // r: Rejected, g: Selected, b: GlassBox
+uniform sampler2D words;   // r: Rejected, g: GlassBox
 uniform sampler2D wiped;
 uniform vec2 size;
 uniform float progress;    // scroll, 0 to 1
-uniform float verdict;     // 0 Rejected, 1 Selected
+uniform float unit;        // letter scale, in pixels
 
 const vec3 REJECTED = vec3(1.0, 0.27, 0.20);
-const vec3 SELECTED = vec3(0.36, 0.86, 0.56);
 const vec3 NAME = vec3(0.96, 0.98, 0.97);
 
 float hash(vec2 p) {
@@ -37,7 +36,6 @@ float noise(vec2 p) {
 
 void main() {
   vec2 px = uv * size;
-  float unit = min(size.x, size.y * 1.6);
 
   // The frost lifts in patches, the way breath leaves a window.
   float patches = 0.65 * noise(px / unit * 5.0) + 0.35 * noise(px / unit * 13.0);
@@ -62,8 +60,7 @@ void main() {
   seen /= float(TAPS);
 
   float named = smoothstep(0.17, 0.30, progress);
-  vec3 light = (REJECTED * seen.r * (1.0 - verdict) + SELECTED * seen.g * verdict) * (1.0 - named)
-             + NAME * seen.b * named;
+  vec3 light = mix(REJECTED * seen.r, NAME * seen.g, named);
 
   // The pane itself: a little grain and haze where it is still frosted.
   float grain = hash(floor(px) + 7.0);
@@ -73,10 +70,6 @@ void main() {
 }`;
 
 const FONT = '"Archivo", "Arial", sans-serif';
-const FLIP_EVERY = 2400;
-const FLIP_MS = 500;
-// The verdict changes its mind a few times and then stops on one, for no reason.
-const FLIPS = 4 + Math.round(Math.random());
 const MAX_PIXELS = 2_200_000;
 const TRAIL = 160;
 
@@ -108,32 +101,51 @@ function texture(gl, unit, minFilter) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minFilter);
 }
 
-/** Draw the three words, one per colour channel, each as large as the screen allows. */
-function drawWords(canvas) {
+/** Stack `lines` inside a box, each as wide as the box, stretched a little to fill its height. */
+function drawStack(ctx, lines, box, fill) {
+  ctx.textAlign = "left";
+  const rows = lines.map((text) => {
+    ctx.font = `700 100px ${FONT}`;
+    const ink = ctx.measureText(text);
+    const size = (100 * box.width) / (ink.actualBoundingBoxLeft + ink.actualBoundingBoxRight);
+    const k = size / 100;
+    return { text, size, left: ink.actualBoundingBoxLeft * k, up: ink.actualBoundingBoxAscent * k, down: ink.actualBoundingBoxDescent * k };
+  });
+  const gap = lines.length > 1 ? box.width * 0.05 : 0;
+  const tall = rows.reduce((sum, row) => sum + row.up + row.down, gap * (rows.length - 1));
+  const fits = box.height / tall;
+  const scaleX = Math.min(1, fits);
+  const scaleY = Math.min(lines.length > 1 ? 1.3 : 1, fits);
+
+  ctx.save();
+  ctx.translate(box.x + (box.width * (1 - scaleX)) / 2, box.y + (box.height - tall * scaleY) / 2);
+  ctx.scale(scaleX, scaleY);
+  ctx.fillStyle = fill;
+  let y = 0;
+  for (const row of rows) {
+    ctx.font = `700 ${row.size}px ${FONT}`;
+    ctx.fillText(row.text, row.left, y + row.up);
+    y += row.up + row.down + gap;
+  }
+  ctx.restore();
+}
+
+/** Draw both words, one per colour channel, each as large as the screen allows. */
+function drawWords(canvas, portrait) {
   const ctx = canvas.getContext("2d");
   const { width, height } = canvas;
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, width, height);
   ctx.globalCompositeOperation = "lighter";
-  ctx.textBaseline = "alphabetic";
-  const fit = (word) => {
-    ctx.font = `700 100px ${FONT}`;
-    const size = Math.min((100 * width * 0.9) / ctx.measureText(word).width, height * 0.52);
-    ctx.font = `700 ${size}px ${FONT}`;
-    return { size, wide: ctx.measureText(word).width };
-  };
-  const verdict = fit("Rejected");
-  const right = (width + verdict.wide) / 2;
-  // Both verdicts end at the same edge, so only the letters that differ appear to change.
-  ctx.textAlign = "right";
-  for (const [word, fill] of [["Rejected", "#f00"], ["Selected", "#0f0"]]) {
-    ctx.fillStyle = fill;
-    ctx.fillText(word, right, height * 0.5 + verdict.size * 0.36);
+  const area = (top, bottom) => ({ x: width * 0.06, width: width * 0.88, y: height * top, height: height * (bottom - top) });
+  if (portrait) {
+    drawStack(ctx, ["Rej", "ect", "ed"], area(0.05, 0.89), "#f00");
+    // Leaves room for the header above and the text below.
+    drawStack(ctx, ["Glass", "Box"], area(0.12, 0.68), "#0f0");
+  } else {
+    drawStack(ctx, ["Rejected"], area(0.15, 0.85), "#f00");
+    drawStack(ctx, ["GlassBox"], area(0.15, 0.8), "#0f0");
   }
-  const name = fit("GlassBox");
-  ctx.textAlign = "center";
-  ctx.fillStyle = "#00f";
-  ctx.fillText("GlassBox", width / 2, height * 0.5 + name.size * 0.36);
   ctx.globalCompositeOperation = "source-over";
 }
 
@@ -147,7 +159,7 @@ export function startFrostedGlass(canvas, { onReady } = {}) {
   if (!program) return null;
 
   const uniform = (name) => gl.getUniformLocation(program, name);
-  const at = { size: uniform("size"), progress: uniform("progress"), verdict: uniform("verdict") };
+  const at = { size: uniform("size"), progress: uniform("progress"), unit: uniform("unit") };
   gl.uniform1i(uniform("words"), 0);
   gl.uniform1i(uniform("wiped"), 1);
   texture(gl, 0, gl.LINEAR_MIPMAP_LINEAR);
@@ -157,8 +169,8 @@ export function startFrostedGlass(canvas, { onReady } = {}) {
   const trail = document.createElement("canvas");
   const wipe = trail.getContext("2d");
   let progress = 0;
+  let unit = 1;
   let frame = 0;
-  let started = 0;
   let last = 0;
   let fogging = 0; // seconds until the last stroke has fogged over again
   let from = null;
@@ -177,7 +189,9 @@ export function startFrostedGlass(canvas, { onReady } = {}) {
     trail.width = TRAIL;
     trail.height = Math.max(1, Math.round((TRAIL * h) / w));
     from = null;
-    drawWords(words);
+    const portrait = w / h < 0.8;
+    unit = portrait ? canvas.width * 1.9 : Math.min(canvas.width, canvas.height * 1.6);
+    drawWords(words, portrait);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.activeTexture(gl.TEXTURE0);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, words);
@@ -188,14 +202,8 @@ export function startFrostedGlass(canvas, { onReady } = {}) {
 
   function draw(now) {
     frame = 0;
-    started = started || now;
     const dt = Math.min(0.05, (now - (last || now)) / 1000);
     last = now;
-
-    const step = Math.min(FLIPS, Math.floor((now - started) / FLIP_EVERY));
-    const eased = step ? Math.min(1, (now - started - step * FLIP_EVERY) / FLIP_MS) : 1;
-    const target = step % 2;
-    const verdict = target ? eased : 1 - eased;
 
     if (fogging > 0) {
       fogging -= dt;
@@ -206,11 +214,10 @@ export function startFrostedGlass(canvas, { onReady } = {}) {
     }
     gl.uniform2f(at.size, canvas.width, canvas.height);
     gl.uniform1f(at.progress, progress);
-    gl.uniform1f(at.verdict, step ? verdict : 0);
+    gl.uniform1f(at.unit, unit);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    const undecided = progress < 0.45 && (step < FLIPS || eased < 1);
-    if (undecided || fogging > 0) wake();
+    if (fogging > 0) wake();
     else last = 0;
   }
 
@@ -221,7 +228,7 @@ export function startFrostedGlass(canvas, { onReady } = {}) {
     const to = [(event.clientX - box.left) * scale, (event.clientY - box.top) * scale];
     wipe.strokeStyle = "#fff";
     wipe.lineCap = "round";
-    wipe.lineWidth = Math.max(trail.height * 0.17, trail.width * 0.07);
+    wipe.lineWidth = Math.min(trail.width, trail.height) * 0.17;
     wipe.filter = "blur(3px)";
     wipe.beginPath();
     wipe.moveTo(...(from || to));

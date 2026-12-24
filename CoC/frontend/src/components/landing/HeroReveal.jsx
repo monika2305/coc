@@ -4,8 +4,8 @@ import { startFrostedGlass } from "./frostedGlass";
 const prefersStill = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * A verdict behind frosted glass. Scrolling clears the glass and the same eight
- * letters turn out to be the product name.
+ * "Rejected" behind frosted glass, with no reason given. Scrolling clears the
+ * glass to the product name.
  *
  * Scroll progress goes to the shader and to --p on the page root, which also
  * fades the header in; nothing re-renders while scrolling. Without WebGL2, or
@@ -56,7 +56,7 @@ export default function HeroReveal({ onNavigate }) {
         {mode === "glass" && <p className="hero-hint" aria-hidden="true">Scroll for the reason</p>}
         <div className="hero-after">
           <p className="text-xl sm:text-2xl leading-snug max-w-[34ch] text-balance">
-            Rejected and Selected are two letters apart. GlassBox shows what happened in between.
+            Nobody should have to guess why. GlassBox shows the reason behind every score.
           </p>
           <div className="flex flex-wrap items-center gap-x-7 gap-y-3 shrink-0">
             <button onClick={() => onNavigate("/hr")} className="btn">Open the live demo</button>

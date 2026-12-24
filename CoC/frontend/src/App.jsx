@@ -1,7 +1,8 @@
 import LandingPage from './components/LandingPage';
 import GovernancePanel from './components/GovernancePanel';
 import CandidateExplanation from './components/CandidateExplanation';
-import { API_BASE, apiFetch, getActorName, setActorName } from './api';
+import AccountMenu from './components/AccountMenu';
+import { API_BASE, apiFetch } from './api';
 import { useState, useEffect, useRef } from 'react';
 import {
   Eye,
@@ -158,7 +159,6 @@ export default function App() {
   // ==========================================
   const [stage, setStage] = useState("jobs-dashboard");
   const [activeTab, setActiveTab] = useState("ranking");
-  const [actorName, setActorNameState] = useState(getActorName);
 
   // Active Job & Criteria
   const [jobsList, setJobsList] = useState([]);
@@ -2213,7 +2213,7 @@ export default function App() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xl font-extrabold text-[#172033] tracking-wider uppercase font-mono">GLASSBOX</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-md font-semibold bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF] font-sans">
+                <span className="hidden sm:inline text-[10px] px-2 py-0.5 rounded-md font-semibold bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF] font-sans">
                   HR Workspace
                 </span>
               </div>
@@ -2224,17 +2224,7 @@ export default function App() {
 
         {/* Global Controls */}
         <div className="flex items-center gap-2">
-          <label className="hidden md:inline-flex items-center gap-1.5 text-xs text-[#667085]" title="Recorded with your actions in the audit trail. Not a login.">
-            <UserCheck className="w-3.5 h-3.5" />
-            <span className="sr-only">Your name for the audit trail</span>
-            <input
-              value={actorName}
-              maxLength={80}
-              placeholder="Your name"
-              onChange={(e) => { setActorNameState(e.target.value); setActorName(e.target.value); }}
-              className="w-32 px-2 py-1.5 rounded-lg border border-[#E4E7EC] bg-white text-[#172033] placeholder:text-[#667085]"
-            />
-          </label>
+          <AccountMenu />
 
           <button
             onClick={handleLoadDemoDataset}
@@ -2259,7 +2249,7 @@ export default function App() {
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>New Job Opening</span>
+            <span>New<span className="sr-only sm:not-sr-only"> Job Opening</span></span>
           </button>
         </div>
       </header>

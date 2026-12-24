@@ -8,10 +8,9 @@ person hold different roles in different organizations, and session storage that
 can express expiry and revocation -- with the database enforcing the shape, so
 the model cannot be quietly broken by application code later.
 
-What does NOT exist: authentication. There is no login route, no cookie, no
-session is issued, `default_org_context()` is still the source of organization
-context, and no role is checked anywhere. Those absences are asserted rather than
-assumed, because "we only added schema" is a claim worth testing.
+What is still absent: public sign-up and any role check. Sign-in now exists and
+is covered by test_sign_in.py; here we assert that nobody is signed in without
+asking, and that `default_org_context()` is still the source of organization context.
 
 Runs against a throwaway SQLite DB; reads clearhire.db only to confirm the
 migration preserved it.
@@ -397,15 +396,17 @@ else:
 
 
 # =========================================================================
-# 20. NEGATIVE: authentication has NOT been introduced
+# 20. NEGATIVE: no sign-up, no roles, and no session unless someone signs in
 # =========================================================================
-paths = {getattr(r, "path", None) for r in api.app.routes}
+# The schema, not app.routes: routes from an included router are not listed there.
+paths = set(api.app.openapi()["paths"])
 for absent in ("/login", "/auth/login", "/logout", "/auth/logout", "/register",
                "/signup", "/users", "/me", "/session", "/auth/session"):
     check("N no %s route exists" % absent, absent not in paths)
-check("N the only /auth routes remain the LinkedIn verification ones",
+check("N the only /auth routes are sign-in and the LinkedIn verification ones",
       sorted(p for p in paths if p and p.startswith("/auth"))
-      == ["/auth/linkedin/callback", "/auth/linkedin/login"],
+      == ["/auth/linkedin/callback", "/auth/linkedin/login",
+          "/auth/me", "/auth/sign-in", "/auth/sign-out"],
       sorted(p for p in paths if p and p.startswith("/auth")))
 
 api.DB_PATH = workdir / "negative.db"

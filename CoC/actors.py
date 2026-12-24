@@ -3,21 +3,26 @@
 GlassBox used to write the literal "HR Recruiter" into its audit trail whoever
 acted. That is worse than recording nothing, because it reads like a fact.
 
-GlassBox has no sign-in yet, so the server cannot KNOW who a person is. This
-module records exactly what is known and says so in the label itself:
+This module records exactly what is known and says so in the label itself:
 
-    "Monika M (self-declared)"   a name typed into the console, not verified
+    "Monika M (monika@example.com)"  signed in, so the server knows who it is
+    "Monika M (self-declared)"   a name typed without signing in, not verified
     "Unidentified HR user"       an HR action with no name supplied
     "Candidate"                  a step on the candidate's side of the product
     "System"                     something GlassBox did by itself
 
 A self-declared name is an accountability aid, NOT authentication, and grants no
-permission anywhere. When sign-in lands, `current()` is the one place to change.
+permission anywhere. It is ignored for anyone who is signed in.
 """
 import re
 from contextvars import ContextVar
 from dataclasses import dataclass
 from urllib.parse import unquote
+
+from starlette.concurrency import run_in_threadpool
+from starlette.exceptions import HTTPException
+from starlette.requests import HTTPConnection
+from starlette.responses import JSONResponse
 
 HEADER = "X-GlassBox-Actor"
 MAX_NAME_LENGTH = 80
@@ -60,6 +65,12 @@ def from_header(raw) -> Actor:
     return Actor(KIND_HR, "%s (self-declared)" % name, name)
 
 
+def from_user(user) -> Actor:
+    """A signed-in person. The email tells apart two people with the same name."""
+    name = clean_name(user["display_name"]) or user["email"]
+    return Actor(KIND_HR, "%s (%s)" % (name, user["email"]), name)
+
+
 def current() -> Actor:
     """The actor for the request being handled."""
     return _current.get()
@@ -85,15 +96,22 @@ class ActorMiddleware:
     to handlers, including the synchronous ones that run in a worker thread.
     """
 
-    def __init__(self, app):
+    def __init__(self, app, cookie, find_user):
         self.app = app
+        self.cookie = cookie
+        self.find_user = find_user
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http":
             return await self.app(scope, receive, send)
         wanted = HEADER.lower().encode("latin-1")
         raw = next((v for k, v in scope.get("headers", []) if k == wanted), b"")
-        token = _current.set(from_header(raw.decode("latin-1")))
+        session = HTTPConnection(scope).cookies.get(self.cookie)
+        try:
+            user = await run_in_threadpool(self.find_user, session) if session else None
+        except HTTPException as error:
+            return await JSONResponse({"detail": error.detail}, error.status_code)(scope, receive, send)
+        token = _current.set(from_user(user) if user else from_header(raw.decode("latin-1")))
         try:
             await self.app(scope, receive, send)
         finally:

@@ -36,6 +36,7 @@ in full; only physical id reuse is blocked, and lifting it means rebuilding the
 primary key, which is a separate breaking migration.
 """
 from . import (  # noqa: F401
+    accounts,
     candidates,
     conflicts,
     demo,
@@ -83,6 +84,7 @@ __all__ = [
     "identity_migration",
     "identity_schema",
     "jobs",
+    "accounts",
     "ledger",
     "organizations",
     "overrides",

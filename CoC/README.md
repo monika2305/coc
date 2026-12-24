@@ -59,7 +59,7 @@ RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
 
 6. **Named Actors**:
    - Every audit event records who acted: a named HR user, the candidate, or the system.
-   - There is no sign-in yet, so HR names are stored as *self-declared* and grant no access. An action with no name is recorded as "Unidentified HR user".
+   - Actions by someone signed in carry their name and email. Without signing in, a typed name is stored as *self-declared*, and an action with no name is recorded as "Unidentified HR user".
 7. **Tamper-Evident Audit Ledger** (`repositories/ledger.py`):
    - Each event is sealed into a SHA-256 hash chain in the same transaction. The database refuses updates and deletes on it, and verification also catches timeline events that were edited, removed or added behind the application.
    - The latest hash is printed in every audit report. Checking a saved hash later exposes a ledger that was rebuilt or cut short. **Without a saved hash, someone with full database access could rebuild the chain undetected.**
@@ -147,7 +147,18 @@ npm run dev
 
 ## 5. Configuration & Handover
 
-**Not ready for real candidate data yet.** There is no user sign-in, so most endpoints are open to anyone who can reach the API. Identity, protected attributes, the scoring formula and destructive actions are limited to the local machine by default (`security.py`). Add authentication, rate limiting and restricted CORS origins before deploying.
+**Not ready for real candidate data yet.** People can sign in, but signing in is optional and roles are not enforced, so most endpoints are open to anyone who can reach the API. Identity, protected attributes, the scoring formula and destructive actions are limited to the local machine by default (`security.py`). Enforce roles, add rate limiting beyond sign-in, and serve over HTTPS before deploying.
+
+### Accounts
+
+There is no public sign-up. Create accounts on the server; the password is typed at a hidden prompt:
+
+```bash
+python manage_users.py add you@example.com "Your Name" --role admin
+python manage_users.py list
+```
+
+`password`, `suspend` and `restore` take an email and end that person's sessions where needed. Sessions last 12 hours. The console and API must share a hostname (both `localhost`, or both `127.0.0.1`) for the sign-in cookie to be sent.
 
 ### Tests
 Each suite is a standalone script using its own temporary database:
@@ -165,7 +176,7 @@ The application relies on a `.env` file at the backend root directory (`CoC/`) t
 - `GEMINI_API_KEY`: Google Gemini API credentials (obtained from [Google AI Studio](https://aistudio.google.com/)).
 - `GEMINI_MODEL`: Specifies which Google Gemini model to query (defaults to `gemini-1.5-flash`). Supported models include `gemini-1.5-flash`, `gemini-1.5-pro`, and `gemini-3.6-flash`.
 - `DATABASE_URL`: Location of the SQLite local database file (defaults to `sqlite:///clearhire.db`).
-- `ALLOWED_ORIGINS`: Comma-separated allowed CORS domains (defaults to `*` to allow all connections).
+- `ALLOWED_ORIGINS`: Comma-separated allowed CORS domains (defaults to the local frontend, `http://localhost:5173` and `http://127.0.0.1:5173`).
 - `VITE_API_BASE_URL` (Frontend): Client environment variable pointing to the running backend URL (defaults to `http://localhost:8000`).
 
 ### Installation & API Setup Sequence

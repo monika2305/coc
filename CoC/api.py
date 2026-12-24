@@ -87,6 +87,7 @@ import explanation
 import fairness
 import resume_dates
 import security
+import sign_in
 
 # Database path configuration
 db_url_env = os.getenv("DATABASE_URL")
@@ -137,7 +138,9 @@ allowed_origins_env = os.getenv("ALLOWED_ORIGINS")
 if allowed_origins_env:
     origins = [o.strip() for o in allowed_origins_env.split(",") if o.strip()]
 else:
-    origins = ["*"]
+    # The local frontend only. Sign-in sends a cookie, which browsers refuse to
+    # combine with "*", so other origins must be listed in ALLOWED_ORIGINS.
+    origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
 app.add_middleware(
     CORSMiddleware,
@@ -149,7 +152,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 # Every audit event names its actor; see actors.py for what is and is not claimed.
-app.add_middleware(actors.ActorMiddleware)
+app.add_middleware(
+    actors.ActorMiddleware, cookie=sign_in.COOKIE,
+    find_user=lambda token: sign_in.find_user(get_conn, default_org_context, token))
+app.include_router(sign_in.build_router(lambda: get_conn(), lambda: default_org_context()))
 
 
 # ---------------------------------------------------------------------------

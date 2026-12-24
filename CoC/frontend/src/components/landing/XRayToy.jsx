@@ -40,8 +40,8 @@ export default function XRayToy() {
   const stable = Math.abs(delta) < 0.05;
 
   return (
-    <section id="decision-xray" className="scroll-mt-20 py-24 sm:py-32 px-6">
-      <div className="max-w-6xl mx-auto">
+    <section id="decision-xray">
+      <div>
         <h2 className="heading max-w-[20ch]">Change the name. Does the score move?</h2>
         <p className="mt-4 text-lg text-[#B9BFBC] max-w-2xl leading-relaxed">
           Decision X-Ray swaps details that should not matter and scores the same person again. Try it on both screeners.

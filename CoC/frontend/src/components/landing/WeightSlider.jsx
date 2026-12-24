@@ -51,8 +51,8 @@ export default function WeightSlider() {
   };
 
   return (
-    <section id="weights" className="scroll-mt-20 py-24 sm:py-32 px-6">
-      <div className="max-w-6xl mx-auto grid lg:grid-cols-[1fr_1.25fr] gap-x-16 gap-y-10">
+    <section id="weights">
+      <div className="grid lg:grid-cols-[1fr_1.25fr] gap-x-16 gap-y-10">
         <h2 className="heading lg:col-span-2 max-w-[20ch]">Move the weights, change who comes first</h2>
         <div>
           <p className="text-lg text-[#B9BFBC] leading-relaxed">

@@ -138,7 +138,7 @@ export default function YouDecide() {
   const onCancel = () => { drag.current = null; place(0); };
 
   return (
-    <section id="you-decide" className="scroll-mt-16 py-24 sm:py-32 px-6 overflow-hidden">
+    <section id="you-decide" className="scroll-mt-16 py-14 sm:py-20 px-6 overflow-hidden">
       <div className="max-w-6xl mx-auto grid lg:grid-cols-[1fr_1.4fr] gap-x-16 gap-y-12">
         <div>
           <h2 className="heading">Your turn. You decide.</h2>

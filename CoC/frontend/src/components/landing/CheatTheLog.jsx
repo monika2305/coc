@@ -40,8 +40,8 @@ export default function CheatTheLog() {
     (i === broken.at ? seal(entry, entries[i - 1]?.hash ?? GENESIS) : entry)));
 
   return (
-    <section id="cheat-the-log" className="scroll-mt-16 py-24 sm:py-32 px-6">
-      <div className="max-w-6xl mx-auto grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-x-16 gap-y-12">
+    <section id="cheat-the-log">
+      <div className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-x-16 gap-y-12">
         <div>
           <h2 className="heading">Now try to hide it.</h2>
           <p className="mt-6 text-lg text-[#B9BFBC] leading-relaxed max-w-[40ch]">

@@ -60,7 +60,7 @@ export default function HeroReveal({ onNavigate }) {
           </p>
           <div className="flex flex-wrap items-center gap-x-7 gap-y-3 shrink-0">
             <button onClick={() => onNavigate("/hr")} className="btn">Open the live demo</button>
-            <a href="#decision-xray" className="link">Test it yourself</a>
+            <a href="#test-it" className="link">Test it yourself</a>
           </div>
         </div>
       </div>

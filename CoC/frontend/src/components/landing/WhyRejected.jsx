@@ -45,7 +45,7 @@ export default function WhyRejected() {
     ...OTHERS.map((other, i) => ({ id: i, score: other, at: other > score ? i : i + 1 }))];
 
   return (
-    <section id="why-rejected" className="scroll-mt-16 py-24 sm:py-32 px-6">
+    <section id="why-rejected" className="scroll-mt-16 py-14 sm:py-20 px-6">
       <div className="max-w-6xl mx-auto grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] gap-x-16 gap-y-12">
         <div>
           <h2 className="heading">So, why?</h2>

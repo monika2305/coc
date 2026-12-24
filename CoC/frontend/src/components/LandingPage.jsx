@@ -3,6 +3,8 @@ import WhyRejected from "./landing/WhyRejected";
 import XRayToy from "./landing/XRayToy";
 import WeightSlider from "./landing/WeightSlider";
 import YouDecide from "./landing/YouDecide";
+import CheatTheLog from "./landing/CheatTheLog";
+import GlassWall from "./landing/GlassWall";
 import Steps from "./landing/Steps";
 import BeforeAfter from "./landing/BeforeAfter";
 import "./landing/landing.css";
@@ -19,6 +21,7 @@ export default function LandingPage({ onNavigate }) {
             <a href="#decision-xray" className="hover:text-white">X-Ray</a>
             <a href="#weights" className="hover:text-white">Scoring</a>
             <a href="#you-decide" className="hover:text-white">You decide</a>
+            <a href="#cheat-the-log" className="hover:text-white">Audit log</a>
             <a href="#how-it-works" className="hover:text-white">How it works</a>
           </nav>
           <button onClick={() => onNavigate("/hr")} className="link text-base">HR workspace</button>
@@ -27,23 +30,27 @@ export default function LandingPage({ onNavigate }) {
 
       <main>
         <HeroReveal onNavigate={onNavigate} />
-        <WhyRejected />
-        <XRayToy />
-        <WeightSlider />
-        <YouDecide />
-        <Steps />
-        <BeforeAfter />
+        <div className="beyond">
+          <GlassWall />
+          <WhyRejected />
+          <XRayToy />
+          <WeightSlider />
+          <YouDecide />
+          <CheatTheLog />
+          <Steps />
+          <BeforeAfter />
 
-        <section aria-label="Try GlassBox" className="border-t border-white/15 grid md:grid-cols-2">
-          <button onClick={() => onNavigate("/hr")} className="side">
-            <span className="side-title">I&rsquo;m hiring</span>
-            <span className="side-text">Rank 20 sample candidates without seeing a single name.</span>
-          </button>
-          <button onClick={() => onNavigate(SAMPLE_JOB)} className="side border-t md:border-t-0 md:border-l border-white/15">
-            <span className="side-title">I&rsquo;m applying</span>
-            <span className="side-text">Apply for a sample backend role and see exactly how you scored.</span>
-          </button>
-        </section>
+          <section aria-label="Try GlassBox" className="border-t border-white/15 grid md:grid-cols-2">
+            <button onClick={() => onNavigate("/hr")} className="side">
+              <span className="side-title">I&rsquo;m hiring</span>
+              <span className="side-text">Rank 20 sample candidates without seeing a single name.</span>
+            </button>
+            <button onClick={() => onNavigate(SAMPLE_JOB)} className="side border-t md:border-t-0 md:border-l border-white/15">
+              <span className="side-title">I&rsquo;m applying</span>
+              <span className="side-text">Apply for a sample backend role and see exactly how you scored.</span>
+            </button>
+          </section>
+        </div>
       </main>
 
       <footer className="border-t border-white/15 px-6 py-8 text-sm text-[#A3A8A6]">

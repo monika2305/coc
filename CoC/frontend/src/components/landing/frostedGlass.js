@@ -3,11 +3,7 @@
 // Real frosted glass scatters light, so each pixel samples the word at random
 // nearby points. How far it scatters is the frost: scrolling lowers it
 // everywhere, and wiping with the pointer lowers it along the stroke.
-
-const VERTEX = `#version 300 es
-in vec2 at;
-out vec2 uv;
-void main() { uv = at * 0.5 + 0.5; gl_Position = vec4(at, 0.0, 1.0); }`;
+import { VERTEX, buildProgram } from "./webgl";
 
 const FRAGMENT = `#version 300 es
 precision highp float;
@@ -73,26 +69,6 @@ const FONT = '"Archivo", "Arial", sans-serif';
 const MAX_PIXELS = 2_200_000;
 const TRAIL = 160;
 
-function build(gl) {
-  const program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    gl.attachShader(program, shader);
-  }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-  gl.useProgram(program);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const at = gl.getAttribLocation(program, "at");
-  gl.enableVertexAttribArray(at);
-  gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-  return program;
-}
-
 function texture(gl, unit, minFilter) {
   gl.activeTexture(gl.TEXTURE0 + unit);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
@@ -155,13 +131,14 @@ function drawWords(canvas, portrait) {
  */
 export function startFrostedGlass(canvas, { onReady } = {}) {
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false });
-  const program = gl && build(gl);
+  const program = gl && buildProgram(gl, VERTEX, FRAGMENT);
   if (!program) return null;
 
   const uniform = (name) => gl.getUniformLocation(program, name);
   const at = { size: uniform("size"), progress: uniform("progress"), unit: uniform("unit") };
   gl.uniform1i(uniform("words"), 0);
   gl.uniform1i(uniform("wiped"), 1);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
   texture(gl, 0, gl.LINEAR_MIPMAP_LINEAR);
   texture(gl, 1, gl.LINEAR);
 

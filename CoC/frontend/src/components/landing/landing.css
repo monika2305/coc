@@ -7,7 +7,8 @@
   transition: background-color 700ms ease-out;
   color: #f5f7f6;
   color-scheme: dark;
-  font-family: "Archivo", "Arial", sans-serif;
+  --display: "Dela Gothic One", "Arial Black", sans-serif;
+  font-family: "Familjen Grotesk", "Arial", sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -22,11 +23,16 @@
 }
 
 .landing .heading {
-  font-size: clamp(2.3rem, 5vw, 4.4rem);
-  font-weight: 700;
-  line-height: 1.02;
-  letter-spacing: -0.025em;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(1.9rem, 4.1vw, 3.6rem);
+  line-height: 1.12;
   text-wrap: balance;
+}
+
+.landing .display {
+  font-family: var(--display);
+  font-weight: 400;
 }
 
 .landing .btn {
@@ -114,8 +120,9 @@
   place-items: center;
 }
 .hero-name {
-  font-size: min(19vw, 45vh);
-  font-weight: 700;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: min(15vw, 45vh);
   line-height: 1;
 }
 
@@ -167,10 +174,10 @@
   transition: background 200ms, color 200ms;
 }
 .side-title {
-  font-size: clamp(2.6rem, 6vw, 5.5rem);
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.03em;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: clamp(2.1rem, 4.6vw, 4.2rem);
+  line-height: 1.1;
 }
 .side-text {
   max-width: 34ch;
@@ -213,10 +220,10 @@
 }
 /* Sized so the longer verdict, "Recommended", exactly fits the column. */
 .why-verdict {
-  font-size: min(13.8cqi, 6.2rem);
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: -0.035em;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: min(11.2cqi, 5.4rem);
+  line-height: 1.1;
 }
 .why-chart {
   position: relative;

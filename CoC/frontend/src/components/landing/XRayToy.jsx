@@ -65,11 +65,11 @@ export default function XRayToy() {
             <dl className="grid grid-cols-2 gap-6">
               <div>
                 <dt className="text-base text-[#B9BFBC]">{START.name}, {START.college.toLowerCase()}</dt>
-                <dd className="mt-2 text-4xl sm:text-5xl font-bold tabular-nums">{before.toFixed(1)}</dd>
+                <dd className="mt-2 display text-3xl sm:text-4xl">{before.toFixed(1)}</dd>
               </div>
               <div>
                 <dt className="text-base text-[#B9BFBC]">{person.name}, {person.college.toLowerCase()}</dt>
-                <dd className="mt-2 text-4xl sm:text-5xl font-bold tabular-nums">{after.toFixed(1)}</dd>
+                <dd className="mt-2 display text-3xl sm:text-4xl">{after.toFixed(1)}</dd>
               </div>
             </dl>
             <div role="status" className={`mt-6 p-5 min-h-[8.5rem] transition-colors ${

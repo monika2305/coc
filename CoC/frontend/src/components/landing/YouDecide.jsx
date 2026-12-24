@@ -57,7 +57,7 @@ function Result({ choices, onReset }) {
 
   return (
     <div>
-      <h3 ref={heading} tabIndex={-1} className="text-3xl sm:text-4xl font-bold tracking-tight text-balance outline-none">{title}</h3>
+      <h3 ref={heading} tabIndex={-1} className="display text-2xl sm:text-3xl text-balance outline-none">{title}</h3>
       <p className="mt-4 text-lg text-[#CDD2D0] leading-relaxed max-w-[56ch]">
         Every applicant had a twin with identical qualifications and a different college. {text}
       </p>
@@ -152,7 +152,7 @@ export default function YouDecide() {
             <div ref={card} className="decide-card" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onCancel}>
               <div aria-live="polite">
                 <p className="text-base text-[#4A514E]">Applicant {choices.length + 1} of {DECK.length}</p>
-                <p className="mt-6 text-3xl font-bold tracking-tight">{college}</p>
+                <p className="mt-6 display text-2xl">{college}</p>
                 <dl className="mt-6">
                   {[["Skills shown", `${profile.skills} of ${SKILLS}`], ["Assessment", `${profile.assessment}%`], ["Experience", `${profile.years} years`]].map(([label, value]) => (
                     <div key={label} className="flex justify-between py-3 border-t border-black/15 text-lg">

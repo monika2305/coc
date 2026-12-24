@@ -70,7 +70,7 @@ void main() {
   color = vec4(pane + light, 1.0);
 }`;
 
-const FONT = '"Archivo", "Arial", sans-serif';
+const FONT = '"Dela Gothic One", "Arial Black", sans-serif';
 const MAX_PIXELS = 2_200_000;
 const TRAIL = 160;
 
@@ -106,7 +106,7 @@ function texture(gl, unit, minFilter) {
 function drawStack(ctx, lines, box, fill) {
   ctx.textAlign = "left";
   const rows = lines.map((text) => {
-    ctx.font = `700 100px ${FONT}`;
+    ctx.font = `400 100px ${FONT}`;
     const ink = ctx.measureText(text);
     const size = (100 * box.width) / (ink.actualBoundingBoxLeft + ink.actualBoundingBoxRight);
     const k = size / 100;
@@ -124,7 +124,7 @@ function drawStack(ctx, lines, box, fill) {
   ctx.fillStyle = fill;
   let y = 0;
   for (const row of rows) {
-    ctx.font = `700 ${row.size}px ${FONT}`;
+    ctx.font = `400 ${row.size}px ${FONT}`;
     ctx.fillText(row.text, row.left, y + row.up);
     y += row.up + row.down + gap;
   }
@@ -255,7 +255,7 @@ export function startFrostedGlass(canvas, { onReady } = {}) {
 
   // The words must be drawn in the real typeface, but never wait long for it.
   Promise.race([
-    document.fonts.load(`700 100px ${FONT}`, "GlassBox"),
+    document.fonts.load(`400 100px ${FONT}`, "GlassBox"),
     new Promise((resolve) => setTimeout(resolve, 1500)),
   ]).catch(() => {}).then(() => {
     if (gone) return;

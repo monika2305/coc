@@ -21,7 +21,7 @@ export default function LandingPage({ onNavigate }) {
       <BoxField />
       <header className="landing-header px-6">
         <div className="max-w-6xl mx-auto h-16 flex items-center justify-between gap-6">
-          <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="text-lg font-bold">GlassBox</button>
+          <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="display text-lg">GlassBox</button>
           <nav className="hidden md:flex items-center gap-8 text-base text-[#A3A8A6]">
             <a href="#why-rejected" className="hover:text-white">So, why?</a>
             <a href="#you-decide" className="hover:text-white">You decide</a>

@@ -78,7 +78,7 @@ export default function CheatTheLog() {
 
           <div className="mt-6 min-h-[11rem]">
             <div role="status">
-              <p className={`text-2xl sm:text-3xl font-bold tracking-tight ${broken || caught ? "text-[#FF7A6B]" : ""}`}>
+              <p className={`display text-xl sm:text-2xl ${broken || caught ? "text-[#FF7A6B]" : ""}`}>
                 {broken ? broken.why : caught ? "Every seal matches. You are still caught." : "Every seal matches."}
               </p>
               <p className="mt-2 text-lg text-[#CDD2D0] leading-relaxed max-w-[60ch]">

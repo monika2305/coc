@@ -3,6 +3,8 @@ import { Eye, ArrowRight, ChevronRight } from "lucide-react";
 
 import HeroReveal from "./landing/HeroReveal";
 import XRayToy from "./landing/XRayToy";
+import WeightSlider from "./landing/WeightSlider";
+import OverrideReplay from "./landing/OverrideReplay";
 import BeforeAfter from "./landing/BeforeAfter";
 
 export default function LandingPage({ onNavigate }) {
@@ -92,6 +94,8 @@ export default function LandingPage({ onNavigate }) {
 
       <HeroReveal onNavigate={onNavigate} />
       <XRayToy />
+      <WeightSlider />
+      <OverrideReplay />
       <BeforeAfter onNavigate={onNavigate} />
 
       {/* ========================================================================= */}

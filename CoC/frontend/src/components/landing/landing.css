@@ -60,3 +60,25 @@
     opacity: 1;
   }
 }
+
+.weight-list {
+  --row: 4.75rem;
+  --gap: 0.6rem;
+  position: relative;
+  height: calc(var(--rows) * (var(--row) + var(--gap)) - var(--gap));
+}
+
+.weight-row {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  height: var(--row);
+  transform: translateY(calc(var(--at) * (var(--row) + var(--gap))));
+  transition: transform 350ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .weight-row {
+    transition: none;
+  }
+}

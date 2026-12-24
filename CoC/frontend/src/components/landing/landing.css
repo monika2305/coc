@@ -173,6 +173,12 @@
   text-align: left;
   transition: background 200ms, color 200ms;
 }
+/* Lines up with the text column above. */
+@media (min-width: 768px) {
+  .side-first {
+    padding-left: max(1.5rem, calc(100% - 36rem));
+  }
+}
 .side-title {
   font-family: var(--display);
   font-weight: 400;

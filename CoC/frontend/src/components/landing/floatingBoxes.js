@@ -2,17 +2,20 @@
 // them, and scrolling carries them along.
 
 const CORNERS = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]];
-const FACES = [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [0, 3, 7, 4]];
+// Each face with the direction it points, before the box turns.
+const FACES = [
+  [[0, 1, 2, 3], [0, 0, -1]], [[4, 5, 6, 7], [0, 0, 1]], [[0, 1, 5, 4], [0, -1, 0]],
+  [[3, 2, 6, 7], [0, 1, 0]], [[1, 2, 6, 5], [1, 0, 0]], [[0, 3, 7, 4], [-1, 0, 0]],
+];
+const LIGHT = [-0.45, -0.75, 0.48];
 const CONTROLS = "a, button, input, label, .decide-card";
 const TOP_SPEED = 1600; // px per second
 
 const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
 
-// Fixed places and sizes, as fractions of the screen, so it never opens on a pile-up.
-const LAYOUT = [
-  [0.07, 0.3, 0.075], [0.93, 0.22, 0.1], [0.5, 0.86, 0.06], [0.88, 0.8, 0.07],
-  [0.12, 0.82, 0.1], [0.55, 0.14, 0.05], [0.4, 0.5, 0.045],
-];
+// Where each box lives, as fractions of the screen, and its size. They stay by
+// the sides, clear of the text, and wander back there after being thrown.
+const LAYOUT = [[0.02, 0.62, 0.1], [0.97, 0.3, 0.12], [0.99, 0.86, 0.07], [0.05, 0.16, 0.055], [0.9, 0.62, 0.04]];
 
 export function startFloatingBoxes(canvas, { page, still }) {
   const ctx = canvas.getContext("2d");
@@ -32,9 +35,9 @@ export function startFloatingBoxes(canvas, { page, still }) {
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
     if (!boxes.length) {
       const unit = clamp((width + height) / 2, 480, 1300);
-      boxes = LAYOUT.slice(0, width < 700 ? 5 : 7).map(([x, y, size], i) => ({
+      boxes = LAYOUT.slice(0, width < 700 ? 3 : 5).map(([x, y, size], i) => ({
         x: x * width, y: y * height, r: size * unit,
-        vx: 0, vy: 0, driftX: Math.cos(i * 2.4) * 16, driftY: Math.sin(i * 2.4) * 16,
+        vx: 0, vy: 0, home: x, driftY: i % 2 ? 9 : -9,
         a: i, b: i * 0.7, spin: 0,
       }));
     } else {
@@ -95,17 +98,14 @@ export function startFloatingBoxes(canvas, { page, still }) {
     boxes.forEach((box) => {
       if (box === held) return;
       const settle = Math.min(1, dt * 1.1);
-      box.vx += ((still ? 0 : box.driftX) - box.vx) * settle;
+      box.vx += ((still ? 0 : (box.home * width - box.x) * 0.35) - box.vx) * settle;
       box.vy += ((still ? 0 : box.driftY) - box.vy) * settle;
       box.vx = clamp(box.vx, -TOP_SPEED, TOP_SPEED);
       box.vy = clamp(box.vy, -TOP_SPEED, TOP_SPEED);
       box.x += box.vx * dt;
       box.y += box.vy * dt;
       // The sides are walls. Top and bottom wrap, so scrolling never piles them up.
-      if ((box.x < 0 && box.vx < 0) || (box.x > width && box.vx > 0)) {
-        box.vx *= -0.7;
-        box.driftX = Math.abs(box.driftX) * Math.sign(box.vx);
-      }
+      if ((box.x < 0 && box.vx < 0) || (box.x > width && box.vx > 0)) box.vx *= -0.7;
       box.x = clamp(box.x, 0, width);
       if (box.y < -box.r) box.y = height + box.r;
       else if (box.y > height + box.r) box.y = -box.r;
@@ -137,25 +137,34 @@ export function startFloatingBoxes(canvas, { page, still }) {
 
   const draw = () => {
     ctx.clearRect(0, 0, width, height);
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1;
     ctx.lineJoin = "round";
     boxes.forEach((box) => {
       const half = box.r * 0.62;
       const [ca, sa, cb, sb] = [Math.cos(box.a), Math.sin(box.a), Math.cos(box.b), Math.sin(box.b)];
-      const corners = CORNERS.map(([x, y, z]) => {
-        const x1 = x * ca + z * sa;
+      const turn = ([x, y, z]) => {
         const z1 = z * ca - x * sa;
-        const near = 1 + (y * sb + z1 * cb) * 0.14;
-        return [box.x + x1 * half * near, box.y + (y * cb - z1 * sb) * half * near];
+        return [x * ca + z * sa, y * cb - z1 * sb, y * sb + z1 * cb];
+      };
+      const corners = CORNERS.map((corner) => {
+        const [x, y, z] = turn(corner);
+        const near = half * (1 + z * 0.14);
+        return [box.x + x * near, box.y + y * near];
       });
-      const lit = box === held ? 2 : 1;
-      ctx.fillStyle = `rgb(255 255 255 / ${0.035 * lit})`;
-      ctx.strokeStyle = `rgb(255 255 255 / ${0.13 * lit})`;
-      FACES.forEach((face) => {
+      FACES.forEach(([face, normal]) => {
+        const facing = turn(normal);
+        if (facing[2] <= 0.02) return; // only the sides we can see, so it reads as solid glass
+        const light = Math.max(0, facing.reduce((sum, v, i) => sum + v * LIGHT[i], 0));
+        const glass = (0.05 + light * 0.17) * (box === held ? 1.5 : 1);
+        const sheen = ctx.createLinearGradient(...corners[face[0]], ...corners[face[2]]);
+        sheen.addColorStop(0, `rgb(255 255 255 / ${glass})`);
+        sheen.addColorStop(1, `rgb(255 255 255 / ${glass * 0.35})`);
         ctx.beginPath();
         face.forEach((corner) => ctx.lineTo(...corners[corner]));
         ctx.closePath();
+        ctx.fillStyle = sheen;
         ctx.fill();
+        ctx.strokeStyle = `rgb(255 255 255 / ${glass * 0.9})`;
         ctx.stroke();
       });
     });

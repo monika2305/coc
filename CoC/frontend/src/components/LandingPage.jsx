@@ -6,10 +6,10 @@ import BoxField from "./landing/BoxField";
 import useSectionColour from "./landing/useSectionColour";
 import "./landing/landing.css";
 
-// Dark enough for white text, and each one means something in the story.
+// Two colours, matching the two verdicts: red until GlassBox opens up, then green.
 const BLACK = "#080909";
-const RED = "#43100a"; // rejected
-const PURPLE = "#35164f"; // undecided, between the red and the blue after it
+const RED = "#43100a";
+const GREEN = "#0d3b2c";
 
 const SAMPLE_JOB = "/apply/GH-2026-001";
 
@@ -34,10 +34,10 @@ export default function LandingPage({ onNavigate }) {
       <main>
         <div data-colour={BLACK}><HeroReveal onNavigate={onNavigate} /></div>
         <div data-colour={RED}><WhyRejected /></div>
-        <div data-colour={PURPLE}><YouDecide /></div>
-        <TestIt />
+        <div data-colour={BLACK}><YouDecide /></div>
+        <div data-colour={GREEN}><TestIt /></div>
 
-        <section data-colour={BLACK} aria-label="Try GlassBox">
+        <section data-colour={GREEN} aria-label="Try GlassBox">
           <div className="px-6 pt-14 sm:pt-20 pb-12">
             <div className="max-w-6xl mx-auto">
               <h2 className="heading max-w-[18ch]">AI interprets. Rules decide. Humans remain accountable.</h2>
@@ -47,7 +47,7 @@ export default function LandingPage({ onNavigate }) {
             </div>
           </div>
           <div className="border-t border-white/15 grid md:grid-cols-2">
-            <button onClick={() => onNavigate("/hr")} className="side">
+            <button onClick={() => onNavigate("/hr")} className="side side-first">
               <span className="side-title">I&rsquo;m hiring</span>
               <span className="side-text">Rank 20 sample candidates without seeing a single name.</span>
             </button>

@@ -1,33 +1,28 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import XRayToy from "./XRayToy";
 import WeightSlider from "./WeightSlider";
 import CheatTheLog from "./CheatTheLog";
 
 const TESTS = [
-  { id: "name", label: "Change the name", colour: "#0c2f52", Test: XRayToy },
-  { id: "weights", label: "Move the weights", colour: "#0d3b2c", Test: WeightSlider },
-  { id: "log", label: "Cheat the log", colour: "#43100a", Test: CheatTheLog },
+  { id: "name", label: "Change the name", Test: XRayToy },
+  { id: "weights", label: "Move the weights", Test: WeightSlider },
+  { id: "log", label: "Cheat the log", Test: CheatTheLog },
 ];
 
-/** Three ways to test GlassBox, one at a time. Each keeps its state and its page colour. */
+/** Three ways to test GlassBox, one at a time. Each keeps its state. */
 export default function TestIt() {
   const [open, setOpen] = useState(0);
-  const section = useRef(null);
 
-  const show = (index) => {
-    setOpen(index);
-    section.current.closest(".landing").style.setProperty("--page", TESTS[index].colour);
-  };
   const onKeyDown = (event) => {
     const by = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (!by) return;
     const next = (open + by + TESTS.length) % TESTS.length;
-    show(next);
+    setOpen(next);
     event.currentTarget.children[next].focus();
   };
 
   return (
-    <section ref={section} id="test-it" data-colour={TESTS[open].colour} className="scroll-mt-16 px-6 py-14 sm:py-20">
+    <section id="test-it" className="scroll-mt-16 px-6 py-14 sm:py-20">
       <div className="max-w-6xl mx-auto">
         <div role="tablist" aria-label="Test GlassBox yourself" onKeyDown={onKeyDown} className="flex border-b border-white/20">
           {TESTS.map(({ id, label }, index) => (
@@ -38,7 +33,7 @@ export default function TestIt() {
               aria-controls={`test-${id}`}
               aria-selected={index === open}
               tabIndex={index === open ? 0 : -1}
-              onClick={() => show(index)}
+              onClick={() => setOpen(index)}
               className="test-tab"
             >
               {label}

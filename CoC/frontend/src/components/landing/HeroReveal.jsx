@@ -53,7 +53,7 @@ export default function HeroReveal({ onNavigate }) {
       <div className="hero-stage">
         {mode === "glass" && <canvas ref={canvas} className="hero-canvas" aria-hidden="true" />}
         <h1 className={mode === "glass" ? "sr-only" : "hero-name"}>GlassBox</h1>
-        {mode === "glass" && <p className="hero-hint" aria-hidden="true">Scroll for the reason</p>}
+        {mode === "glass" && <p className="hero-hint" aria-hidden="true">Want to know why? Scroll.</p>}
         <div className="hero-after">
           <p className="text-xl sm:text-2xl leading-snug max-w-[34ch] text-balance">
             Nobody should have to guess why. GlassBox shows the reason behind every score.

@@ -164,3 +164,65 @@
     transition: none;
   }
 }
+
+.why-result {
+  container-type: inline-size;
+}
+/* Sized so the longer verdict, "Recommended", exactly fits the column. */
+.why-verdict {
+  font-size: min(13.8cqi, 6.2rem);
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.035em;
+}
+.why-chart {
+  position: relative;
+  height: 13rem;
+  margin-top: 2.5rem;
+  border-bottom: 1px solid rgb(255 255 255 / 0.25);
+}
+.why-bar {
+  position: absolute;
+  bottom: 0;
+  width: calc(100% / var(--n) - 4px);
+  left: calc(var(--at) * 100% / var(--n) + 2px);
+  transition: left 450ms cubic-bezier(0.2, 0.8, 0.2, 1), height 450ms cubic-bezier(0.2, 0.8, 0.2, 1), background 250ms;
+}
+.why-cut {
+  position: absolute;
+  inset-block: 0 -2rem;
+  left: calc(var(--at) * 100% / var(--n));
+  border-left: 1px dashed rgb(255 255 255 / 0.45);
+}
+
+.decide-card {
+  padding: 1.75rem;
+  background: #f5f7f6;
+  color: #080909;
+  cursor: grab;
+  user-select: none;
+  /* Vertical swipes still scroll the page. */
+  touch-action: pan-y;
+}
+.decide-card:active {
+  cursor: grabbing;
+}
+.decide-card[data-lean="reject"] {
+  background: #ff9b90;
+}
+.decide-card[data-lean="select"] {
+  background: #a5e6bf;
+}
+.decide-btn {
+  padding: 1.1rem;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  font-size: 1.2rem;
+  font-weight: 600;
+  transition: background 150ms, color 150ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .why-bar {
+    transition: none;
+  }
+}

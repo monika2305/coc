@@ -1,7 +1,8 @@
 import HeroReveal from "./landing/HeroReveal";
+import WhyRejected from "./landing/WhyRejected";
 import XRayToy from "./landing/XRayToy";
 import WeightSlider from "./landing/WeightSlider";
-import OverrideReplay from "./landing/OverrideReplay";
+import YouDecide from "./landing/YouDecide";
 import Steps from "./landing/Steps";
 import BeforeAfter from "./landing/BeforeAfter";
 import "./landing/landing.css";
@@ -17,7 +18,7 @@ export default function LandingPage({ onNavigate }) {
           <nav className="hidden md:flex items-center gap-8 text-base text-[#A3A8A6]">
             <a href="#decision-xray" className="hover:text-white">X-Ray</a>
             <a href="#weights" className="hover:text-white">Scoring</a>
-            <a href="#override-auditor" className="hover:text-white">Override Auditor</a>
+            <a href="#you-decide" className="hover:text-white">You decide</a>
             <a href="#how-it-works" className="hover:text-white">How it works</a>
           </nav>
           <button onClick={() => onNavigate("/hr")} className="link text-base">HR workspace</button>
@@ -26,9 +27,10 @@ export default function LandingPage({ onNavigate }) {
 
       <main>
         <HeroReveal onNavigate={onNavigate} />
+        <WhyRejected />
         <XRayToy />
         <WeightSlider />
-        <OverrideReplay />
+        <YouDecide />
         <Steps />
         <BeforeAfter />
 

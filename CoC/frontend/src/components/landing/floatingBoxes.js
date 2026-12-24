@@ -13,9 +13,6 @@ const clamp = (v, low, high) => Math.min(high, Math.max(low, v));
 // the sides, clear of the text, and wander back there after being thrown.
 const LAYOUT = [[0.02, 0.62, 0.1], [0.97, 0.3, 0.12], [0.99, 0.86, 0.07], [0.05, 0.16, 0.055], [0.9, 0.62, 0.04]];
 
-// Specks of glitter: place, phase, and how far each follows the scroll.
-const GLITTER = Array.from({ length: 90 }, () => ({ x: Math.random(), y: Math.random(), phase: Math.random() * 6.3, depth: 0.1 + Math.random() * 0.25 }));
-
 export function startFloatingBoxes(canvas, { page, still }) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return { destroy() {} };
@@ -48,7 +45,7 @@ export function startFloatingBoxes(canvas, { page, still }) {
   };
 
   let held = null;
-  const pointer = { x: 0, y: 0, at: 0 };
+  const pointer = { x: -999, y: -999, at: 0 };
   const under = (x, y) => boxes.findLast((box) => Math.hypot(box.x - x, box.y - y) < box.r);
 
   const down = (event) => {
@@ -139,7 +136,7 @@ export function startFloatingBoxes(canvas, { page, still }) {
     ctx.lineJoin = "round";
     ctx.globalAlpha = opacity;
     boxes.forEach((box) => {
-      drawBox(ctx, box.x, box.y, box.r * 0.62, box.a, box.b, (light, from, to) => {
+      drawBox(ctx, box.x, box.y, box.r * 0.62 * grown, box.a, box.b, (light, from, to) => {
         const glass = (0.05 + light * 0.17) * (box === held ? 1.5 : 1);
         const sheen = ctx.createLinearGradient(...from, ...to);
         sheen.addColorStop(0, `rgb(255 255 255 / ${glass})`);
@@ -153,24 +150,12 @@ export function startFloatingBoxes(canvas, { page, still }) {
     ctx.globalAlpha = 1;
   };
 
-  // Each speck flashes only when it catches the light, which time and scrolling both turn.
-  const shimmer = (now) => {
-    ctx.fillStyle = "#fff";
-    GLITTER.forEach(({ x, y, phase, depth }) => {
-      const flash = Math.sin(phase + (still ? 0 : now * 0.0005 * (0.6 + depth * 3)) + window.scrollY * 0.004) ** 8;
-      if (flash < 0.05) return;
-      const size = 1 + depth * 3;
-      const top = (((y * height - window.scrollY * depth) % height) + height) % height;
-      ctx.globalAlpha = opacity * flash * 0.8;
-      ctx.fillRect(x * width, top, size, size);
-    });
-    ctx.globalAlpha = 1;
-  };
-
-  // The big boxes appear as the name comes apart (--fall, set by HeroReveal).
+  // The big boxes grow out of the dark as the name comes apart (--fall, set by HeroReveal).
   const hero = page.querySelector(".hero-canvas");
-  const name = hero && createNameBoxes(hero);
+  const small = createNameBoxes(hero, { still });
+  let glide = window.scrollY; // scroll position, eased so the wheel never makes them jump
   let opacity = 0;
+  let grown = 0;
   let last = performance.now();
   let frame = 0;
   const tick = (now) => {
@@ -181,13 +166,19 @@ export function startFloatingBoxes(canvas, { page, still }) {
     ctx.clearRect(0, 0, width, height);
     // Swap the glass for its boxes within one frame, so the name never blinks.
     if (hero) hero.style.visibility = fall > 0 ? "hidden" : "";
-    opacity = clamp(fall * 2 - 0.3, 0, 1);
+    if (!fall) {
+      glide = window.scrollY;
+      return;
+    }
+    glide += (window.scrollY - glide) * (1 - Math.exp(-dt * 7));
+    const settledAt = hero?.closest(".hero")?.offsetHeight ?? 0;
+    small.draw(ctx, { fall, now, dt, past: Math.max(0, glide - settledAt), pointer, width, height });
+    opacity = clamp(fall * 1.6 - 0.6, 0, 1);
+    grown = opacity * opacity * (3 - 2 * opacity);
     if (opacity) {
-      shimmer(now);
       step(dt);
       draw();
     }
-    if (name && fall > 0 && fall < 1) name.draw(ctx, fall);
   };
 
   resize();

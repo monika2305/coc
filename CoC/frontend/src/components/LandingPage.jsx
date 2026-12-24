@@ -3,21 +3,13 @@ import WhyRejected from "./landing/WhyRejected";
 import YouDecide from "./landing/YouDecide";
 import TestIt from "./landing/TestIt";
 import BoxField from "./landing/BoxField";
-import useSectionColour from "./landing/useSectionColour";
 import "./landing/landing.css";
-
-// Two colours, matching the two verdicts: red until GlassBox opens up, then green.
-const BLACK = "#080909";
-const RED = "#43100a";
-const GREEN = "#0d3b2c";
 
 const SAMPLE_JOB = "/apply/GH-2026-001";
 
 export default function LandingPage({ onNavigate }) {
-  const page = useSectionColour();
-
   return (
-    <div ref={page} className="landing">
+    <div className="landing">
       <BoxField />
       <header className="landing-header px-6">
         <div className="max-w-6xl mx-auto h-16 flex items-center justify-between gap-6">
@@ -32,12 +24,12 @@ export default function LandingPage({ onNavigate }) {
       </header>
 
       <main>
-        <div data-colour={BLACK}><HeroReveal onNavigate={onNavigate} /></div>
-        <div data-colour={RED}><WhyRejected /></div>
-        <div data-colour={BLACK}><YouDecide /></div>
-        <div data-colour={GREEN}><TestIt /></div>
+        <HeroReveal onNavigate={onNavigate} />
+        <WhyRejected />
+        <YouDecide />
+        <TestIt />
 
-        <section data-colour={GREEN} aria-label="Try GlassBox">
+        <section aria-label="Try GlassBox">
           <div className="px-6 pt-14 sm:pt-20 pb-12">
             <div className="max-w-6xl mx-auto">
               <h2 className="heading max-w-[18ch]">AI interprets. Rules decide. Humans remain accountable.</h2>

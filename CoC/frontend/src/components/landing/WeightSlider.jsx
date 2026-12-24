@@ -90,7 +90,7 @@ export default function WeightSlider() {
               const shift = LOCKED_ORDER.indexOf(id) - at;
               return (
                 <li key={id} className="weight-row" style={{ "--at": at }}>
-                  <div className="h-full bg-black/40 px-4 sm:px-5 flex items-center gap-4">
+                  <div className="h-full bg-[#141716] px-4 sm:px-5 flex items-center gap-4">
                     <span className="w-5 text-lg font-bold tabular-nums"><span className="sr-only">Rank </span>{at + 1}</span>
                     <div className="flex-1 min-w-0">
                       <p className="text-base font-semibold">

@@ -61,7 +61,7 @@ export default function XRayToy() {
             </button>
           </div>
 
-          <div className="order-first lg:order-none bg-black/40 p-5 sm:p-8 flex flex-col">
+          <div className="order-first lg:order-none bg-[#141716] p-5 sm:p-8 flex flex-col">
             <dl className="grid grid-cols-2 gap-6">
               <div>
                 <dt className="text-base text-[#B9BFBC]">{START.name}, {START.college.toLowerCase()}</dt>

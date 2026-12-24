@@ -50,7 +50,7 @@ export default function CheatTheLog() {
         </div>
 
         <div>
-          <ol className="bg-black/40 border border-white/15">
+          <ol className="bg-[#141716] border border-white/15">
             {log.map((entry, i) => {
               const bad = broken?.at === i;
               const doubtful = broken && i > broken.at;

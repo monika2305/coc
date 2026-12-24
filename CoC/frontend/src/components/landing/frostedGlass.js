@@ -20,6 +20,7 @@ uniform float progress;    // scroll, 0 to 1
 uniform float unit;        // letter scale, in pixels
 
 const vec3 REJECTED = vec3(1.0, 0.27, 0.20);
+const vec3 PAGE = vec3(0.031, 0.035, 0.035);
 const vec3 NAME = vec3(0.96, 0.98, 0.97);
 
 float hash(vec2 p) {
@@ -63,11 +64,10 @@ void main() {
   vec3 light = mix(REJECTED * seen.r, NAME * seen.g, named);
 
   // The pane itself: a little grain and haze where it is still frosted.
-  // Clear glass is black, which the page blends away (see .hero-stage).
   float grain = hash(floor(px) + 7.0);
-  vec3 pane = frost * (vec3(0.012) + vec3(0.020, 0.024, 0.023) * patches + 0.022 * (grain - 0.35));
+  vec3 pane = PAGE + frost * (vec3(0.012) + vec3(0.020, 0.024, 0.023) * patches + 0.022 * (grain - 0.35));
   light *= 1.0 + frost * (0.25 + 0.35 * (grain - 0.5));
-  color = vec4(pane + light, 1.0);
+  color = vec4(pane + light * (1.0 - PAGE), 1.0);
 }`;
 
 const FONT = '"Dela Gothic One", "Arial Black", sans-serif';
@@ -131,22 +131,30 @@ function drawStack(ctx, lines, box, fill) {
   ctx.restore();
 }
 
+const area = (width, height, top, bottom) => ({ x: width * 0.06, width: width * 0.88, y: height * top, height: height * (bottom - top) });
+const isPortrait = (width, height) => width / height < 0.8;
+
+/** Draw the product name as large as the screen allows. Returns how many boxes wide it should break into. */
+export function drawName(ctx, width, height, fill) {
+  if (isPortrait(width, height)) {
+    // Leaves room for the header above and the text below.
+    drawStack(ctx, ["Glass", "Box"], area(width, height, 0.12, 0.68), fill);
+    return 34;
+  }
+  drawStack(ctx, ["GlassBox"], area(width, height, 0.15, 0.8), fill);
+  return 84;
+}
+
 /** Draw both words, one per colour channel, each as large as the screen allows. */
-function drawWords(canvas, portrait) {
+function drawWords(canvas) {
   const ctx = canvas.getContext("2d");
   const { width, height } = canvas;
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, width, height);
   ctx.globalCompositeOperation = "lighter";
-  const area = (top, bottom) => ({ x: width * 0.06, width: width * 0.88, y: height * top, height: height * (bottom - top) });
-  if (portrait) {
-    drawStack(ctx, ["Rej", "ect", "ed"], area(0.05, 0.89), "#f00");
-    // Leaves room for the header above and the text below.
-    drawStack(ctx, ["Glass", "Box"], area(0.12, 0.68), "#0f0");
-  } else {
-    drawStack(ctx, ["Rejected"], area(0.15, 0.85), "#f00");
-    drawStack(ctx, ["GlassBox"], area(0.15, 0.8), "#0f0");
-  }
+  if (isPortrait(width, height)) drawStack(ctx, ["Rej", "ect", "ed"], area(width, height, 0.05, 0.89), "#f00");
+  else drawStack(ctx, ["Rejected"], area(width, height, 0.15, 0.85), "#f00");
+  drawName(ctx, width, height, "#0f0");
   ctx.globalCompositeOperation = "source-over";
 }
 
@@ -190,9 +198,8 @@ export function startFrostedGlass(canvas, { onReady } = {}) {
     trail.width = TRAIL;
     trail.height = Math.max(1, Math.round((TRAIL * h) / w));
     from = null;
-    const portrait = w / h < 0.8;
-    unit = portrait ? canvas.width * 1.9 : Math.min(canvas.width, canvas.height * 1.6);
-    drawWords(words, portrait);
+    unit = isPortrait(w, h) ? canvas.width * 1.9 : Math.min(canvas.width, canvas.height * 1.6);
+    drawWords(words);
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.activeTexture(gl.TEXTURE0);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, words);

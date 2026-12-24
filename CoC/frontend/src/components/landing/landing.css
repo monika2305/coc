@@ -1,10 +1,8 @@
 .landing {
-  isolation: isolate; /* keeps .box-field above the page colour */
+  isolation: isolate; /* keeps .box-field above the page background */
   --p: 0;
-  --page: #080909;
   min-height: 100vh;
-  background: var(--page);
-  transition: background-color 700ms ease-out;
+  background: #080909;
   color: #f5f7f6;
   color-scheme: dark;
   --display: "Dela Gothic One", "Arial Black", sans-serif;
@@ -61,8 +59,7 @@
   position: fixed;
   inset: 0 0 auto;
   z-index: 50;
-  background: var(--page);
-  transition: background-color 700ms ease-out;
+  background: #080909;
   border-bottom: 1px solid rgb(255 255 255 / clamp(0, (var(--p) - 0.96) * 4, 0.15));
   opacity: clamp(0, (var(--p) - 0.66) * 8, 1);
   /* Not clickable while invisible. */
@@ -74,11 +71,10 @@
 }
 
 .hero {
-  height: 230vh;
+  height: 270vh;
 }
 .hero-stage {
   position: sticky;
-  mix-blend-mode: screen; /* the black glass takes on the page colour */
   top: 0;
   height: 100vh;
   height: 100svh;
@@ -133,7 +129,6 @@
   width: 100%;
   height: 100vh;
   height: 100lvh;
-  opacity: 0;
 }
 
 .test-tab {
@@ -278,8 +273,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .landing,
-  .landing-header,
   .why-bar {
     transition: none;
   }

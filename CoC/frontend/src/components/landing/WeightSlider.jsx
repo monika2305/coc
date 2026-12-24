@@ -55,7 +55,7 @@ export default function WeightSlider() {
       <div className="max-w-6xl mx-auto grid lg:grid-cols-[1fr_1.25fr] gap-x-16 gap-y-10">
         <h2 className="heading lg:col-span-2 max-w-[20ch]">Move the weights, change who comes first</h2>
         <div>
-          <p className="text-lg text-[#A3A8A6] leading-relaxed">
+          <p className="text-lg text-[#B9BFBC] leading-relaxed">
             That is why GlassBox locks its formula at 50/30/20. Unlocking it is a separate step, and every change goes in the audit log.
           </p>
 
@@ -90,7 +90,7 @@ export default function WeightSlider() {
               const shift = LOCKED_ORDER.indexOf(id) - at;
               return (
                 <li key={id} className="weight-row" style={{ "--at": at }}>
-                  <div className="h-full bg-[#121414] px-4 sm:px-5 flex items-center gap-4">
+                  <div className="h-full bg-black/40 px-4 sm:px-5 flex items-center gap-4">
                     <span className="w-5 text-lg font-bold tabular-nums"><span className="sr-only">Rank </span>{at + 1}</span>
                     <div className="flex-1 min-w-0">
                       <p className="text-base font-semibold">
@@ -118,7 +118,7 @@ export default function WeightSlider() {
               : moved ? `${moved} of ${order.length} candidates changed place. Nobody's qualifications did.`
               : "The scores moved, but the order held."}
           </p>
-          <p className="mt-2 text-sm text-[#A3A8A6]">The candidates are invented.</p>
+          <p className="mt-2 text-sm text-[#B9BFBC]">The candidates are invented.</p>
         </div>
       </div>
     </section>

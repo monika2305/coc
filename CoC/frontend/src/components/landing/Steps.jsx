@@ -20,7 +20,7 @@ export default function Steps() {
           {STEPS.map(([title, text, who]) => (
             <li key={title} className="grid grid-cols-[1fr_auto] md:grid-cols-[1fr_1.4fr_5rem] gap-x-8 gap-y-2 py-6 border-t border-white/15 items-baseline">
               <h3 className="text-xl sm:text-2xl font-semibold">{title}</h3>
-              <p className="order-3 md:order-none col-span-2 md:col-span-1 text-[#A3A8A6] text-base leading-relaxed max-w-[52ch]">{text}</p>
+              <p className="order-3 md:order-none col-span-2 md:col-span-1 text-[#B9BFBC] text-base leading-relaxed max-w-[52ch]">{text}</p>
               <span className={`font-semibold md:text-right ${TONE[who]}`}>{who}</span>
             </li>
           ))}

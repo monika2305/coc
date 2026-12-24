@@ -44,25 +44,25 @@ export default function CheatTheLog() {
       <div className="max-w-6xl mx-auto grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] gap-x-16 gap-y-12">
         <div>
           <h2 className="heading">Now try to hide it.</h2>
-          <p className="mt-6 text-lg text-[#A3A8A6] leading-relaxed max-w-[40ch]">
+          <p className="mt-6 text-lg text-[#B9BFBC] leading-relaxed max-w-[40ch]">
             This is the audit log. Change a decision after the fact, then see if you can cover your tracks.
           </p>
         </div>
 
         <div>
-          <ol className="bg-[#121414] border border-white/15">
+          <ol className="bg-black/40 border border-white/15">
             {log.map((entry, i) => {
               const bad = broken?.at === i;
               const doubtful = broken && i > broken.at;
               return (
                 <li key={entry.time} className={`log-row ${i ? "border-t border-white/15" : ""} ${bad ? "bg-[#7A2419]" : ""}`}>
-                  <span className={`tabular-nums ${bad ? "" : "text-[#A3A8A6]"}`}>{entry.time}</span>
+                  <span className={`tabular-nums ${bad ? "" : "text-[#B9BFBC]"}`}>{entry.time}</span>
                   <span className={`min-w-0 transition-opacity ${doubtful ? "opacity-50" : ""}`}>
                     <span className="block text-lg">
                       {entry.what}
                       {entry.decision && <strong className="font-semibold"> {entry.decision.toLowerCase()}</strong>}
                     </span>
-                    <span className={`block text-base ${bad ? "" : "text-[#A3A8A6]"}`}>
+                    <span className={`block text-base ${bad ? "" : "text-[#B9BFBC]"}`}>
                       {entry.who}, seal <span className="font-mono text-sm">{short(entry.hash)}</span>
                     </span>
                   </span>

@@ -3,7 +3,11 @@
 // Real frosted glass scatters light, so each pixel samples the word at random
 // nearby points. How far it scatters is the frost: scrolling lowers it
 // everywhere, and wiping with the pointer lowers it along the stroke.
-import { VERTEX, buildProgram } from "./webgl";
+
+const VERTEX = `#version 300 es
+in vec2 at;
+out vec2 uv;
+void main() { uv = at * 0.5 + 0.5; gl_Position = vec4(at, 0.0, 1.0); }`;
 
 const FRAGMENT = `#version 300 es
 precision highp float;
@@ -59,8 +63,9 @@ void main() {
   vec3 light = mix(REJECTED * seen.r, NAME * seen.g, named);
 
   // The pane itself: a little grain and haze where it is still frosted.
+  // Clear glass is black, which the page blends away (see .hero-stage).
   float grain = hash(floor(px) + 7.0);
-  vec3 pane = vec3(0.030, 0.034, 0.033) + frost * (vec3(0.020, 0.024, 0.023) * patches + 0.022 * (grain - 0.35));
+  vec3 pane = frost * (vec3(0.012) + vec3(0.020, 0.024, 0.023) * patches + 0.022 * (grain - 0.35));
   light *= 1.0 + frost * (0.25 + 0.35 * (grain - 0.5));
   color = vec4(pane + light, 1.0);
 }`;
@@ -68,6 +73,26 @@ void main() {
 const FONT = '"Archivo", "Arial", sans-serif';
 const MAX_PIXELS = 2_200_000;
 const TRAIL = 160;
+
+function build(gl) {
+  const program = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+  gl.useProgram(program);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const at = gl.getAttribLocation(program, "at");
+  gl.enableVertexAttribArray(at);
+  gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  return program;
+}
 
 function texture(gl, unit, minFilter) {
   gl.activeTexture(gl.TEXTURE0 + unit);
@@ -131,14 +156,13 @@ function drawWords(canvas, portrait) {
  */
 export function startFrostedGlass(canvas, { onReady } = {}) {
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false });
-  const program = gl && buildProgram(gl, VERTEX, FRAGMENT);
+  const program = gl && build(gl);
   if (!program) return null;
 
   const uniform = (name) => gl.getUniformLocation(program, name);
   const at = { size: uniform("size"), progress: uniform("progress"), unit: uniform("unit") };
   gl.uniform1i(uniform("words"), 0);
   gl.uniform1i(uniform("wiped"), 1);
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
   texture(gl, 0, gl.LINEAR_MIPMAP_LINEAR);
   texture(gl, 1, gl.LINEAR);
 

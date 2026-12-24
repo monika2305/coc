@@ -43,7 +43,7 @@ export default function XRayToy() {
     <section id="decision-xray" className="scroll-mt-20 py-24 sm:py-32 px-6">
       <div className="max-w-6xl mx-auto">
         <h2 className="heading max-w-[20ch]">Change the name. Does the score move?</h2>
-        <p className="mt-4 text-lg text-[#A3A8A6] max-w-2xl leading-relaxed">
+        <p className="mt-4 text-lg text-[#B9BFBC] max-w-2xl leading-relaxed">
           Decision X-Ray swaps details that should not matter and scores the same person again. Try it on both screeners.
         </p>
 
@@ -61,14 +61,14 @@ export default function XRayToy() {
             </button>
           </div>
 
-          <div className="order-first lg:order-none bg-[#121414] p-5 sm:p-8 flex flex-col">
+          <div className="order-first lg:order-none bg-black/40 p-5 sm:p-8 flex flex-col">
             <dl className="grid grid-cols-2 gap-6">
               <div>
-                <dt className="text-base text-[#A3A8A6]">{START.name}, {START.college.toLowerCase()}</dt>
+                <dt className="text-base text-[#B9BFBC]">{START.name}, {START.college.toLowerCase()}</dt>
                 <dd className="mt-2 text-4xl sm:text-5xl font-bold tabular-nums">{before.toFixed(1)}</dd>
               </div>
               <div>
-                <dt className="text-base text-[#A3A8A6]">{person.name}, {person.college.toLowerCase()}</dt>
+                <dt className="text-base text-[#B9BFBC]">{person.name}, {person.college.toLowerCase()}</dt>
                 <dd className="mt-2 text-4xl sm:text-5xl font-bold tabular-nums">{after.toFixed(1)}</dd>
               </div>
             </dl>
@@ -85,7 +85,7 @@ export default function XRayToy() {
                 {swapped && !stable && `${label} moved the score by ${delta > 0 ? "+" : "\u2212"}${Math.abs(delta).toFixed(1)} points, with identical qualifications.`}
               </p>
             </div>
-            <p className="mt-5 text-sm text-[#A3A8A6]">
+            <p className="mt-5 text-sm text-[#B9BFBC]">
               The applicant and the biased screener are invented. The GlassBox score uses its real 50/30/20 formula.
             </p>
           </div>

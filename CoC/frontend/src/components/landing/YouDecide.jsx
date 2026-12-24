@@ -63,7 +63,7 @@ function Result({ choices, onReset }) {
       </p>
       <table className="mt-8 w-full text-left text-lg">
         <thead>
-          <tr className="text-base text-[#A3A8A6]">
+          <tr className="text-base text-[#B9BFBC]">
             <th scope="col" className="hidden sm:table-cell pb-3 font-normal">The twins</th>
             <th scope="col" className="pb-3 px-3 font-normal">{COMMUNITY}</th>
             <th scope="col" className="pb-3 px-3 font-normal">{ELITE}</th>
@@ -79,7 +79,7 @@ function Result({ choices, onReset }) {
           ))}
         </tbody>
       </table>
-      <p className="mt-6 text-base text-[#A3A8A6] leading-relaxed max-w-[62ch]">
+      <p className="mt-6 text-base text-[#B9BFBC] leading-relaxed max-w-[62ch]">
         Eight clicks prove nothing about you. The Override Auditor checks a recruiter&rsquo;s real decisions,
         and only flags a gap that chance would rarely explain.
       </p>
@@ -142,7 +142,7 @@ export default function YouDecide() {
       <div className="max-w-6xl mx-auto grid lg:grid-cols-[1fr_1.4fr] gap-x-16 gap-y-12">
         <div>
           <h2 className="heading">Your turn. You decide.</h2>
-          <p className="mt-6 text-lg text-[#A3A8A6] leading-relaxed max-w-[40ch]">
+          <p className="mt-6 text-lg text-[#B9BFBC] leading-relaxed max-w-[40ch]">
             Eight people want the same backend job. Select or reject each one, as quickly as you like. Then GlassBox looks at you.
           </p>
         </div>
@@ -166,7 +166,7 @@ export default function YouDecide() {
               <button onClick={() => choose(false)} className="decide-btn hover:bg-[#FF4533] hover:border-[#FF4533] hover:text-black">Reject</button>
               <button onClick={() => choose(true)} className="decide-btn hover:bg-[#7BD7A0] hover:border-[#7BD7A0] hover:text-black">Select</button>
             </div>
-            <p className="mt-4 text-base text-[#A3A8A6]">Or drag the card left to reject, right to select.</p>
+            <p className="mt-4 text-base text-[#B9BFBC]">Or drag the card left to reject, right to select.</p>
           </div>
         )}
       </div>

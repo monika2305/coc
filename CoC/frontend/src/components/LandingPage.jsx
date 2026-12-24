@@ -4,16 +4,25 @@ import XRayToy from "./landing/XRayToy";
 import WeightSlider from "./landing/WeightSlider";
 import YouDecide from "./landing/YouDecide";
 import CheatTheLog from "./landing/CheatTheLog";
-import GlassWall from "./landing/GlassWall";
 import Steps from "./landing/Steps";
 import BeforeAfter from "./landing/BeforeAfter";
+import useSectionColour from "./landing/useSectionColour";
 import "./landing/landing.css";
+
+// Dark enough for white text, and each one means something in the story.
+const BLACK = "#080909";
+const RED = "#43100a"; // rejected, or caught
+const BLUE = "#0c2f52"; // an X-ray
+const GREEN = "#0d3b2c"; // glass, and rules you can see through
+const PURPLE = "#35164f"; // undecided, between the red and the blue
 
 const SAMPLE_JOB = "/apply/GH-2026-001";
 
 export default function LandingPage({ onNavigate }) {
+  const page = useSectionColour();
+
   return (
-    <div className="landing">
+    <div ref={page} className="landing">
       <header className="landing-header px-6">
         <div className="max-w-6xl mx-auto h-16 flex items-center justify-between gap-6">
           <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="text-lg font-bold">GlassBox</button>
@@ -29,28 +38,25 @@ export default function LandingPage({ onNavigate }) {
       </header>
 
       <main>
-        <HeroReveal onNavigate={onNavigate} />
-        <div className="beyond">
-          <GlassWall />
-          <WhyRejected />
-          <XRayToy />
-          <WeightSlider />
-          <YouDecide />
-          <CheatTheLog />
-          <Steps />
-          <BeforeAfter />
+        <div data-colour={BLACK}><HeroReveal onNavigate={onNavigate} /></div>
+        <div data-colour={RED}><WhyRejected /></div>
+        <div data-colour={BLUE}><XRayToy /></div>
+        <div data-colour={GREEN}><WeightSlider /></div>
+        <div data-colour={PURPLE}><YouDecide /></div>
+        <div data-colour={RED}><CheatTheLog /></div>
+        <div data-colour={GREEN}><Steps /></div>
+        <div data-colour={BLACK}><BeforeAfter /></div>
 
-          <section aria-label="Try GlassBox" className="border-t border-white/15 grid md:grid-cols-2">
-            <button onClick={() => onNavigate("/hr")} className="side">
-              <span className="side-title">I&rsquo;m hiring</span>
-              <span className="side-text">Rank 20 sample candidates without seeing a single name.</span>
-            </button>
-            <button onClick={() => onNavigate(SAMPLE_JOB)} className="side border-t md:border-t-0 md:border-l border-white/15">
-              <span className="side-title">I&rsquo;m applying</span>
-              <span className="side-text">Apply for a sample backend role and see exactly how you scored.</span>
-            </button>
-          </section>
-        </div>
+        <section data-colour={BLACK} aria-label="Try GlassBox" className="border-t border-white/15 grid md:grid-cols-2">
+          <button onClick={() => onNavigate("/hr")} className="side">
+            <span className="side-title">I&rsquo;m hiring</span>
+            <span className="side-text">Rank 20 sample candidates without seeing a single name.</span>
+          </button>
+          <button onClick={() => onNavigate(SAMPLE_JOB)} className="side border-t md:border-t-0 md:border-l border-white/15">
+            <span className="side-title">I&rsquo;m applying</span>
+            <span className="side-text">Apply for a sample backend role and see exactly how you scored.</span>
+          </button>
+        </section>
       </main>
 
       <footer className="border-t border-white/15 px-6 py-8 text-sm text-[#A3A8A6]">

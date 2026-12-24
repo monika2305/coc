@@ -22,7 +22,7 @@ function Fix({ label, gain, checked, onChange }) {
     <label className="flex items-center gap-4 py-3.5 border-t border-white/15 cursor-pointer hover:bg-white/5">
       <input type="checkbox" checked={checked} onChange={onChange} className="w-5 h-5 shrink-0" style={{ accentColor: "#8FB8AA" }} />
       <span className="flex-1 text-lg">{label}</span>
-      <span className="tabular-nums text-[#A3A8A6]">+{gain.toFixed(1)}</span>
+      <span className="tabular-nums text-[#B9BFBC]">+{gain.toFixed(1)}</span>
     </label>
   );
 }
@@ -49,7 +49,7 @@ export default function WhyRejected() {
       <div className="max-w-6xl mx-auto grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] gap-x-16 gap-y-12">
         <div>
           <h2 className="heading">So, why?</h2>
-          <p className="mt-6 text-lg text-[#A3A8A6] leading-relaxed">
+          <p className="mt-6 text-lg text-[#B9BFBC] leading-relaxed">
             Your resume showed {FOUND.length} of the {REQUIRED} skills the job asks for. These are the gaps.
             Tick what you could truthfully have shown.
           </p>
@@ -69,7 +69,7 @@ export default function WhyRejected() {
             </p>
             <p className="mt-4 text-lg leading-relaxed">
               Ranked {ordinal(rank)} of {TOTAL}, with {score.toFixed(1)} points.{" "}
-              <span className="text-[#A3A8A6]">
+              <span className="text-[#B9BFBC]">
                 {recommended ? "A recruiter still makes the final call." : `The top ${RECOMMENDED} are recommended to the recruiter.`}
               </span>
             </p>
@@ -78,23 +78,23 @@ export default function WhyRejected() {
           <div className="why-chart" style={{ "--n": TOTAL }} aria-hidden="true">
             <div className="why-cut" style={{ "--at": RECOMMENDED }} />
             {bars.map((bar) => (
-              <div key={bar.id} className={`why-bar ${bar.id === "you" ? (recommended ? "bg-[#7BD7A0]" : "bg-[#FF4533]") : "bg-[#343A38]"}`}
+              <div key={bar.id} className={`why-bar ${bar.id === "you" ? (recommended ? "bg-[#7BD7A0]" : "bg-[#FF4533]") : "bg-white/20"}`}
                 style={{ "--at": bar.at, height: `${bar.score}%`, zIndex: bar.id === "you" ? 1 : 0 }} />
             ))}
           </div>
-          <div className="mt-3 grid text-base text-[#A3A8A6]" style={{ gridTemplateColumns: `${RECOMMENDED}fr ${TOTAL - RECOMMENDED}fr` }} aria-hidden="true">
+          <div className="mt-3 grid text-base text-[#B9BFBC]" style={{ gridTemplateColumns: `${RECOMMENDED}fr ${TOTAL - RECOMMENDED}fr` }} aria-hidden="true">
             <span>Top {RECOMMENDED}</span><span className="pl-2">Everyone else</span>
           </div>
 
           <dl className="mt-8 grid grid-cols-3 gap-4 border-t border-white/15 pt-5">
             {[["Evidence", evidence, WEIGHTS.evidence], ["Assessment", assessment, WEIGHTS.assessment], ["Experience", experience, WEIGHTS.experience]].map(([label, points, weight]) => (
               <div key={label}>
-                <dt className="text-base text-[#A3A8A6]">{label}</dt>
-                <dd className="mt-1 text-xl font-semibold tabular-nums">{points.toFixed(1)} <span className="text-base font-normal text-[#A3A8A6]">/ {weight * 100}</span></dd>
+                <dt className="text-base text-[#B9BFBC]">{label}</dt>
+                <dd className="mt-1 text-xl font-semibold tabular-nums">{points.toFixed(1)} <span className="text-base font-normal text-[#B9BFBC]">/ {weight * 100}</span></dd>
               </div>
             ))}
           </dl>
-          <p className="mt-6 text-sm text-[#A3A8A6]">The applicants are invented. The formula is the real one, and real applicants get this breakdown too.</p>
+          <p className="mt-6 text-sm text-[#B9BFBC]">The applicants are invented. The formula is the real one, and real applicants get this breakdown too.</p>
         </div>
       </div>
     </section>

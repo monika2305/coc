@@ -1,0 +1,62 @@
+.reveal-track {
+  --p: 0;
+  height: 220vh;
+}
+
+/* 80px is the sticky page header. */
+.reveal-stage {
+  position: sticky;
+  top: 80px;
+  min-height: calc(100vh - 80px);
+  display: flex;
+  align-items: center;
+  padding-block: 1.5rem;
+}
+
+.reveal-box {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.25rem;
+  background: #131c2e;
+  border: 1px solid rgb(148 197 253 / calc(0.12 + var(--p) * 0.35));
+}
+
+/* The box is fully clear at 60% of the scroll, leaving time to read it. */
+.reveal-content {
+  filter: blur(calc(max(0, 1 - var(--p) / 0.6) * 14px));
+}
+
+.reveal-frost {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgb(8 12 20 / 0.86);
+  opacity: calc(1 - var(--p) / 0.6);
+  pointer-events: none;
+}
+
+.reveal-principle {
+  opacity: clamp(0.12, (var(--p) - 0.35 - var(--i) * 0.17) * 8, 1);
+}
+
+/* Also unpinned on short phones, where the pinned hero would not fit. */
+@media (prefers-reduced-motion: reduce), (max-height: 700px) and (max-width: 1023px) {
+  .reveal-track {
+    height: auto;
+  }
+  .reveal-stage {
+    position: static;
+  }
+  .reveal-content {
+    filter: none;
+  }
+  .reveal-frost {
+    display: none;
+  }
+  .reveal-principle {
+    opacity: 1;
+  }
+}

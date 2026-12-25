@@ -2023,8 +2023,8 @@ export default function App() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                     <div>
-                      <label className="block text-xs font-medium text-ink mb-1">Full Name *</label>
-                      <input
+                      <label htmlFor="field-full-name" className="block text-xs font-medium text-ink mb-1">Full Name *</label>
+                      <input id="field-full-name"
                         type="text"
                         required
                         value={candidateName}
@@ -2034,8 +2034,8 @@ export default function App() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-ink mb-1">Email Address *</label>
-                      <input
+                      <label htmlFor="field-email-address" className="block text-xs font-medium text-ink mb-1">Email Address *</label>
+                      <input id="field-email-address"
                         type="email"
                         required
                         value={candidateEmail}
@@ -2045,8 +2045,8 @@ export default function App() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-ink mb-1">Phone Number (Optional)</label>
-                      <input
+                      <label htmlFor="field-phone-number-optional" className="block text-xs font-medium text-ink mb-1">Phone Number (Optional)</label>
+                      <input id="field-phone-number-optional"
                         type="tel"
                         value={candidatePhone}
                         onChange={(e) => setCandidatePhone(e.target.value)}
@@ -2055,8 +2055,8 @@ export default function App() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-ink mb-1">Location</label>
-                      <input
+                      <label htmlFor="field-location" className="block text-xs font-medium text-ink mb-1">Location</label>
+                      <input id="field-location"
                         type="text"
                         value={candidateLocation}
                         onChange={(e) => setCandidateLocation(e.target.value)}
@@ -2080,8 +2080,8 @@ export default function App() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-medium text-ink mb-1">Community Category</label>
-                        <select
+                        <label htmlFor="field-community-category" className="block text-xs font-medium text-ink mb-1">Community Category</label>
+                        <select id="field-community-category"
                           value={protCommunity}
                           onChange={(e) => setProtCommunity(e.target.value)}
                           className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
@@ -2097,8 +2097,8 @@ export default function App() {
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-ink mb-1">Community Certificate Reference</label>
-                        <input
+                        <label htmlFor="field-community-certificate-reference" className="block text-xs font-medium text-ink mb-1">Community Certificate Reference</label>
+                        <input id="field-community-certificate-reference"
                           type="text"
                           value={protCommunityRef}
                           onChange={(e) => setProtCommunityRef(e.target.value)}
@@ -2107,8 +2107,8 @@ export default function App() {
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-ink mb-1">Disability Status</label>
-                        <select
+                        <label htmlFor="field-disability-status" className="block text-xs font-medium text-ink mb-1">Disability Status</label>
+                        <select id="field-disability-status"
                           value={protDisabilityStatus}
                           onChange={(e) => setProtDisabilityStatus(e.target.value)}
                           className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
@@ -2120,8 +2120,8 @@ export default function App() {
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-ink mb-1">Disability Category</label>
-                        <input
+                        <label htmlFor="field-disability-category" className="block text-xs font-medium text-ink mb-1">Disability Category</label>
+                        <input id="field-disability-category"
                           type="text"
                           value={protDisabilityCategory}
                           onChange={(e) => setProtDisabilityCategory(e.target.value)}
@@ -2130,8 +2130,8 @@ export default function App() {
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-ink mb-1">Disability Percentage</label>
-                        <input
+                        <label htmlFor="field-disability-percentage" className="block text-xs font-medium text-ink mb-1">Disability Percentage</label>
+                        <input id="field-disability-percentage"
                           type="number"
                           min="0"
                           max="100"
@@ -2142,8 +2142,8 @@ export default function App() {
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-ink mb-1">UDID Certificate Reference</label>
-                        <input
+                        <label htmlFor="field-udid-certificate-reference" className="block text-xs font-medium text-ink mb-1">UDID Certificate Reference</label>
+                        <input id="field-udid-certificate-reference"
                           type="text"
                           value={protUdidRef}
                           onChange={(e) => setProtUdidRef(e.target.value)}
@@ -2154,8 +2154,8 @@ export default function App() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-ink mb-1">Accommodation Request</label>
-                      <textarea
+                      <label htmlFor="field-accommodation-request" className="block text-xs font-medium text-ink mb-1">Accommodation Request</label>
+                      <textarea id="field-accommodation-request"
                         rows={2}
                         value={protAccommodation}
                         onChange={(e) => setProtAccommodation(e.target.value)}
@@ -2179,7 +2179,7 @@ export default function App() {
                   </details>
 
                   <div>
-                    <label className="block text-xs font-semibold text-ink mb-1">Upload Resume</label>
+                    <p className="text-xs font-semibold text-ink mb-1">Upload Resume</p>
                     <div
                       onDragOver={(e) => e.preventDefault()}
                       onDrop={(e) => { e.preventDefault(); chooseResume(e.dataTransfer.files?.[0]); }}
@@ -2188,13 +2188,14 @@ export default function App() {
                       <div className="text-xs text-ink font-medium">
                         Drag &amp; drop your resume or
                       </div>
-                      <label className="cursor-pointer px-4 py-1.5 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-ink border border-line transition">
+                      <label className="cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-white px-4 py-1.5 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-ink border border-line transition">
                         Browse Files
                         <input
                           type="file"
                           accept=".pdf,.docx"
                           onChange={(e) => chooseResume(e.target.files?.[0])}
-                          className="hidden"
+                          aria-label="Upload your resume, PDF or Word"
+                          className="sr-only"
                         />
                       </label>
                       <div className="text-xs text-mute">PDF or Word (.docx) &bull; Max 5 MB</div>
@@ -2602,8 +2603,8 @@ export default function App() {
 
             <div className="bg-panel border border-line rounded-xl p-6 flex flex-col gap-4">
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">Job Title</label>
-                <input
+                <label htmlFor="field-job-title" className="block text-xs font-medium text-ink mb-1">Job Title</label>
+                <input id="field-job-title"
                   type="text"
                   value={jobTitle}
                   onChange={(e) => setJobTitle(e.target.value)}
@@ -2613,8 +2614,8 @@ export default function App() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">Job Description</label>
-                <textarea
+                <label htmlFor="field-job-description" className="block text-xs font-medium text-ink mb-1">Job Description</label>
+                <textarea id="field-job-description"
                   rows={8}
                   value={jobDescriptionText}
                   onChange={(e) => setJobDescriptionText(e.target.value)}
@@ -2674,7 +2675,7 @@ export default function App() {
                         className="text-xs px-2.5 py-1 rounded-md bg-panel text-soft border border-line flex items-center gap-1.5 font-medium"
                       >
                         <span>{s}</span>
-                        <button onClick={() => setRequiredSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
+                        <button aria-label={`Remove ${s}`} onClick={() => setRequiredSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
                           <X className="w-3 h-3" />
                         </button>
                       </span>
@@ -2684,6 +2685,7 @@ export default function App() {
                   <div className="flex items-center gap-2 mt-2">
                     <input
                       type="text"
+                      aria-label="Add a required skill"
                       value={newSkillInput}
                       onChange={(e) => setNewSkillInput(e.target.value)}
                       onKeyDown={(e) => {
@@ -2718,6 +2720,7 @@ export default function App() {
                       type="number"
                       step="0.5"
                       min="0"
+                      aria-label="Minimum experience in years"
                       value={minExperience}
                       onChange={(e) => setMinExperience(parseFloat(e.target.value) || 0)}
                       className="w-24 bg-panel border border-line rounded-lg px-3 py-1.5 text-xs text-ink tabular-nums font-bold"
@@ -2739,7 +2742,7 @@ export default function App() {
                         className="text-xs px-2.5 py-1 rounded-md bg-panel text-accent border border-line flex items-center gap-1.5 font-medium"
                       >
                         <span>{s}</span>
-                        <button onClick={() => setPreferredSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
+                        <button aria-label={`Remove ${s}`} onClick={() => setPreferredSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
                           <X className="w-3 h-3" />
                         </button>
                       </span>
@@ -2749,6 +2752,7 @@ export default function App() {
                   <div className="flex items-center gap-2 mt-2">
                     <input
                       type="text"
+                      aria-label="Add a preferred skill"
                       value={newPreferredSkillInput}
                       onChange={(e) => setNewPreferredSkillInput(e.target.value)}
                       onKeyDown={(e) => {
@@ -4561,8 +4565,8 @@ export default function App() {
 
             <div className="flex flex-col gap-4 text-xs">
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">Job Title</label>
-                <input
+                <label htmlFor="field-job-title-2" className="block text-xs font-medium text-ink mb-1">Job Title</label>
+                <input id="field-job-title-2"
                   type="text"
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
@@ -4585,6 +4589,7 @@ export default function App() {
                 </div>
                 <textarea
                   rows={6}
+                  aria-label="Job description"
                   value={editDesc}
                   onChange={(e) => setEditDesc(e.target.value)}
                   className="w-full bg-panel border border-line rounded-lg p-3 text-xs text-ink tabular-nums leading-relaxed focus:outline-none focus:border-accent"
@@ -4600,7 +4605,7 @@ export default function App() {
                     {editReqSkills.map((s) => (
                       <span key={s} className="text-xs px-2 py-0.5 rounded bg-panel text-soft border border-line flex items-center gap-1">
                         <span>{s}</span>
-                        <button onClick={() => setEditReqSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
+                        <button aria-label={`Remove ${s}`} onClick={() => setEditReqSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
                           <X className="w-2.5 h-2.5" />
                         </button>
                       </span>
@@ -4609,6 +4614,7 @@ export default function App() {
                   <div className="flex items-center gap-2 mt-2">
                     <input
                       type="text"
+                      aria-label="Add a required skill"
                       value={editNewReqSkill}
                       onChange={(e) => setEditNewReqSkill(e.target.value)}
                       onKeyDown={(e) => {
@@ -4643,7 +4649,7 @@ export default function App() {
                     {editPrefSkills.map((s) => (
                       <span key={s} className="text-xs px-2 py-0.5 rounded bg-panel text-accent border border-line flex items-center gap-1">
                         <span>{s}</span>
-                        <button onClick={() => setEditPrefSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
+                        <button aria-label={`Remove ${s}`} onClick={() => setEditPrefSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
                           <X className="w-2.5 h-2.5" />
                         </button>
                       </span>
@@ -4652,6 +4658,7 @@ export default function App() {
                   <div className="flex items-center gap-2 mt-2">
                     <input
                       type="text"
+                      aria-label="Add a preferred skill"
                       value={editNewPrefSkill}
                       onChange={(e) => setEditNewPrefSkill(e.target.value)}
                       onKeyDown={(e) => {
@@ -4680,8 +4687,8 @@ export default function App() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">Minimum Experience (Years)</label>
-                <input
+                <label htmlFor="field-minimum-experience-years" className="block text-xs font-medium text-ink mb-1">Minimum Experience (Years)</label>
+                <input id="field-minimum-experience-years"
                   type="number"
                   step="0.5"
                   value={editMinExp}
@@ -5350,10 +5357,10 @@ export default function App() {
                     </p>
 
                     <div>
-                      <label className="text-xs font-bold text-ink block mb-1">
+                      <label htmlFor="field-why-is-this-evidence-classification-inco" className="text-xs font-bold text-ink block mb-1">
                         Why is this evidence/classification incorrect?
                       </label>
-                      <input
+                      <input id="field-why-is-this-evidence-classification-inco"
                         type="text"
                         autoFocus
                         value={evidenceFeedbackComment}

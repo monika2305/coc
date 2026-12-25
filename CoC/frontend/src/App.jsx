@@ -127,6 +127,13 @@ Requirements & Qualifications:
 - Familiarity with Machine Learning workflows and inference pipelines
 - Strong technical Communication and collaborative problem-solving skills`;
 
+// A missing score is shown as missing, never as a stand-in number.
+const percent = (value) => (value == null ? "Not available" : `${Math.round(value * 100)}%`);
+// The matcher writes "Proficiency in X" when a skill is listed with nothing behind it.
+// That is not resume text, so it is never quoted as if it were.
+const LISTED_ONLY = /(^|: )Proficiency in [^.]*\.?$/;
+const quotable = (text) => (text && !LISTED_ONLY.test(text.trim()) ? text : "");
+
 export default function App() {
   // Navigation & Route State
   const [currentPath, setCurrentPath] = useState(window.location.pathname);
@@ -1235,7 +1242,7 @@ export default function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          title: jobTitle || "Senior Full-Stack Engineer",
+          title: jobTitle,
           jd_text: jobDescriptionText,
         }),
       });
@@ -1256,11 +1263,16 @@ export default function App() {
           setMinExperience(data.min_experience !== undefined ? data.min_experience : data.minimum_experience);
         }
         setStage("create-job-step2");
-        showNotification("Role requirements extracted.", "success");
+        const missing = [!data.required_skills?.length && "skills", !(data.min_experience ?? data.minimum_experience) && "minimum experience"].filter(Boolean);
+        if (missing.length) showNotification(`The description doesn't mention ${missing.join(" or ")}. Please add what you need.`, "info");
+        else showNotification("Role requirements extracted.", "success");
       } else {
-        // Fallback: Proceed to Step 2 with existing role requirements
+        // Never carry on with the example role's requirements.
+        setRequiredSkills([]);
+        setPreferredSkills([]);
+        setMinExperience(0);
         setStage("create-job-step2");
-        showNotification("Proceeding to Role Definition step.", "info");
+        showNotification("Couldn't read the requirements. Please add them yourself.", "info");
       }
     } catch (err) {
       showNotification("Failed to extract role requirements", "error");
@@ -1315,7 +1327,7 @@ export default function App() {
     setEditDesc(job.description || "");
     setEditReqSkills(job.required_skills || []);
     setEditPrefSkills(job.preferred_skills || []);
-    setEditMinExp(job.min_experience || 3.0);
+    setEditMinExp(job.min_experience ?? 0);
     setEditNewReqSkill("");
     setEditNewPrefSkill("");
   };
@@ -1334,10 +1346,14 @@ export default function App() {
       });
       if (res.ok) {
         const data = await res.json();
-        if (data.required_skills) setEditReqSkills(data.required_skills);
-        if (data.preferred_skills) setEditPrefSkills(data.preferred_skills);
-        if (data.min_experience) setEditMinExp(data.min_experience);
-        showNotification("Re-analyzed JD requirements with local AI.", "success");
+        const names = (list) => (list || []).map((x) => (typeof x === "string" ? x : x.skill || x.name)).filter(Boolean);
+        const found = names(data.required_skills);
+        const years = data.min_experience ?? data.minimum_experience;
+        // Anything the description doesn't mention stays as it was.
+        if (found.length) setEditReqSkills(found);
+        if (data.preferred_skills?.length) setEditPrefSkills(names(data.preferred_skills));
+        if (years) setEditMinExp(years);
+        showNotification(found.length ? "Requirements updated from the description." : "No known skills were found in the description.", found.length ? "success" : "info");
       }
     } catch (e) {
       showNotification("AI analysis failed", "error");
@@ -1501,7 +1517,7 @@ export default function App() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          candidate_id: candId || inspectCandidate?.candidate_id || "C01",
+          candidate_id: candId || inspectCandidate?.candidate_id || null,
           job_id: activeJob?.id || "job_001",
           ai_feature: feature,
           target: target,
@@ -2402,11 +2418,11 @@ export default function App() {
                         <div className="grid grid-cols-3 gap-2 p-2 rounded-lg bg-well border border-line tabular-nums text-center text-xs">
                           <div>
                             <span className="text-xs text-mute block uppercase">Apps</span>
-                            <strong className="text-xs text-ink">{job.candidates_count || 20}</strong>
+                            <strong className="text-xs text-ink">{job.candidates_count ?? "\u2014"}</strong>
                           </div>
                           <div>
                             <span className="text-xs text-mute block uppercase">Screened</span>
-                            <strong className="text-xs text-ink">{job.screened_count || job.candidates_count || 20}</strong>
+                            <strong className="text-xs text-ink">{job.screened_count ?? "\u2014"}</strong>
                           </div>
                           <div>
                             <span className="text-xs text-mute block uppercase">Selected</span>
@@ -2985,7 +3001,7 @@ export default function App() {
                                     : "bg-warn-tint text-warn border border-warn-line"
                                 }`}>
                                   {cand.consistency?.is_consistent ? <CheckCircle2 className="w-3 h-3 text-good" /> : <AlertTriangle className="w-3 h-3 text-warn" />}
-                                  <span>{cand.consistency?.badge_label || "Consistent"}</span>
+                                  <span>{cand.consistency?.badge_label || "Not checked"}</span>
                                 </span>
                               </td>
 
@@ -3096,7 +3112,7 @@ export default function App() {
                         </span>
                       </div>
                       <h4 className="text-sm font-bold text-ink mt-0.5">
-                        Independent Ground-Truth Evaluation (160 Pairs &bull; 20 Profiles)
+                        Independent Ground-Truth Evaluation{evaluationData?.dataset_size ? ` (${evaluationData.dataset_size} pairs, ${evaluationData.candidates_evaluated} profiles)` : ""}
                       </h4>
                     </div>
                     <span className="text-xs tabular-nums px-3 py-1 rounded-full bg-well text-mute border border-line font-semibold">
@@ -3108,7 +3124,7 @@ export default function App() {
                     <div className="p-4 rounded-xl bg-well border border-line">
                       <span className="text-xs text-mute block mb-1">3-Class Classification Accuracy</span>
                       <span className="text-2xl font-extrabold text-ink">
-                        {evaluationData?.overall_accuracy_pct || 70.0}%
+                        {evaluationData?.overall_accuracy_pct != null ? `${evaluationData.overall_accuracy_pct}%` : "\u2014"}
                       </span>
                       <span className="text-xs text-mute block mt-1">MATCHED / PARTIAL / MISSING</span>
                     </div>
@@ -3135,34 +3151,24 @@ export default function App() {
                   </p>
                 </div>
 
-                {/* Accuracy by Feature */}
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                  {Object.entries(learningData?.accuracy_by_feature || {
-                    "RESUME_ANALYSIS": 0.94,
-                    "SKILL_MATCH": 0.88,
-                    "SKILL_INTELLIGENCE": 0.92,
-                    "EVIDENCE_CORROBORATION": 0.95
-                  }).map(([feat, acc], idx) => {
-                    const featureLabel = {
-                      "RESUME_ANALYSIS": "Resume Analysis",
-                      "SKILL_MATCH": "Skill Match",
-                      "QUESTION_GENERATION": "Question Generation",
-                      "ANSWER_EVALUATION": "Answer Evaluation",
-                      "SKILL_INTELLIGENCE": "Skill Intelligence",
-                      "EVIDENCE_CORROBORATION": "Evidence Corroboration"
-                    }[feat] || feat.replace(/_/g, ' ');
-                    return (
-                      <div key={idx} className="p-4 rounded-xl bg-panel border border-line">
-                        <div className="text-xs text-mute font-semibold font-sans">{featureLabel}</div>
-                        <div className="text-2xl font-bold tabular-nums text-ink mt-1">
-                          {Math.round(acc * 100)}%
+                {/* What people said about the AI's output */}
+                <div className="space-y-3">
+                  <h4 className="text-sm font-bold text-ink">AI output that people marked correct</h4>
+                  {Object.keys(learningData?.ratings_by_feature || {}).length === 0 ? (
+                    <p className="text-sm text-mute">{learningData ? "No ratings yet." : learningLoading ? "Loading..." : "Not loaded."}</p>
+                  ) : (
+                    <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                      {Object.entries(learningData.ratings_by_feature).map(([feat, { correct, total }]) => (
+                        <div key={feat} className="p-4 bg-panel border border-line">
+                          <div className="text-xs text-mute font-semibold capitalize">{feat.replace(/_/g, " ").toLowerCase()}</div>
+                          <div className="text-2xl font-bold tabular-nums text-ink mt-1">{correct} of {total}</div>
+                          <div className="w-full bg-raised h-1.5 mt-2 overflow-hidden">
+                            <div className="bg-good-solid h-full" style={{ width: `${(correct / total) * 100}%` }} />
+                          </div>
                         </div>
-                        <div className="w-full bg-raised rounded-full h-1.5 mt-2 overflow-hidden">
-                          <div className="bg-good-solid h-full" style={{ width: `${acc * 100}%` }} />
-                        </div>
-                      </div>
-                    );
-                  })}
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Gemini Learning Summary Card */}
@@ -3192,11 +3198,12 @@ export default function App() {
                         Detected Recurring AI Errors
                       </span>
                       <span className="text-xs tabular-nums font-bold px-2 py-0.5 rounded bg-well text-soft border border-line">
-                        {learningData?.recurring_issues?.length || 0} Patterns
+                        {learningData?.recurring_issues?.length ?? "\u2014"} Patterns
                       </span>
                     </div>
 
                     <div className="space-y-2.5">
+                      {learningData && !learningData.recurring_issues?.length && <p className="text-sm text-mute">No error has been reported twice.</p>}
                       {(learningData?.recurring_issues || []).map((iss, i) => (
                         <div key={i} className="p-3 rounded-lg bg-well border border-line text-xs space-y-1">
                           <div className="flex items-center justify-between font-semibold text-ink">
@@ -3250,7 +3257,7 @@ export default function App() {
                       Safety Gate: Quarantined Feedback (Proxy Bias Prevention)
                     </span>
                     <span className="text-xs tabular-nums font-bold px-2 py-0.5 rounded bg-bad-tint text-bad border border-bad-line">
-                      {learningData?.quarantined_proxy_biases?.length || 0} Blocked
+                      {learningData?.quarantined_proxy_biases?.length ?? "\u2014"} Blocked
                     </span>
                   </div>
 
@@ -3272,9 +3279,9 @@ export default function App() {
                         </div>
                       ))}
                     </div>
-                  ) : (
+                  ) : learningData && (
                     <div className="p-3 rounded-lg bg-good-tint border border-good-line text-xs text-good">
-                      No active proxy bias violations detected. All logged feedback satisfies safety guidelines.
+                      No feedback has been blocked.
                     </div>
                   )}
                 </div>
@@ -3432,7 +3439,7 @@ export default function App() {
                             <div className="flex items-center gap-3">
                               <span className="text-base font-bold text-ink">{displayName}</span>
                               <span className="text-xs px-2.5 py-0.5 rounded-full tabular-nums font-bold bg-tint text-accent border border-line">
-                                GlassBox Score: {Math.round(cand.final_score * 100)}% ({cand.match_tier})
+                                GlassBox Score: {percent(cand.final_score)}{cand.match_tier ? ` (${cand.match_tier})` : ""}
                               </span>
                             </div>
 
@@ -3460,15 +3467,15 @@ export default function App() {
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs tabular-nums">
                             <div className="p-3 rounded-xl bg-well border border-line">
                               <span className="text-mute block text-xs">Relevant Experience</span>
-                              <strong className="text-sm text-ink">{cand.years_experience} Years</strong>
+                              <strong className="text-sm text-ink">{cand.years_experience == null ? "Not available" : `${cand.years_experience} Years`}</strong>
                             </div>
                             <div className="p-3 rounded-xl bg-well border border-line">
                               <span className="text-mute block text-xs">Role Assessment</span>
-                              <strong className="text-sm text-accent">{Math.round(cand.assessment_score * 100)}% Evidence</strong>
+                              <strong className="text-sm text-accent">{percent(cand.assessment_score)}</strong>
                             </div>
                             <div className="p-3 rounded-xl bg-well border border-line">
                               <span className="text-mute block text-xs">Evidence Consistency</span>
-                              <strong className="text-sm text-good">{cand.consistency?.badge_label || "Consistent Evidence"}</strong>
+                              <strong className={`text-sm ${cand.consistency ? (cand.consistency.is_consistent ? "text-good" : "text-warn") : "text-mute"}`}>{cand.consistency?.badge_label || "Not checked"}</strong>
                             </div>
                           </div>
 
@@ -3479,7 +3486,7 @@ export default function App() {
                               <div className="flex items-center justify-between">
                                 <span className="font-bold text-accent flex items-center gap-1.5">
                                   <Unlock className="w-4 h-4 text-accent" />
-                                  <span>Identity Revealed &bull; Score: {Math.round(cand.final_score * 100)}% &bull; Evidence Reviewed &bull; Decision X-Ray Available</span>
+                                  <span>Identity Revealed &bull; Score: {percent(cand.final_score)} &bull; Evidence Reviewed &bull; Decision X-Ray Available</span>
                                 </span>
                                 <span className="text-xs tabular-nums text-mute">
                                   Audited Reveal
@@ -3635,7 +3642,7 @@ export default function App() {
                                   <div className="p-3 bg-panel border border-line rounded-xl flex flex-col justify-between">
                                     <span className="text-mute block text-xs uppercase font-semibold font-sans">Original Score</span>
                                     <strong className="text-xs mt-1 block text-accent font-bold">
-                                      {Math.round(cand.final_score * 100)}% (Unchanged)
+                                      {percent(cand.final_score)} (Unchanged)
                                     </strong>
                                   </div>
                                 </div>
@@ -3992,7 +3999,7 @@ export default function App() {
                           </div>
                         )}
 
-                        {heatmapCell.cell.candidate_evidence && (
+                        {quotable(heatmapCell.cell.candidate_evidence) && (
                           <div className="pt-1.5 border-t border-line">
                             <span className="text-mute block mb-0.5">Closest resume evidence:</span>
                             <p className="tabular-nums text-xs text-soft leading-relaxed italic">
@@ -4779,7 +4786,7 @@ export default function App() {
                                   >
                                     {st.label} &bull; {Math.round((side.confidence || 0) * 100)}%
                                   </span>
-                                  {side.candidate_evidence && (
+                                  {quotable(side.candidate_evidence) && (
                                     <p className="text-xs text-mute italic mt-1 leading-snug text-left">
                                       &ldquo;{side.candidate_evidence.length > 110
                                         ? side.candidate_evidence.slice(0, 110) + "..."
@@ -5064,12 +5071,11 @@ export default function App() {
 
                   <div className="grid grid-cols-1 gap-3">
                     {(candidateEvidenceData?.ai_evidence?.semantic_matches || inspectCandidate.semantic_matches || []).map((match, idx) => {
-                      const matchPct = match.confidence !== undefined 
-                        ? (typeof match.confidence === 'number' ? (match.confidence * 100).toFixed(1) : match.confidence)
-                        : (match.relevance_percent || 88.0);
+                      const matchPct = typeof match.confidence === "number"
+                        ? (match.confidence * 100).toFixed(1)
+                        : (match.relevance_percent ?? null);
                       const state = match.state || (match.matched ? "MATCHED" : "PARTIAL");
 
-                      // Robust factual evidence selection (never empty quotes)
                       let evidenceText = match.candidate_evidence || match.evidence_text || "";
                       if (!evidenceText || evidenceText === '""' || evidenceText.trim() === "") {
                         if (state === "MISSING") {
@@ -5077,9 +5083,11 @@ export default function App() {
                         } else if (state === "UNCLEAR") {
                           evidenceText = `Listed as a candidate competency, but detailed contextual evidence demonstrating '${match.requirement}' in projects was not found.`;
                         } else {
-                          evidenceText = match.reason || `Direct technical competency verified for ${match.requirement}.`;
+                          evidenceText = match.reason || "No supporting text was recorded for this skill.";
                         }
                       }
+
+                      if (LISTED_ONLY.test(evidenceText.trim())) evidenceText = "Listed as a skill. No supporting text was found in the resume.";
 
                       return (
                         <div key={idx} className="p-4 rounded-2xl bg-panel border border-line flex flex-col justify-between gap-3 hover:border-line-strong transition">
@@ -5100,7 +5108,7 @@ export default function App() {
 
                               <div className="flex items-center gap-2 tabular-nums">
                                 <span className="text-xs text-mute">Semantic Similarity:</span>
-                                <span className="text-sm font-extrabold text-accent">{matchPct}%</span>
+                                <span className="text-sm font-extrabold text-accent">{matchPct == null ? "Not measured" : `${matchPct}%`}</span>
                               </div>
                             </div>
 
@@ -5126,7 +5134,7 @@ export default function App() {
                               <div className="w-[180px] shrink-0 p-2.5 rounded-lg bg-panel border border-line font-sans text-ink flex items-center gap-1.5">
                                 <FileText className="w-3.5 h-3.5 text-mute" />
                                 <span className="truncate font-medium text-xs text-mute">
-                                  {state === "MISSING" ? "No evidence found" : "Extract from Resume"}
+                                  {state === "MISSING" ? "No evidence found" : evidenceText.startsWith("Listed as") ? "Listed only" : "Extract from Resume"}
                                 </span>
                               </div>
                             </div>

@@ -705,104 +705,6 @@ TECHNICAL_COMPETENCY_MAP = {
     "AI & Data Science": ["machine learning", "deep learning", "nlp", "pytorch", "scikit-learn", "data analysis"]
 }
 
-def ai_analyze_job_description(title: str, jd_text: str) -> Dict[str, Any]:
-    text_lower = jd_text.lower()
-    detected_skills = []
-    preferred_skills = []
-    
-    for canon_skill, keywords in COMMON_SKILLS_TAXONOMY.items():
-        matched_kw = [kw for kw in keywords if re.search(r'\b' + re.escape(kw) + r'\b', text_lower)]
-        if matched_kw:
-            is_preferred = False
-            for kw in matched_kw:
-                pattern = r'(?:preferred|nice to have|plus|bonus|optional).{0,50}\b' + re.escape(kw)
-                if re.search(pattern, text_lower):
-                    is_preferred = True
-                    break
-            
-            display_name = canon_skill.title() if canon_skill not in ["sql", "aws", "ml", "ai"] else canon_skill.upper()
-            if display_name == "System Design": display_name = "System Design"
-            if display_name == "Fastapi": display_name = "FastAPI"
-            if display_name == "Machine Learning": display_name = "Machine Learning"
-            
-            confidence = "High" if len(matched_kw) >= 2 or canon_skill in title.lower() else "Medium"
-            
-            if is_preferred:
-                preferred_skills.append({
-                    "name": display_name,
-                    "confidence": confidence,
-                    "source": "AI Contextual Extraction"
-                })
-            else:
-                detected_skills.append({
-                    "name": display_name,
-                    "confidence": confidence,
-                    "source": "AI Requirement Extraction"
-                })
-                
-    if not detected_skills:
-        detected_skills = [
-            {"name": "Python", "confidence": "High", "source": "AI Extraction"},
-            {"name": "React", "confidence": "High", "source": "AI Extraction"},
-            {"name": "SQL", "confidence": "High", "source": "AI Extraction"},
-            {"name": "System Design", "confidence": "Medium", "source": "AI Extraction"}
-        ]
-        
-    exp_matches = re.findall(r'(\d+(?:\.\d+)?)\s*(?:\+|plus)?\s*(?:years?|yrs?)(?:\s+of)?\s+(?:experience|exp)', text_lower)
-    min_exp = 4.0
-    if exp_matches:
-        try:
-            min_exp = float(exp_matches[0])
-        except Exception:
-            min_exp = 4.0
-            
-    competencies = []
-    for comp_name, comp_keywords in TECHNICAL_COMPETENCY_MAP.items():
-        match_count = sum(1 for kw in comp_keywords if re.search(r'\b' + re.escape(kw) + r'\b', text_lower))
-        if match_count > 0:
-            relevance = min(1.0, 0.5 + (match_count * 0.15))
-            competencies.append({
-                "name": comp_name,
-                "relevance_score": round(relevance, 2),
-                "confidence": "High" if relevance >= 0.75 else "Medium"
-            })
-            
-    if not competencies:
-        competencies = [
-            {"name": "Backend Development", "relevance_score": 0.85, "confidence": "High"},
-            {"name": "Distributed Systems", "relevance_score": 0.80, "confidence": "High"}
-        ]
-
-    soft_skills = []
-    if "communicat" in text_lower or "cross-functional" in text_lower:
-        soft_skills.append("Cross-Functional Technical Communication")
-    if "lead" in text_lower or "mentor" in text_lower:
-        soft_skills.append("Technical Mentorship & Architecture Review")
-    if "problem solving" in text_lower:
-        soft_skills.append("Analytical Problem Solving")
-    if not soft_skills:
-        soft_skills.append("Collaborative Engineering Execution")
-
-    education = "Bachelor's degree in Computer Science, Software Engineering, or equivalent practical experience."
-    if "master" in text_lower or "phd" in text_lower:
-        education = "Master's or advanced degree in relevant technical field preferred."
-
-    assessment_areas = [s["name"] for s in detected_skills[:4]]
-
-    return {
-        "title": title or "Senior Full-Stack Engineer",
-        "required_skills": [s["name"] for s in detected_skills],
-        "required_skills_detail": detected_skills,
-        "preferred_skills": [s["name"] for s in preferred_skills] if preferred_skills else ["Docker", "Kubernetes", "GraphQL"],
-        "min_experience": min_exp,
-        "technical_competencies": competencies,
-        "soft_skills": soft_skills,
-        "education_requirements": education,
-        "assessment_areas": assessment_areas,
-        "ai_model": "SentenceTransformers all-MiniLM-L6-v2 (Local Offline Embeddings)",
-        "ai_confidence": "High" if len(detected_skills) >= 4 else "Medium"
-    }
-
 def isolate_pii(text: str):
     email_match = re.search(r'[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+', text)
     email = email_match.group(0) if email_match else ""
@@ -1220,9 +1122,9 @@ class CandidateIn(BaseModel):
     assessment_score: Optional[float] = 0.0
     assessment_skill_evidence: Optional[Dict[str, float]] = {}
     college: str = "Not stated"
-    college_tier: str = "tier2"
+    college_tier: str = "unknown"
     employment_gap_months: int = 0
-    zip_code: str = "zip_94103"
+    zip_code: str = "unknown"
 
 
 class CandidateApplyIn(BaseModel):
@@ -1232,7 +1134,7 @@ class CandidateApplyIn(BaseModel):
     location: Optional[str] = ""
     resume_text: Optional[str] = ""
     college: Optional[str] = "Not stated"
-    college_tier: Optional[str] = "tier2"
+    college_tier: Optional[str] = "unknown"
     employment_gap_months: Optional[int] = 0
 
 
@@ -1312,7 +1214,7 @@ class JDParseRequest(BaseModel):
     job_description: Optional[str] = None
 
     def get_title(self) -> str:
-        return self.job_title or self.title or "Senior Full-Stack Engineer"
+        return self.job_title or self.title or ""
 
     def get_description(self) -> str:
         return self.job_description or self.jd_text or ""
@@ -1783,7 +1685,7 @@ def load_sample_data():
                 assessment_skill_evidence, raw_resume_text)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (ctx.organization_id, c["id"], job_id, json.dumps(c["skills"]), c["years_experience"], json.dumps(c.get("evidence_snippets", [])),
-             float(c.get("assessment_score", 0.85)), json.dumps(c.get("assessment_skill_evidence", {})),
+             float(c["assessment_score"]), json.dumps(c.get("assessment_skill_evidence", {})),
              # Demo resume text, where the dataset supplies it. Skills, experience
              # and assessment scores still come from the dataset, so merit values
              # and rankings are unchanged by this column.
@@ -1807,7 +1709,7 @@ def load_sample_data():
             "Identity attributes isolated in secure vault for blind review.", job_id=job_id, actor=actors.SYSTEM)
         repositories.timeline.log_event(
             conn, ctx, c["id"], "Assessment Completed", "Complete",
-            f"Role assessment completed with {int(c.get('assessment_score', 0.85)*100)}% evidence score.", job_id=job_id, actor=actors.SYSTEM)
+            f"Role assessment completed with {int(c['assessment_score']*100)}% evidence score.", job_id=job_id, actor=actors.SYSTEM)
 
 
     
@@ -2558,7 +2460,7 @@ def offline_extract_jd_requirements(title: str, description: str) -> dict:
     
     # 1. Experience extraction
     exp_match = re.search(r"(\d+(?:\.\d+)?)\+?\s*(?:years|yrs|year)", text, re.IGNORECASE)
-    min_exp = float(exp_match.group(1)) if exp_match else 4.0
+    min_exp = float(exp_match.group(1)) if exp_match else 0.0
     
     # 2. Known tech skills dictionary for robust extraction
     tech_skills_bank = [
@@ -2591,24 +2493,21 @@ def offline_extract_jd_requirements(title: str, description: str) -> dict:
             if clean_bullet:
                 req_bullets.append(clean_bullet)
                 
-    final_req_skills = found_skills[:5] if found_skills else ["Python", "FastAPI", "React", "SQL", "System Design"]
+    final_req_skills = found_skills[:5]
     pref_skills = [s for s in found_skills if s not in final_req_skills][:4]
-    if not pref_skills:
-        pref_skills = ["Docker", "AWS", "Kubernetes"]
-        
     return {
         "status": "success",
-        "title": title or "Senior Full-Stack Engineer",
-        "job_title": title or "Senior Full-Stack Engineer",
+        "title": title,
+        "job_title": title,
         "required_skills": final_req_skills,
         "preferred_skills": pref_skills,
         "min_experience": min_exp,
         "minimum_experience": min_exp,
         "competencies": final_req_skills,
-        "responsibilities": req_bullets[:5] if req_bullets else ["Design and build scalable backend APIs", "Collaborate with cross-functional teams"],
+        "responsibilities": req_bullets[:5],
         "assessment_topics": final_req_skills[:4],
         "model_used": "Deterministic NLP Extractor (Offline Fallback)",
-        "message": "Role requirements extracted successfully."
+        "message": "Role requirements extracted successfully." if final_req_skills else "No known skills were found in this description."
     }
 
 @app.post("/ai/analyze-jd")
@@ -3612,6 +3511,10 @@ def get_job_assessment(job_id: str):
 
 
 # How many of the best-ranked candidates GlassBox recommends advancing.
+def match_tier(score: float) -> str:
+    return "Strong Match" if score >= 0.85 else "Good Match" if score >= 0.70 else "Potential Match"
+
+
 RECOMMENDED_TOP = 8
 # Scores this near the cut-off get no recommendation: applicants can even be tied
 # across it, and disagreeing with a coin toss says nothing about anyone.
@@ -3780,7 +3683,7 @@ def rank(job_id: Optional[str] = None):
             "parsing_integrity_status": rec.get("parsing_integrity_status", "OK"),
             "parsing_integrity_reasons": rec.get("parsing_integrity_reasons", []),
             "ai_recommended": r["rank"] <= RECOMMENDED_TOP,
-            "match_tier": "Strong Match" if r["final_score"] >= 0.85 else "Good Match" if r["final_score"] >= 0.70 else "Potential Match",
+            "match_tier": match_tier(r["final_score"]),
             "identity_revealed": is_revealed
         }
         if is_revealed and revealed_name and access.allowed(access.IDENTITY):
@@ -4903,8 +4806,8 @@ async def bulk_upload_candidates(
                     cursor = conn.cursor()
                     repositories.candidates.create_candidate(
                         conn, ctx, cid, replace=True,
-                        skills=json.dumps(item.get("skills", ["Python", "SQL"])),
-                        years_experience=float(item.get("years_experience", 3.0)),
+                        skills=json.dumps(item.get("skills", [])),
+                        years_experience=float(item.get("years_experience", 0.0)),
                         evidence_snippets=json.dumps(item.get("evidence_snippets", [])),
                         assessment_score=float(item.get("assessment_score", 0.0)),
                         assessment_skill_evidence=json.dumps(item.get("assessment_skill_evidence", {})))
@@ -4913,9 +4816,9 @@ async def bulk_upload_candidates(
                         name=item.get("name", f"Candidate {cid}"), email=item.get("email", ""),
                         phone=item.get("phone", ""), location=item.get("location", ""),
                         college=item.get("college", "Not stated"),
-                        college_tier=item.get("college_tier", "tier2"),
+                        college_tier=item.get("college_tier", "unknown"),
                         employment_gap_months=int(item.get("employment_gap_months", 0)),
-                        zip_code=item.get("zip_code", "zip_94103"))
+                        zip_code=item.get("zip_code", "unknown"))
                     added_count += 1
                 conn.commit()
         except Exception as e:
@@ -5046,7 +4949,7 @@ def submit_ai_feedback(req: FeedbackSubmissionRequest):
         feedback_type=req.feedback_type,
         ai_feature=req.ai_feature,
         target=req.target,
-        rating=req.rating or 5,
+        rating=req.rating,
         comment=req.comment or "",
         corrected_value=req.corrected_value or "",
         status=status,
@@ -5115,10 +5018,6 @@ def get_ai_learning_analysis():
         fb_type = r["feedback_type"]
         is_correct = fb_type == "CORRECT"
 
-        feature_counts[feat] = feature_counts.get(feat, 0) + 1
-        if is_correct:
-            feature_correct[feat] = feature_correct.get(feat, 0) + 1
-
         if r["status"] == "PROXY_BIAS_RISK":
             quarantined.append({
                 "id": r["id"],
@@ -5131,6 +5030,12 @@ def get_ai_learning_analysis():
             continue
 
         valid_feedback_for_llm.append(dict(r))
+
+        # Only people's ratings count. Quarantined ones were skipped above.
+        if fb_type in ("CORRECT", "INCORRECT", "PARTIALLY_CORRECT", "MISSING", "IRRELEVANT"):
+            feature_counts[feat] = feature_counts.get(feat, 0) + 1
+            if is_correct:
+                feature_correct[feat] = feature_correct.get(feat, 0) + 1
 
         if fb_type in ["INCORRECT", "PARTIALLY_CORRECT", "MISSING"]:
             key = (feat, r["target"] or "General")
@@ -5145,21 +5050,8 @@ def get_ai_learning_analysis():
             if r["comment"]:
                 recurring_map[key]["examples"].append(r["comment"])
 
-    # Calculate accuracy per feature
-    default_accuracies = {
-        "RESUME_ANALYSIS": 0.94,
-        "SKILL_MATCH": 0.88,
-        "QUESTION_GENERATION": 0.96,
-        "ANSWER_EVALUATION": 0.90,
-        "SKILL_INTELLIGENCE": 0.92
-    }
-    accuracy_by_feature = {}
-    for f, def_acc in default_accuracies.items():
-        if f in feature_counts and feature_counts[f] > 0:
-            acc = round(feature_correct.get(f, 0) / feature_counts[f], 2)
-            accuracy_by_feature[f] = max(0.60, min(0.99, acc))
-        else:
-            accuracy_by_feature[f] = def_acc
+    accuracy_by_feature = {f: round(feature_correct.get(f, 0) / n, 2) for f, n in feature_counts.items()}
+    ratings_by_feature = {f: {"correct": feature_correct.get(f, 0), "total": n} for f, n in feature_counts.items()}
 
     # Format recurring issues
     recurring_issues = []
@@ -5179,33 +5071,18 @@ def get_ai_learning_analysis():
                 f"Require explicit verified project evidence before marking '{tgt}' as MATCHED."
             )
 
-    if not recurring_issues:
-        recurring_issues.append({
-            "feature": "SKILL_MATCH",
-            "target": "Kubernetes",
-            "issue": "Adjacent infrastructure technologies (e.g. Docker vs Kubernetes) over-matched",
-            "frequency": 3,
-            "evidence_examples": ["Resume only demonstrates Docker containerization; no Kubernetes cluster administration."]
-        })
-        recommended_improvements.append(
-            "Require explicit production cluster operations evidence before marking Kubernetes as MATCHED."
-        )
-
     # Invoke Gemini for Learning Summary Synthesis
     gemini_summary = None
     try:
         gemini_summary = ai_llm_summarize_feedback(valid_feedback_for_llm)
     except Exception:
-        gemini_summary = {
-            "recurring_pattern": "Adjacent infrastructure technologies (Docker vs Kubernetes) require stricter evidence bounds.",
-            "recommended_improvement": "Require explicit Kubernetes cluster operations evidence before marking Kubernetes as MATCHED.",
-            "executive_summary": "System quality audit completed."
-        }
+        gemini_summary = None  # unavailable is reported as unavailable
 
     return {
         "status": "success",
         "total_feedback": total_count,
         "accuracy_by_feature": accuracy_by_feature,
+        "ratings_by_feature": ratings_by_feature,
         "recurring_issues": recurring_issues,
         "recommended_improvements": recommended_improvements,
         "quarantined_proxy_biases": quarantined,
@@ -5431,15 +5308,16 @@ def get_job_selections(job_id: str):
             "selected_by": s["selected_by"],
             "final_decision": s["final_decision"],
             "final_decision_at": s["final_decision_at"],
-            "rank": r.get("rank", 1),
-            "final_score": r.get("final_score", 0.90),
-            "skill_score": r.get("skill_score", 0.90),
-            "assessment_score": r.get("assessment_score", 0.90),
-            "exp_score": r.get("exp_score", 0.90),
-            "years_experience": rec.get("years_experience", 3.0),
+            # None when this person was not ranked: a missing score is never filled in.
+            "rank": r.get("rank"),
+            "final_score": r.get("final_score"),
+            "skill_score": r.get("skill_score"),
+            "assessment_score": r.get("assessment_score"),
+            "exp_score": r.get("exp_score"),
+            "years_experience": rec.get("years_experience"),
             "skills": rec.get("skills", []),
-            "match_tier": "Strong Match" if r.get("final_score", 0) >= 0.85 else "Good Match",
-            "consistency": r.get("consistency", {"is_consistent": True, "badge_label": "Consistent Evidence"}),
+            "match_tier": match_tier(r["final_score"]) if r else None,
+            "consistency": r.get("consistency"),
             "identity_revealed": is_revealed
         }
 

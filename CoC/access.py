@@ -66,6 +66,7 @@ _TABLE = {
         GET  /xray/{candidate_id}
         POST /xray/{candidate_id}
         GET  /candidate/{candidate_id}/evidence
+        GET  /candidate/{candidate_id}/evidence-sources
         GET  /candidate/{candidate_id}/timeline
         GET  /candidate/{candidate_id}/conflicts
         GET  /candidate/{candidate_id}/stability-audit

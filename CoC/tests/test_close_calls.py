@@ -217,5 +217,38 @@ check("F5 moving them on adds nothing twice", set_status(S, "FINAL_INTERVIEW").s
 check("F6 a made-up status is refused", set_status(S, "HIRED").status_code == 422)
 check("F7 the log is intact", hr.get("/audit-ledger/verify").json()["intact"])
 
+print("== G. undoing a decision")
+COUNTS = ("total_decisions", "total_agreements", "total_overrides", "total_close_calls")
+
+
+def counts():
+    d = hr.get("/identity-audit").json()
+    return [d[k] for k in COUNTS], d["total_withdrawn_decisions"], d["total_replaced_decisions"]
+
+
+P = next(r for r in ranked[:8] if not about(r["candidate_id"]))["candidate_id"]
+start = counts()
+toggle(P)
+during = counts()
+toggle(P)
+after = counts()
+check("G1 selecting counts one decision", during[0][0] == start[0][0] + 1, (start, during))
+check("G2 undoing it takes that decision out of every count", after[0] == start[0] and after[2] == start[2], (start, after))
+check("G3 and says one was undone, so nothing is hidden", after[1] == start[1] + 1 and len(about(P)) == 1, after)
+entry = next(c for c in hr.get("/job/job_001/audit-report/preview").json()["candidates"] if c["candidate_id"] == P)["overrides"]
+check("G4 the report marks it undone, not replaced", [(o["withdrawn"], o["replaced"]) for o in entry] == [(True, False)], entry)
+toggle(P)
+check("G5 selecting again records a new decision", counts()[0][0] == start[0][0] + 1 and len(about(P)) == 2, counts())
+conn = api.get_conn()
+conn.execute("INSERT INTO override_events (organization_id, candidate_id, job_id, ai_rank, ai_recommended, "
+             "recruiter_decision, proxy_group) VALUES ('org_b', ?, 'job_001', 1, 1, 1, 'x')", (P,))
+conn.commit()
+toggle(P)
+left = conn.execute("SELECT withdrawn FROM override_events WHERE organization_id = 'org_b' AND candidate_id = ? "
+                    "ORDER BY row_id DESC", (P,)).fetchone()["withdrawn"]
+conn.close()
+check("G6 another organization's decision is not undone", left == 0 and counts()[0] == start[0], left)
+check("G7 the log is still intact", hr.get("/audit-ledger/verify").json()["intact"])
+
 print("\n%d checks, %d failed" % (checks, failures))
 sys.exit(1 if failures else 0)

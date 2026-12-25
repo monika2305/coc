@@ -19,8 +19,20 @@ from .base import require_org
 
 # One person is one observation: deciding on them again replaces the earlier
 # decision in every statistic. The earlier one stays in the table and the ledger.
+# If the latest was undone, nobody holds a decision on that person, so none counts.
 _LATEST = ("row_id IN (SELECT MAX(row_id) FROM override_events"
-           " GROUP BY organization_id, job_id, candidate_id)")
+           " GROUP BY organization_id, job_id, candidate_id) AND withdrawn = 0")
+
+
+def withdraw_latest(conn, ctx, job_id, candidate_id) -> int:
+    """Mark the latest decision on someone as undone. It stays in the history."""
+    org_id = require_org(ctx)
+    return conn.execute(
+        """UPDATE override_events SET withdrawn = 1
+           WHERE organization_id = ? AND row_id = (
+               SELECT MAX(row_id) FROM override_events
+               WHERE organization_id = ? AND job_id = ? AND candidate_id = ?)""",
+        (org_id, org_id, job_id, candidate_id)).rowcount
 
 
 def insert_event(conn, ctx, *, candidate_id, ai_rank, ai_recommended, recruiter_decision,

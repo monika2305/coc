@@ -4215,9 +4215,10 @@ export default function App() {
                     </div>
                   </div>
                 </div>
-                {identityAudit?.total_replaced_decisions > 0 && (
+                {(identityAudit?.total_replaced_decisions > 0 || identityAudit?.total_withdrawn_decisions > 0) && (
                   <p className="text-sm text-mute">
-                    Only the latest decision on each person is counted. Earlier decisions replaced: {identityAudit.total_replaced_decisions}. They stay in the audit log.
+                    Only the latest decision on each person is counted. Not counted:{" "}
+                    {identityAudit.total_replaced_decisions} replaced by a later decision, {identityAudit.total_withdrawn_decisions} undone by deselecting. They stay in the audit log.
                   </p>
                 )}
 

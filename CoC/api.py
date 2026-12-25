@@ -1339,13 +1339,10 @@ class SelectionStatusRequest(BaseModel):
     final_decision: Optional[str] = None
 
 class OverrideIn(BaseModel):
+    """Only what the recruiter decided and why. The server looks up the rest."""
     candidate_id: str
-    ai_rank: int
-    ai_recommended: bool
     recruiter_decision: bool
-    proxy_group: str = "no_gap"
-    reason: Optional[str] = ""
-    revealed_at_decision: Optional[bool] = False
+    reason: Optional[str] = Field("", max_length=1000)
 
 
 class OverrideAuditRequest(BaseModel):
@@ -3630,16 +3627,34 @@ def close_call_ids(ranked) -> set:
     return {r["candidate_id"] for r in ranked if abs(r["final_score"] - cutoff) <= CLOSE_CALL_MARGIN + 1e-9}
 
 
-def is_close_call(candidate_id: str) -> bool:
-    """Worked out here from the real ranking, never taken from the browser."""
+def decision_facts(candidate_id: str) -> Dict[str, Any]:
+    """What was true about a candidate when a decision was made.
+
+    Worked out from the database and the real ranking. If the browser supplied
+    any of it, false values could skew the Override Auditor's bias test.
+    """
     conn = get_conn()
-    row = repositories.candidates.get_candidate(conn, default_org_context(), candidate_id)
+    ctx = default_org_context()
+    row = repositories.candidates.get_candidate(conn, ctx, candidate_id)
+    if not row:
+        conn.close()
+        raise HTTPException(404, f"Candidate {candidate_id} not found.")
+    job = find_job_row(conn, row["job_id"])
+    identity = repositories.candidates.get_candidate_identity(conn, ctx, candidate_id)
     conn.close()
-    jd = load_jd_for_job(row["job_id"]) if row else None
+    jd = load_jd_for_job(row["job_id"])
     if not jd:
-        return False
-    return candidate_id in close_call_ids(
-        rank_candidates(load_candidates_from_db(row["job_id"]), jd, load_evaluation_criteria()))
+        raise HTTPException(409, "This role has no requirements to rank candidates against.")
+    ranked = rank_candidates(load_candidates_from_db(row["job_id"]), jd, load_evaluation_criteria())
+    rank = next(r["rank"] for r in ranked if r["candidate_id"] == candidate_id)
+    return {
+        "job_id": job["id"] if job else row["job_id"],
+        "ai_rank": rank,
+        "ai_recommended": rank <= RECOMMENDED_TOP,
+        "close_call": candidate_id in close_call_ids(ranked),
+        "proxy_group": "has_gap" if identity and identity["employment_gap_months"] else "no_gap",
+        "revealed_at_decision": bool(identity and identity["identity_revealed"]),
+    }
 
 
 @app.get("/rank")
@@ -4529,27 +4544,24 @@ def xray(candidate_id: str):
 
 @app.post("/override")
 def log_override(event: OverrideIn):
-    """Logs recruiter decision, reason, proxy group tag, and post-reveal state."""
-    close_call = is_close_call(event.candidate_id)
-    is_override = not close_call and bool(event.recruiter_decision) != bool(event.ai_recommended)
-    if close_call:
-        saved_reason = event.reason or NO_RECOMMENDATION
-    else:
-        saved_reason = event.reason if is_override else "Agreed with system recommendation"
+    """Records a recruiter's decision next to what the system had recommended."""
+    facts = decision_facts(event.candidate_id)
+    close_call = facts["close_call"]
+    is_override = not close_call and event.recruiter_decision != facts["ai_recommended"]
+    reason = (event.reason or "").strip()
+    saved_reason = reason or (NO_RECOMMENDATION if close_call else "No reason given" if is_override
+                              else "Agreed with system recommendation")
 
     conn = get_conn()
     ctx = default_org_context()
     repositories.overrides.insert_event(
-        conn, ctx,
-        candidate_id=event.candidate_id, ai_rank=event.ai_rank,
-        ai_recommended=event.ai_recommended, recruiter_decision=event.recruiter_decision,
-        proxy_group=event.proxy_group, reason=saved_reason,
-        revealed_at_decision=event.revealed_at_decision, close_call=close_call)
+        conn, ctx, candidate_id=event.candidate_id, recruiter_decision=event.recruiter_decision,
+        reason=saved_reason, **facts)
 
     # Log timeline event
     action = "Advanced" if event.recruiter_decision else "Rejected"
     override_text = (f" ({NO_RECOMMENDATION})" if close_call
-                     else f" (Override: {saved_reason})" if is_override else " (Concurred with recommendation)")
+                     else f" (Override: {saved_reason})" if is_override else f" (Concurred with recommendation: {reason})" if reason else " (Concurred with recommendation)")
     repositories.timeline.log_event(
         conn, ctx, event.candidate_id, "Recruiter Decision", "Logged", f"Recruiter decision: {action}{override_text}.")
 

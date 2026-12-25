@@ -18,7 +18,7 @@ import repositories
 VIEW = "view"            # blind rankings, evidence and the audit trail
 HIRE = "hire"            # change roles and candidates, record decisions
 IDENTITY = "identity"    # reveal candidates and see who they are
-REVIEW = "review"        # answer a candidate's request for a human review
+REVIEW = "review"        # answer review requests, approve suggested AI improvements
 IMPACT = "impact"        # selection rates by group, small groups hidden
 PROTECTED = "protected"  # one person's declared community or disability
 ADMIN = "admin"          # scoring formula, demo data, wiping history
@@ -122,7 +122,10 @@ _TABLE = {
         GET  /verification/{req_id}/timeline
         GET  /auth/linkedin/login
     """,
-    REVIEW: "POST /candidate/{candidate_id}/review-request/resolve",
+    REVIEW: """
+        POST /candidate/{candidate_id}/review-request/resolve
+        POST /ai/improvements/approve
+    """,
     IMPACT: "GET /job/{job_id}/impact-ratios",
     PROTECTED: "GET /candidate/{candidate_id}/protected-attributes",
     ADMIN: """

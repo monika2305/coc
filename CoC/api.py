@@ -103,6 +103,7 @@ else:
     DB_PATH = Path(__file__).parent / "clearhire.db"
 
 SAMPLE_DATA_PATH = Path(__file__).parent / "sample_data.json"
+SAMPLE_DATA_ML_PATH = Path(__file__).parent / "sample_data_ml.json"
 
 # ---------------------------------------------------------------------------
 # Sign In with LinkedIn using OpenID Connect — configuration
@@ -1483,7 +1484,7 @@ def _announce_security_posture():
 
 @app.on_event("startup")
 def _start_public_demo():
-    message = demo_mode.start(get_conn, default_org_context(), load_sample_data)
+    message = demo_mode.start(get_conn, default_org_context(), load_full_demo)
     if message:
         print(message)
 
@@ -1601,10 +1602,64 @@ def health():
 
 
 @app.post("/seed-sample")
-def seed_sample(request: Request):
+def seed_sample(request: Request, both_jobs: bool = False):
     """Populates SQLite with the Controlled Synthetic Demonstration Dataset."""
     security.require_preauth_privilege(request, security.OP_SEED_DEMO)
-    return load_sample_data()
+    return load_full_demo() if both_jobs else load_sample_data()
+
+
+def _seed_candidate(conn, ctx, c, job_id):
+    """Add one sample applicant. Everyone starts blind (identity_revealed = 0)."""
+    cursor = conn.cursor()
+    cursor.execute(
+        """INSERT INTO candidate_core
+           (organization_id, id, job_id, skills, years_experience, evidence_snippets, assessment_score,
+            assessment_skill_evidence, raw_resume_text)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (ctx.organization_id, c["id"], job_id, json.dumps(c["skills"]), c["years_experience"], json.dumps(c.get("evidence_snippets", [])),
+         float(c["assessment_score"]), json.dumps(c.get("assessment_skill_evidence", {})),
+         # Demo resume text, where the dataset supplies it. Skills, experience
+         # and assessment scores still come from the dataset, so merit values
+         # and rankings are unchanged by this column.
+         c.get("resume_text", ""))
+    )
+    cursor.execute(
+        """INSERT INTO candidate_audit
+           (organization_id, candidate_id, job_id, name, email, phone, location, college, college_tier,
+            employment_gap_months, zip_code, identity_revealed)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+        (ctx.organization_id, c["id"], job_id, c["name"], c.get("email", ""), c.get("phone", ""), c.get("location", ""),
+         c.get("college", "Not stated"), c.get("college_tier", "tier2"),
+         c.get("employment_gap_months", 0), c.get("zip_code", "zip_94103"))
+    )
+    # Log initial timeline
+    repositories.timeline.log_event(
+        conn, ctx, c["id"], "Resume Submitted", "Complete",
+        "Resume parsed and technical qualifications extracted.", job_id=job_id, actor=actors.SYSTEM)
+    repositories.timeline.log_event(
+        conn, ctx, c["id"], "Identity Masked", "Active",
+        "Identity attributes isolated in secure vault for blind review.", job_id=job_id, actor=actors.SYSTEM)
+    repositories.timeline.log_event(
+        conn, ctx, c["id"], "Assessment Completed", "Complete",
+        f"Role assessment completed with {int(c['assessment_score']*100)}% evidence score.", job_id=job_id, actor=actors.SYSTEM)
+
+
+def load_full_demo():
+    """The sample data plus applicants for the second job.
+
+    load_sample_data stays the fixed 20-person set that the ranking snapshots and
+    the accuracy benchmark are measured on.
+    """
+    result = load_sample_data()
+    people = json.loads(SAMPLE_DATA_ML_PATH.read_text(encoding="utf-8"))["candidates"]
+    conn = get_conn()
+    for c in people:
+        _seed_candidate(conn, default_org_context(), c, "job_002")
+    conn.commit()
+    conn.close()
+    total = result["candidate_count"] + len(people)
+    return {**result, "candidate_count": total,
+            "disclaimer": f"Demo dataset: {total} invented candidates across 2 jobs. No recruiter decisions are included."}
 
 
 def load_sample_data():
@@ -1677,43 +1732,8 @@ def load_sample_data():
         (ctx.organization_id, json.dumps(ml_skills), json.dumps(ml_pref))
     )
 
-    # All candidates in the screening pipeline start 100% BLIND (identity_revealed = 0)
     for c in data["candidates"]:
-        cursor.execute(
-            """INSERT INTO candidate_core
-               (organization_id, id, job_id, skills, years_experience, evidence_snippets, assessment_score,
-                assessment_skill_evidence, raw_resume_text)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (ctx.organization_id, c["id"], job_id, json.dumps(c["skills"]), c["years_experience"], json.dumps(c.get("evidence_snippets", [])),
-             float(c["assessment_score"]), json.dumps(c.get("assessment_skill_evidence", {})),
-             # Demo resume text, where the dataset supplies it. Skills, experience
-             # and assessment scores still come from the dataset, so merit values
-             # and rankings are unchanged by this column.
-             c.get("resume_text", ""))
-        )
-        cursor.execute(
-            """INSERT INTO candidate_audit
-               (organization_id, candidate_id, job_id, name, email, phone, location, college, college_tier,
-                employment_gap_months, zip_code, identity_revealed)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
-            (ctx.organization_id, c["id"], job_id, c["name"], c.get("email", ""), c.get("phone", ""), c.get("location", ""),
-             c.get("college", "Not stated"), c.get("college_tier", "tier2"),
-             c.get("employment_gap_months", 0), c.get("zip_code", "zip_94103"))
-        )
-        # Log initial timeline
-        repositories.timeline.log_event(
-            conn, ctx, c["id"], "Resume Submitted", "Complete",
-            "Resume parsed and technical qualifications extracted.", job_id=job_id, actor=actors.SYSTEM)
-        repositories.timeline.log_event(
-            conn, ctx, c["id"], "Identity Masked", "Active",
-            "Identity attributes isolated in secure vault for blind review.", job_id=job_id, actor=actors.SYSTEM)
-        repositories.timeline.log_event(
-            conn, ctx, c["id"], "Assessment Completed", "Complete",
-            f"Role assessment completed with {int(c['assessment_score']*100)}% evidence score.", job_id=job_id, actor=actors.SYSTEM)
-
-
-    
-
+        _seed_candidate(conn, ctx, c, job_id)
 
     conn.commit()
     conn.close()
@@ -4995,6 +5015,51 @@ def get_ai_feedback_history():
     return {"total": len(results), "feedback": results}
 
 
+IMPROVEMENT_APPROVED = "IMPROVEMENT_APPROVED"
+REPORTS_AN_ERROR = ("INCORRECT", "PARTIALLY_CORRECT", "MISSING")
+
+
+class ImprovementApprovalIn(BaseModel):
+    feature: str = Field(..., max_length=200)
+    target: str = Field(..., max_length=500)
+
+
+def improvement_for(target: str) -> str:
+    return f"Require explicit verified project evidence before marking '{target}' as MATCHED."
+
+
+def improvement_approvals(conn, ctx) -> Dict[Any, Dict[str, str]]:
+    """Who approved which suggestion, read back from the audit log."""
+    found = {}
+    for e in repositories.ledger.list_since_clear(conn, ctx, IMPROVEMENT_APPROVED):
+        detail = json.loads(e["detail"])
+        found[(detail["feature"], detail["target"])] = {"by": e["actor_label"], "at": e["occurred_at"]}
+    return found
+
+
+@app.post("/ai/improvements/approve")
+def approve_improvement(req: ImprovementApprovalIn):
+    """Record that a person approved a suggestion. It changes no score, prompt or model."""
+    conn = get_conn()
+    ctx = default_org_context()
+    try:
+        conn.execute("BEGIN IMMEDIATE")  # two people approving at once leave one entry
+        reports = sum(1 for r in repositories.feedback.list_feedback(conn, ctx)
+                      if r["status"] != "PROXY_BIAS_RISK" and r["feedback_type"] in REPORTS_AN_ERROR
+                      and (r["ai_feature"] or "SKILL_MATCH", r["target"] or "General") == (req.feature, req.target))
+        if reports < 2:
+            raise HTTPException(404, "There is no such suggestion.")
+        if (req.feature, req.target) in improvement_approvals(conn, ctx):
+            raise HTTPException(409, "This suggestion is already approved.")
+        repositories.ledger.append(conn, ctx, IMPROVEMENT_APPROVED, req.target, {
+            "feature": req.feature, "target": req.target,
+            "improvement": improvement_for(req.target), "reports": reports})
+        conn.commit()
+        return {"status": "approved", "approval": improvement_approvals(conn, ctx)[(req.feature, req.target)]}
+    finally:
+        conn.close()
+
+
 @app.post("/ai/learning-analysis")
 def get_ai_learning_analysis():
     """
@@ -5004,6 +5069,7 @@ def get_ai_learning_analysis():
     """
     conn = get_conn()
     rows = repositories.feedback.list_feedback(conn, default_org_context(), newest_first=False)
+    approvals = improvement_approvals(conn, default_org_context())
     conn.close()
 
     total_count = len(rows)
@@ -5037,7 +5103,7 @@ def get_ai_learning_analysis():
             if is_correct:
                 feature_correct[feat] = feature_correct.get(feat, 0) + 1
 
-        if fb_type in ["INCORRECT", "PARTIALLY_CORRECT", "MISSING"]:
+        if fb_type in REPORTS_AN_ERROR:
             key = (feat, r["target"] or "General")
             if key not in recurring_map:
                 recurring_map[key] = {
@@ -5065,11 +5131,11 @@ def get_ai_learning_analysis():
                 "target": tgt,
                 "issue": issue_title,
                 "frequency": data["count"],
-                "evidence_examples": data["examples"][:3]
+                "evidence_examples": data["examples"][:3],
+                "improvement": improvement_for(tgt),
+                "approval": approvals.get((feat, tgt)),
             })
-            recommended_improvements.append(
-                f"Require explicit verified project evidence before marking '{tgt}' as MATCHED."
-            )
+            recommended_improvements.append(improvement_for(tgt))
 
     # Invoke Gemini for Learning Summary Synthesis
     gemini_summary = None
@@ -5095,7 +5161,7 @@ def get_ai_learning_analysis():
 # =========================================================================
 # SYSTEM EVALUATION & ACCURACY BENCHMARK ENDPOINT (STEP 10)
 # =========================================================================
-from evaluation_benchmark import evaluate_screening_system, evaluate_ranking_quality
+from evaluation_benchmark import CANDIDATE_GROUND_TRUTH, evaluate_screening_system, evaluate_ranking_quality
 
 @app.post("/ai/evaluate-system")
 def get_system_evaluation():
@@ -5109,6 +5175,8 @@ def get_system_evaluation():
     c_rows = repositories.candidates.list_merit_rows(conn, default_org_context())
     conn.close()
 
+    # Only people a human has labelled can be scored; applicants to other jobs are not.
+    c_rows = [r for r in c_rows if r["id"] in CANDIDATE_GROUND_TRUTH]
     candidates_data = []
     for r in c_rows:
         candidates_data.append({
@@ -5138,7 +5206,8 @@ def get_system_evaluation():
     # Evaluate ranking NDCG & precision@K
     try:
         rank_res = rank()
-        ranked_cids = [c["candidate_id"] for c in rank_res.get("results", [])]
+        ranked_cids = [c["candidate_id"] for c in rank_res.get("results", [])
+                       if c["candidate_id"] in CANDIDATE_GROUND_TRUTH]
         ranking_eval = evaluate_ranking_quality(ranked_cids)
     except Exception:
         ranking_eval = None  # unavailable is reported as unavailable

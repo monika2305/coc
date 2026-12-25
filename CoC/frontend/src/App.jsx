@@ -776,7 +776,6 @@ export default function App() {
       // the same dashboard data as the root route.
       fetchJobsList();
       fetchCriteria();
-      fetchRanking();
       fetchOverrides();
       fetchIdentityAudit();
     }
@@ -1456,16 +1455,18 @@ export default function App() {
   const handleLoadDemoDataset = async () => {
     setLoading(true);
     try {
-      const res = await apiFetch(`${API_BASE}/seed-sample`, { method: "POST" });
+      const res = await apiFetch(`${API_BASE}/seed-sample?both_jobs=true`, { method: "POST" });
       if (!res.ok) throw new Error("Load refused");
+      const loaded = await res.json();
+      // Start from the job list: every ranking belongs to one job.
+      setActiveJob(null);
+      setRankingData(null);
+      setLearningData(null);
       await fetchJobsList();
-      await fetchRanking();
       await fetchOverrides();
       await fetchIdentityAudit();
-      await fetchSelections();
-      showNotification("Controlled demonstration dataset loaded (20 candidates).", "success");
-      setStage("results");
-      setActiveTab("ranking");
+      setStage("jobs-dashboard");
+      showNotification(`Sample data loaded: ${loaded.candidate_count} invented candidates across 2 jobs.`, "success");
     } catch (err) {
       showNotification("Failed to load demo dataset", "error");
     } finally {
@@ -1508,6 +1509,26 @@ export default function App() {
       console.error("Learning analysis error:", e);
     } finally {
       setLearningLoading(false);
+    }
+  };
+
+  const handleApproveImprovement = async ({ feature, target }) => {
+    try {
+      const res = await apiFetch(`${API_BASE}/ai/improvements/approve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ feature, target }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail);
+      setLearningData((prev) => ({
+        ...prev,
+        recurring_issues: prev.recurring_issues.map((i) =>
+          i.feature === feature && i.target === target ? { ...i, approval: data.approval } : i),
+      }));
+      showNotification("Approval saved in the audit log.", "success");
+    } catch (e) {
+      showNotification(e?.message || "Could not save the approval.", "error");
     }
   };
 
@@ -1704,7 +1725,7 @@ export default function App() {
           }));
         }
 
-        await fetchRanking();
+        await fetchRanking(activeJob?.id);
         await fetchIdentityAudit();
         await fetchSelections(activeJob?.id);
         showNotification(`Identity revealed: ${data.name}`, "info");
@@ -3229,22 +3250,31 @@ export default function App() {
                         Recommended Improvements (Human-Supervised)
                       </span>
                       <span className="text-xs tabular-nums font-bold px-2 py-0.5 rounded bg-good-tint text-good border border-good-line">
-                        Approval Required
+                        A person decides
                       </span>
                     </div>
 
                     <div className="space-y-2.5">
-                      {(learningData?.recommended_improvements || []).map((imp, i) => (
-                        <div key={i} className="p-3 rounded-lg bg-panel border border-line text-xs flex items-start justify-between gap-3">
-                          <p className="text-soft leading-relaxed">{imp}</p>
-                          <button
-                            onClick={() => showNotification("Improvement recommendation acknowledged by recruiter.", "info")}
-                            className="px-2.5 py-1 rounded text-xs font-medium bg-tint text-accent border border-line hover:bg-hover shrink-0"
-                          >
-                            Approve Rule
-                          </button>
+                      {learningData && !learningData.recurring_issues?.length && <p className="text-sm text-mute">Nothing to suggest yet.</p>}
+                      {(learningData?.recurring_issues || []).map((iss) => (
+                        <div key={iss.feature + iss.target} className="p-3 bg-panel border border-line text-xs flex items-start justify-between gap-3">
+                          <div className="space-y-1">
+                            <p className="text-soft leading-relaxed">{iss.improvement}</p>
+                            {iss.approval && <p className="text-good">Approved by {iss.approval.by}, {new Date(iss.approval.at).toLocaleString()}</p>}
+                          </div>
+                          {!iss.approval && (session.can("review") ? (
+                            <button
+                              onClick={() => handleApproveImprovement(iss)}
+                              className="px-2.5 py-1 text-xs font-medium bg-tint text-accent border border-line hover:bg-hover shrink-0"
+                            >
+                              Approve
+                            </button>
+                          ) : <span className="text-mute shrink-0">Needs a reviewer or admin</span>)}
                         </div>
                       ))}
+                      {learningData?.recurring_issues?.length > 0 && (
+                        <p className="text-xs text-mute">Approvals go in the audit log. They don&rsquo;t change any score or the AI by themselves.</p>
+                      )}
                     </div>
                   </div>
                 </div>

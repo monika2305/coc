@@ -13,10 +13,6 @@ RESUME = "resume"        # the applicant's own resume text
 RESUME_TEXT = "*"
 
 
-def gemini(model_name: str) -> str:
-    return f"gemini:{model_name}"
-
-
 def record(lines, source, resume_text=None) -> str:
     """The stored form for lines that all came from one place."""
     found = {line.strip(): source for line in lines if line and line.strip()}

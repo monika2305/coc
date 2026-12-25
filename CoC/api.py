@@ -2609,8 +2609,7 @@ async def ai_analyze_resume_endpoint(
     2. Isolates and strips all PII (Name, Email, Phone, Location, College, ZIP).
     3. Sends sanitized text to Gemini LLM to extract structured evidence.
     4. Validates structured JSON via Pydantic (ResumeAnalysisResponse).
-    5. Updates candidate_core in SQLite with structured evidence without storing PII.
-    6. Returns structured candidate profile.
+    5. Returns the reading for a person to look at. Nothing is stored or scored.
     """
     raw_text = resume_text or ""
     cand_id = candidate_id
@@ -2664,25 +2663,7 @@ async def ai_analyze_resume_endpoint(
     except Exception as e:
         raise HTTPException(500, f"AI resume analysis error: {str(e)}")
 
-    # 4. If candidate exists in DB, persist structured evidence into candidate_core
-    if cand_id:
-        conn = get_conn()
-        stored = repositories.candidates.get_candidate(conn, default_org_context(), cand_id)
-        stored_sources = stored["evidence_sources"] if stored else None
-        extracted_skills = [s.name for s in ai_response.skills]
-        evidence_snippets = [p.evidence for p in ai_response.projects if p.evidence] + [s.evidence for s in ai_response.skills if s.evidence]
-        total_exp = sum(e.duration_years for e in ai_response.experience) if ai_response.experience else 3.0
-        
-        repositories.candidates.update_extracted_profile(
-            conn, default_org_context(), cand_id,
-            skills=json.dumps(extracted_skills), years_experience=total_exp,
-            evidence_snippets=json.dumps(evidence_snippets),
-            evidence_sources=evidence_sources.merge(
-                stored_sources, [], evidence_snippets,
-                evidence_sources.gemini(os.getenv("GEMINI_MODEL", "gemini-1.5-flash")), _clean_evidence_snippets))
-        conn.commit()
-        conn.close()
-
+    # Never saved: Gemini's reading must not change anyone's skills, experience or score.
     return ai_response.model_dump() if hasattr(ai_response, "model_dump") else ai_response.dict()
 
 
@@ -2726,7 +2707,7 @@ def ai_match_candidate_endpoint(req: CandidateMatchRequest):
 # reports whether the outputs moved.
 #
 # Everything happens in memory. The audit never writes to candidate_core and
-# never calls /reanalyze or /ai/analyze-resume: those mutate production records.
+# never calls /reanalyze, which updates the stored record.
 # Gemini is not used -- the audited pipeline is the deterministic local one.
 # ---------------------------------------------------------------------------
 

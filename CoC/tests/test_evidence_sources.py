@@ -70,12 +70,17 @@ check("A4 a bulk resume was read by keyword rules", set(sources(bulk)["lines"].v
 
 reply = ResumeAnalysisResponse(candidate_id=applied, summary="", skills=[ResumeSkillEvidence(name="Python", subskills=[], evidence="Built Python services")],
                                experience=[], projects=[ResumeProjectItem(name="p", description="", skills_demonstrated=[], evidence="Tuned SQL queries")])
+def held(candidate_id):
+    row = dict(api.get_conn().execute("SELECT * FROM candidate_core WHERE id = ?", (candidate_id,)).fetchone())
+    ranked = client.get("/rank", params={"job_id": "job_001"}).json()["results"]
+    return row, next(c["final_score"] for c in ranked if c["candidate_id"] == candidate_id)
+
+
+was = held(applied)
 with patch.object(api, "ai_llm_analyze_resume", return_value=reply), patch.dict(os.environ, {"GEMINI_MODEL": "gemini-test"}):
     r = client.post("/ai/analyze-resume", data={"candidate_id": applied})
-got = sources(applied)
-check("A5 only a real Gemini reading names Gemini, and which model",
-      r.status_code == 200 and got["lines"] == {"Built Python services": "gemini:gemini-test", "Tuned SQL queries": "gemini:gemini-test"}
-      and got["resume_text"] == es.RESUME, (r.text[:200], got))
+check("A5 a Gemini reading is shown, but changes nothing held about them and no score",
+      r.status_code == 200 and r.json()["skills"][0]["name"] == "Python" and held(applied) == was, r.text[:200])
 
 print("== B. reading a resume again")
 before = sources("C01")["lines"]

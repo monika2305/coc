@@ -82,6 +82,7 @@ from repositories import OrgContext, TenantScopeError, default_org_context
 # first account exists, when there is nobody to sign in.
 import access
 import actors
+import demo_mode
 import explanation
 import limits
 import passwords
@@ -1579,6 +1580,13 @@ def _announce_security_posture():
 
 
 @app.on_event("startup")
+def _start_public_demo():
+    message = demo_mode.start(get_conn, default_org_context(), load_sample_data)
+    if message:
+        print(message)
+
+
+@app.on_event("startup")
 def _warm_ranking_cache():
     """Pre-compute rankings in the background so the first click isn't the slow one.
 
@@ -1694,6 +1702,10 @@ def health():
 def seed_sample(request: Request):
     """Populates SQLite with the Controlled Synthetic Demonstration Dataset."""
     security.require_preauth_privilege(request, security.OP_SEED_DEMO)
+    return load_sample_data()
+
+
+def load_sample_data():
     if not SAMPLE_DATA_PATH.exists():
         raise HTTPException(500, "sample_data.json not found")
 
@@ -2476,6 +2488,10 @@ def update_evaluation_criteria(req: CriteriaIn, request: Request):
        than being callable by any client that can reach the port.
     """
     security.require_preauth_privilege(request, security.OP_UPDATE_CRITERIA)
+    user = access.current_user.get()
+    if user and demo_mode.is_demo_account(user):
+        # Visitors share one demo, and loading the sample data does not restore the formula.
+        raise HTTPException(403, "The scoring formula cannot be changed in the public demo.")
 
     conn = get_conn()
     cursor = conn.cursor()

@@ -404,7 +404,7 @@ for absent in ("/login", "/auth/login", "/logout", "/auth/logout", "/register",
     check("N no %s route exists" % absent, absent not in paths)
 check("N the only /auth routes are sign-in and the LinkedIn verification ones",
       sorted(p for p in paths if p and p.startswith("/auth"))
-      == ["/auth/linkedin/callback", "/auth/linkedin/login",
+      == ["/auth/demo", "/auth/linkedin/callback", "/auth/linkedin/login",
           "/auth/me", "/auth/sign-in", "/auth/sign-out"],
       sorted(p for p in paths if p and p.startswith("/auth")))
 

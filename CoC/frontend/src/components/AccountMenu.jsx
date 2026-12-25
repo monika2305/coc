@@ -6,7 +6,7 @@ import SignInForm from './SignInForm';
 const control = "inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[#E4E7EC] bg-white hover:bg-[#F8FAFC] text-[#172033]";
 
 /** Header control: who your actions are recorded under. */
-export default function AccountMenu({ user, notify }) {
+export default function AccountMenu({ user, demo, notify }) {
   const [typedName, setTypedName] = useState(getActorName);
   const dialog = useRef(null);
 
@@ -26,7 +26,7 @@ export default function AccountMenu({ user, notify }) {
           <span className="font-normal text-[#667085]">{user.role}</span>
         </span>
         <button onClick={signOut} className={control}>
-          <LogOut className="w-3.5 h-3.5" aria-hidden="true" /> <span className="sr-only sm:not-sr-only">Sign out</span>
+          <LogOut className="w-3.5 h-3.5" aria-hidden="true" /> <span className="sr-only sm:not-sr-only">{demo ? "Switch role" : "Sign out"}</span>
         </button>
       </div>
     );

@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 os.environ.pop("GLASSBOX_PREAUTH_ACCESS", None)
 os.environ.pop("GLASSBOX_PUBLIC_DEMO", None)
+os.environ.pop("RENDER_EXTERNAL_HOSTNAME", None)
 
 import access  # noqa: E402
 import api  # noqa: E402
@@ -62,6 +63,16 @@ print("== A. off unless asked for")
 check("A1 starting up changes nothing", start() is None and count("users") == 0 and count("job_openings") == 0)
 check("A2 nobody can walk in", enter(visitor()).status_code == 404)
 check("A3 the page is told so", visitor().get("/auth/me").json()["demo"] is False)
+
+os.environ["RENDER_EXTERNAL_HOSTNAME"] = "someone-else.onrender.com"
+check("A4 another server on Render is not a demo", not demo_mode.configured())
+os.environ["RENDER_EXTERNAL_HOSTNAME"] = "glassbox-xgpl.onrender.com"
+check("A5 our own demo server is", demo_mode.configured())
+os.environ["GLASSBOX_PUBLIC_DEMO"] = "off"
+check("A6 unless its owner turns it off", not demo_mode.configured())
+del os.environ["GLASSBOX_PUBLIC_DEMO"], os.environ["RENDER_EXTERNAL_HOSTNAME"]
+check("A7 a visitor cannot switch it on by naming that server", enter(
+    visitor(), headers={"Host": "glassbox-xgpl.onrender.com"}).status_code == 404)
 
 print("== B. on")
 os.environ["GLASSBOX_PUBLIC_DEMO"] = "on"

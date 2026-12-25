@@ -1,6 +1,7 @@
 """A public demo: visitors pick a role instead of typing a password.
 
 Turned on by GLASSBOX_PUBLIC_DEMO=on, for a deployment holding only invented data.
+The servers in DEMO_HOSTS are public demos already, so there it is on unless set to off.
 At startup it creates one account per role and loads the sample data if there are
 no jobs, so a host that wipes its disk on restart comes back ready to use.
 
@@ -17,6 +18,8 @@ import passwords
 import repositories
 
 ENV_VAR = "GLASSBOX_PUBLIC_DEMO"
+# Render tells each service its own address in RENDER_EXTERNAL_HOSTNAME.
+DEMO_HOSTS = {"glassbox-xgpl.onrender.com"}
 EMAILS = {role: role + "@demo.invalid" for role in access.ROLES}
 
 
@@ -25,7 +28,10 @@ def is_demo_account(user) -> bool:
 
 
 def configured() -> bool:
-    return (os.getenv(ENV_VAR) or "").strip().lower() in ("on", "true", "1")
+    setting = (os.getenv(ENV_VAR) or "").strip().lower()
+    if not setting:
+        return os.getenv("RENDER_EXTERNAL_HOSTNAME") in DEMO_HOSTS
+    return setting in ("on", "true", "1")
 
 
 def _real_account_exists(conn, ctx) -> bool:
@@ -43,7 +49,7 @@ def start(get_conn, ctx, load_sample_data):
     conn = get_conn()
     try:
         if not enabled(conn, ctx):
-            return "[GlassBox demo] %s is ignored because a real account exists." % ENV_VAR
+            return "[GlassBox demo] The public demo is ignored because a real account exists."
         existing = {member["email"] for member in repositories.accounts.list_members(conn, ctx)}
         for role, email in EMAILS.items():
             if email not in existing:

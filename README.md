@@ -181,7 +181,7 @@ python tests/test_accountability.py
 - **API Accounts**: Google AI Studio Account (for Gemini Generative API key)
 
 ### Public demo
-Set `GLASSBOX_PUBLIC_DEMO=on` on a server that holds only invented data. Visitors then choose a role instead of typing a password, and the sample data loads by itself whenever the server starts empty (`demo_mode.py`). All visitors share one workspace. The scoring formula cannot be changed there, and the setting is ignored once a real account exists.
+Set `GLASSBOX_PUBLIC_DEMO=on` on a server that holds only invented data. Visitors then choose a role instead of typing a password, and the sample data loads by itself whenever the server starts empty (`demo_mode.py`). All visitors share one workspace. The scoring formula cannot be changed there, and the setting is ignored once a real account exists. Our own demo server, listed in `DEMO_HOSTS`, has it on by default; set it to `off` there to stop it.
 
 On Vercel the site reaches the API through its own `/api` address, which `frontend/vercel.json` forwards to the Render server. Change the address there if the server moves. The sign-in cookie needs this, because browsers drop it when the page and the API are on different sites. All visitors then reach the server through Vercel, so people who are not signed in share one request limit.
 

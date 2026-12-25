@@ -39,6 +39,7 @@ _TABLE = {
     PUBLIC: """
         GET  /health
         POST /auth/sign-in
+        POST /auth/demo
         POST /auth/sign-out
         GET  /auth/me
         GET  /auth/linkedin/callback

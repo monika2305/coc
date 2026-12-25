@@ -1899,6 +1899,11 @@ export default function App() {
               {candidateStage === "apply-form" && (
                 <div className="flex flex-col gap-5">
                   <h2 className="text-base font-semibold text-[#172033]">Apply for this role</h2>
+                  {session.demo && (
+                    <p className="text-sm text-[#7A4B00] bg-[#FFF7E6] border border-[#F2D8A7] rounded-lg px-3 py-2">
+                      This is a public demo. Other visitors can see what you submit, so use invented details, not your own.
+                    </p>
+                  )}
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                     <div>
@@ -2260,8 +2265,8 @@ export default function App() {
     return <LandingPage onNavigate={navigate} />;
   }
 
-  if (!session.ready) return <p className="p-8 text-sm text-[#667085]" role="status">Loading GlassBox</p>;
-  if (session.locked) return <SignInPage onHome={() => navigate("/")} />;
+  if (!session.ready) return <p className="p-8 text-sm text-[#667085]" role="status">{session.waking ? "Waking the server. This can take up to a minute." : "Loading GlassBox"}</p>;
+  if (session.locked) return <SignInPage demo={session.demo} onHome={() => navigate("/")} />;
 
   // =========================================================================
   // VIEW RENDER 2: HR / RECRUITER WORKSPACE (/hr)
@@ -2301,7 +2306,7 @@ export default function App() {
 
         {/* Global Controls */}
         <div className="flex items-center gap-2">
-          <AccountMenu user={session.user} notify={showNotification} />
+          <AccountMenu user={session.user} demo={session.demo} notify={showNotification} />
 
           {session.can("admin") && (<button
             onClick={handleLoadDemoDataset}

@@ -180,13 +180,18 @@ python tests/test_accountability.py
 - **Node.js**: Version 18 or higher (with npm)
 - **API Accounts**: Google AI Studio Account (for Gemini Generative API key)
 
+### Public demo
+Set `GLASSBOX_PUBLIC_DEMO=on` on a server that holds only invented data. Visitors then choose a role instead of typing a password, and the sample data loads by itself whenever the server starts empty (`demo_mode.py`). All visitors share one workspace. The scoring formula cannot be changed there, and the setting is ignored once a real account exists.
+
+On Vercel the site reaches the API through its own `/api` address, which `frontend/vercel.json` forwards to the Render server. Change the address there if the server moves. The sign-in cookie needs this, because browsers drop it when the page and the API are on different sites. All visitors then reach the server through Vercel, so people who are not signed in share one request limit.
+
 ### Environment Variables & Settings
 The application relies on a `.env` file at the backend root directory (`CoC/`) to read configurations:
 - `GEMINI_API_KEY`: Google Gemini API credentials (obtained from [Google AI Studio](https://aistudio.google.com/)).
 - `GEMINI_MODEL`: Specifies which Google Gemini model to query (defaults to `gemini-1.5-flash`). Supported models include `gemini-1.5-flash`, `gemini-1.5-pro`, and `gemini-3.6-flash`.
 - `DATABASE_URL`: Location of the SQLite local database file (defaults to `sqlite:///clearhire.db`).
 - `ALLOWED_ORIGINS`: Comma-separated allowed CORS domains (defaults to the local frontend, `http://localhost:5173` and `http://127.0.0.1:5173`).
-- `VITE_API_BASE_URL` (Frontend): Client environment variable pointing to the running backend URL (defaults to `http://localhost:8000`).
+- `VITE_API_BASE_URL` (Frontend): Client environment variable pointing to the running backend URL (defaults to `http://localhost:8000`). Ignored on Vercel.
 
 ### Installation & API Setup Sequence
 1. Clone or copy the GlassBox project:

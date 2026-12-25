@@ -4,6 +4,7 @@ import GuidedTour from './components/GuidedTour';
 import GovernancePanel from './components/GovernancePanel';
 import HowYouAreJudged from './components/HowYouAreJudged';
 import CandidateExplanation from './components/CandidateExplanation';
+import EraseApplication from './components/EraseApplication';
 import PrivateLink from './components/PrivateLink';
 import AccountMenu from './components/AccountMenu';
 import { SignInPage } from './components/SignInForm';
@@ -2349,6 +2350,7 @@ export default function App() {
               )}
             </div>
           )}
+          {applicationToken() && currentCandidateId && !candidateJobLoading && <EraseApplication />}
         </main>
         {toast}
       </div>

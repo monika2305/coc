@@ -6,6 +6,7 @@ None of them has a code path that omits the organization filter.
 """
 import re
 
+from . import ledger
 from .base import require_org
 
 CORE_TABLE = "candidate_core"
@@ -91,6 +92,12 @@ def next_candidate_index(conn, ctx) -> int:
         "SELECT id FROM candidate_core WHERE organization_id = ?", (org_id,)
     ).fetchall():
         m = re.fullmatch(r"C(\d+)", row["id"] or "")
+        if m:
+            highest = max(highest, int(m.group(1)))
+    # An erased application's number is never given to someone else: the log and
+    # the decisions kept about it would seem to be about the new person.
+    for entry in ledger.list_since_clear(conn, ctx, ledger.EVENT_ERASED):
+        m = re.fullmatch(r"C(\d+)", entry["subject"])
         if m:
             highest = max(highest, int(m.group(1)))
     return highest + 1

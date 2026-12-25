@@ -51,6 +51,7 @@ _TABLE = {
     """,
     CANDIDATE: """
         GET  /application
+        DELETE /application
         POST /candidate/assessment/submit
         GET  /candidate/status/{candidate_id}
         GET  /candidate/{candidate_id}/explanation

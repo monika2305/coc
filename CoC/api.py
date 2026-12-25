@@ -192,6 +192,9 @@ def get_conn():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    # Overwrite whatever is deleted or replaced, so an erased application cannot be
+    # read back out of the file (repositories/erasure.py).
+    conn.execute("PRAGMA secure_delete = ON")
     return conn
 
 
@@ -2376,6 +2379,19 @@ def submit_candidate_assessment(req: AssessmentSubmitIn, request: Request):
 def get_own_application(request: Request):
     """What a private link opens. The link alone says whose application it is."""
     return get_candidate_status(request.state.applicant)
+
+
+@app.delete("/application")
+def erase_own_application(request: Request):
+    """The applicant withdraws, and what GlassBox holds about them is deleted."""
+    candidate_id = request.state.applicant
+    conn = get_conn()
+    try:
+        repositories.erasure.erase_application(conn, default_org_context(), candidate_id, actors.candidate())
+        conn.commit()
+    finally:
+        conn.close()
+    return {"status": "erased", "application": candidate_id}
 
 
 @app.get("/candidate/status/{candidate_id}")

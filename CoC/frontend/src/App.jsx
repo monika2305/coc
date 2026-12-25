@@ -2300,25 +2300,13 @@ export default function App() {
         </div>
       </header>
 
-      <nav aria-label="Steps" className="border-b border-line px-4 sm:px-8 flex items-center gap-6 overflow-x-auto text-sm">
-        {stage !== "jobs-dashboard" && (
-          <button onClick={() => setStage("jobs-dashboard")} className="shrink-0 py-3 inline-flex items-center gap-1.5 font-medium hover:text-accent">
+      {stage !== "jobs-dashboard" && (
+        <div className="px-4 sm:px-8 pt-6 max-w-[1520px] w-full mx-auto">
+          <button onClick={() => setStage("jobs-dashboard")} className="inline-flex items-center gap-1.5 text-sm font-medium hover:text-accent">
             <ArrowLeft className="w-4 h-4" aria-hidden="true" /> All jobs
           </button>
-        )}
-        <ol className="flex items-center gap-6 whitespace-nowrap">
-          {[
-            ["Job openings", stage === "jobs-dashboard"],
-            ["Role definition", stage.startsWith("create-job") || stage === "job-created"],
-            ["Blind screening", stage === "results"],
-          ].map(([step, here]) => (
-            <li key={step} aria-current={here ? "step" : undefined}
-              className={`py-3 border-b-2 ${here ? "border-ink text-ink font-semibold" : "border-transparent text-mute"}`}>
-              {step}
-            </li>
-          ))}
-        </ol>
-      </nav>
+        </div>
+      )}
 
       {toast}
 
@@ -2335,7 +2323,7 @@ export default function App() {
 
               {session.can("hire") && (<button
                 onClick={handleStartNewJobOpening}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-solid hover:bg-solid-hover text-on-solid transition"
+                className="shrink-0 whitespace-nowrap inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-solid hover:bg-solid-hover text-on-solid transition"
               >
                 <Plus className="w-4 h-4" />
                 <span>New Job Opening</span>

@@ -91,22 +91,6 @@ def count_events(conn, ctx, where_sql="", params=(), latest_only=False):
     return int(row["c"]) if row else 0
 
 
-def delete_for_candidate_decision(conn, ctx, candidate_id, recruiter_decision):
-    """Remove this organization's override rows for one candidate + decision value."""
-    org_id = require_org(ctx)
-    cursor = conn.cursor()
-    cursor.execute(
-        """DELETE FROM override_events
-           WHERE organization_id = ? AND candidate_id = ? AND recruiter_decision = ?""",
-        (org_id, candidate_id, recruiter_decision),
-    )
-    if cursor.rowcount:
-        # Re-selecting someone drops the earlier rejection from the statistics.
-        # The ledger keeps the fact that it existed.
-        ledger.append(conn, ctx, "OVERRIDE_WITHDRAWN", candidate_id, {"events": cursor.rowcount})
-    return cursor.rowcount
-
-
 def clear_events(conn, ctx):
     """Clear this organization's override history. Never touches another organization."""
     org_id = require_org(ctx)

@@ -78,6 +78,7 @@ check("C2 a wrong link changes nobody else's application", fresh["candidate_id"]
 applicant.post("/candidate/assessment/submit", json={"candidate_id": cid, "answers": {}}, headers={"X-Application-Token": token})
 late = apply(FIRST, token)
 check("C3 after answering the questions the resume is fixed", late.status_code == 409 and ranking()[cid]["years_experience"] == 4, late.text)
+recruiter.post("/override", json={"candidate_id": fresh["candidate_id"], "recruiter_decision": True, "reason": "Strong library work"})
 r = recruiter.post("/candidate/selection/toggle", json={"candidate_id": fresh["candidate_id"], "job_id": "job_001"})
 late = apply(BETTER, fresh["application_token"])
 check("C4 nor after a recruiter has selected them", r.status_code == 200 and late.status_code == 409, (r.text[:120], late.status_code))

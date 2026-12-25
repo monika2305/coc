@@ -4534,44 +4534,51 @@ def xray(candidate_id: str):
 @app.post("/override")
 def log_override(event: OverrideIn):
     """Records a recruiter's decision next to what the system had recommended."""
-    facts = decision_facts(event.candidate_id)
-    close_call = facts["close_call"]
-    is_override = not close_call and event.recruiter_decision != facts["ai_recommended"]
-    reason = (event.reason or "").strip()
-    if is_override and len(reason) < MIN_OVERRIDE_REASON:
-        raise HTTPException(status_code=422, detail="Say why in your own words before going against the recommendation")
     message = (event.applicant_message or "").strip()
     if message and len(message) < MIN_OVERRIDE_REASON:
         raise HTTPException(status_code=422, detail="Write the applicant a full sentence, or leave their message empty")
-    saved_reason = reason or (NO_RECOMMENDATION if close_call else "Agreed with system recommendation")
-
     conn = get_conn()
     ctx = default_org_context()
-    repositories.overrides.insert_event(
-        conn, ctx, candidate_id=event.candidate_id, recruiter_decision=event.recruiter_decision,
-        reason=saved_reason, **facts)
+    try:
+        saved = record_decision(conn, ctx, event.candidate_id, event.recruiter_decision, event.reason)
+        if message:
+            repositories.timeline.log_event(
+                conn, ctx, event.candidate_id, OUTCOME_SHARED, "Advanced" if event.recruiter_decision else "Not advanced", message)
+        conn.commit()
+    finally:
+        conn.close()
+    return {"status": "logged", "candidate_id": event.candidate_id, "recruiter_decision": event.recruiter_decision, **saved}
 
-    # Log timeline event
-    action = "Advanced" if event.recruiter_decision else "Rejected"
+
+def record_decision(conn, ctx, candidate_id: str, advance: bool, reason: Optional[str]) -> Dict[str, Any]:
+    """Save one decision with what was true at the time. The caller commits."""
+    facts = decision_facts(candidate_id)
+    close_call = facts["close_call"]
+    is_override = not close_call and advance != facts["ai_recommended"]
+    reason = (reason or "").strip()
+    if is_override and len(reason) < MIN_OVERRIDE_REASON:
+        raise HTTPException(status_code=422, detail="Say why in your own words before going against the recommendation")
+    saved_reason = reason or (NO_RECOMMENDATION if close_call else "Agreed with system recommendation")
+    repositories.overrides.insert_event(
+        conn, ctx, candidate_id=candidate_id, recruiter_decision=advance, reason=saved_reason, **facts)
+
+    action = "Advanced" if advance else "Rejected"
     override_text = (f" ({NO_RECOMMENDATION})" if close_call
                      else f" (Override: {saved_reason})" if is_override else f" (Concurred with recommendation: {reason})" if reason else " (Concurred with recommendation)")
     repositories.timeline.log_event(
-        conn, ctx, event.candidate_id, "Recruiter Decision", "Logged", f"Recruiter decision: {action}{override_text}.")
-    if message:
-        repositories.timeline.log_event(
-            conn, ctx, event.candidate_id, OUTCOME_SHARED, "Advanced" if event.recruiter_decision else "Not advanced", message)
+        conn, ctx, candidate_id, "Recruiter Decision", "Logged", f"Recruiter decision: {action}{override_text}.")
+    return {"is_override": is_override, "close_call": close_call, "reason": saved_reason}
 
-    conn.commit()
-    conn.close()
 
-    return {
-        "status": "logged",
-        "candidate_id": event.candidate_id,
-        "is_override": is_override,
-        "close_call": close_call,
-        "recruiter_decision": event.recruiter_decision,
-        "reason": saved_reason,
-    }
+def ensure_decision(conn, ctx, candidate_id: str, advance: bool) -> None:
+    """Every way of selecting or rejecting someone goes on the same record.
+
+    Nothing is added if the latest decision already says the same. Otherwise it is
+    recorded now, and refused if it goes against the recommendation unexplained.
+    """
+    latest = [d for d in repositories.overrides.list_latest_decisions(conn, ctx) if d["candidate_id"] == candidate_id]
+    if not latest or bool(latest[-1]["recruiter_decision"]) != advance:
+        record_decision(conn, ctx, candidate_id, advance, "")
 
 
 @app.get("/overrides")
@@ -5316,11 +5323,13 @@ def toggle_candidate_selection(req: SelectionToggleRequest):
         }
     else:
         # If candidate was REJECTED/DECLINED or not selected, selecting marks them as SELECTED
+        try:
+            ensure_decision(conn, ctx, req.candidate_id, True)
+        except HTTPException:
+            conn.close()
+            raise
         repositories.selections.upsert_decision(
             conn, ctx, j_id, req.candidate_id, "SELECTED", "Selected for Review")
-        
-        # Clear any prior negative override for this candidate so status updates cleanly
-        repositories.overrides.delete_for_candidate_decision(conn, ctx, req.candidate_id, 0)
 
         repositories.timeline.log_event(
             conn, ctx, req.candidate_id, "Candidate Selected", "Complete", f"{blind_label} selected by recruiter for final review pool.")
@@ -5349,6 +5358,12 @@ def update_candidate_selection_status(req: SelectionStatusRequest):
     else:
         j_id = repositories.jobs.first_job_id(conn, ctx)
 
+    if req.status in ("SELECTED", "FINAL_INTERVIEW", "REJECTED"):
+        try:
+            ensure_decision(conn, ctx, req.candidate_id, req.status != "REJECTED")
+        except HTTPException:
+            conn.close()
+            raise
     repositories.selections.upsert_decision(
         conn, ctx, j_id, req.candidate_id, req.status, req.final_decision or req.status)
 

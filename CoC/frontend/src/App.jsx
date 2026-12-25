@@ -1211,9 +1211,10 @@ export default function App() {
         await fetchSelections(targetJob);
         await fetchOverrides();
         await fetchJobsList();
+      } else if (res.status === 422 && cand) {
+        handleOpenDecisionDialog(cand, true); // it goes against the recommendation, so it needs a reason
       } else {
-        const errJson = await res.json().catch(() => ({}));
-        showNotification(errJson.detail || "Failed to update candidate selection", "error");
+        showNotification(await refusal(res, "Failed to update candidate selection"), "error");
       }
     } catch (e) {
       console.error("Toggle error:", e);
@@ -1239,6 +1240,11 @@ export default function App() {
         showNotification(data.message || `Candidate status updated to ${status}.`, "success");
         await fetchSelections(targetJob);
         await fetchJobsList();
+        await fetchOverrides();
+      } else {
+        const cand = rankingData?.results?.find((c) => c.candidate_id === candidateId);
+        if (res.status === 422 && cand) handleOpenDecisionDialog(cand, status !== "REJECTED");
+        else showNotification(await refusal(res, "The status was not changed"), "error");
       }
     } catch (e) {
       showNotification("Failed to update final decision status", "error");
@@ -1793,6 +1799,11 @@ export default function App() {
       setRevealingCandidateId(null);
     }
   };
+
+  // People with the same score share a place: the order among them means nothing.
+  const sameScore = (cand) => (rankingData?.results || []).filter((c) => Math.abs(c.final_score - cand.final_score) < 1e-6);
+  const isTied = (cand) => sameScore(cand).length > 1;
+  const tiedRank = (cand) => Math.min(...sameScore(cand).map((c) => c.rank));
 
   // For display only. close_call_ids() in api.py decides what is recorded.
   const isCloseCall = (candidate) => {
@@ -2438,7 +2449,7 @@ export default function App() {
 
               {session.can("hire") && (<button
                 onClick={handleStartNewJobOpening}
-                className="shrink-0 whitespace-nowrap inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-solid hover:bg-solid-hover text-on-solid transition"
+                className="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-solid hover:bg-solid-hover text-on-solid transition"
               >
                 <Plus className="w-4 h-4" />
                 <span>New Job Opening</span>
@@ -2987,8 +2998,8 @@ export default function App() {
 
                 <div className="bg-panel border border-line rounded-xl overflow-hidden">
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[62rem] text-left border-collapse text-xs">
-                      <thead className="bg-well text-ink border-b border-line uppercase text-xs font-semibold tracking-wider">
+                    <table className="block md:table w-full md:min-w-[62rem] text-left border-collapse text-xs">
+                      <thead className="hidden md:table-header-group bg-well text-ink border-b border-line uppercase text-xs font-semibold tracking-wider">
                         <tr>
                           <th className="py-3 px-3.5 w-14 text-center">Rank</th>
                           <th className="py-3 px-3.5 min-w-[240px]">Candidate Profile</th>
@@ -2998,7 +3009,7 @@ export default function App() {
                           <th className="py-3 px-3.5 w-24 text-center whitespace-nowrap">Inspect</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-line">
+                      <tbody className="block md:table-row-group divide-y divide-line">
                         {rankingData && (rankingData.results?.length ?? 0) === 0 && (
                           <tr>
                             <td colSpan={6} className="py-12 px-6 text-center">
@@ -3019,14 +3030,14 @@ export default function App() {
                           const finalPct = Math.round(cand.final_score * 100);
 
                           return (
-                            <tr key={cand.candidate_id} className="hover:bg-hover transition">
-                              <td className="py-3 px-3.5 text-center tabular-nums font-medium text-mute">
-                                {String(cand.rank).padStart(2, '0')}
+                            <tr key={cand.candidate_id} className="grid grid-cols-[2rem_1fr_auto] items-center gap-x-3 gap-y-3 p-4 md:table-row md:p-0 hover:bg-hover transition">
+                              <td className="self-start md:py-3 md:px-3.5 md:text-center tabular-nums font-medium text-mute">
+                                {String(tiedRank(cand)).padStart(2, '0')}{isTied(cand) && <span title="Same score as someone else, so neither is ahead">=</span>}
                               </td>
 
-                              <td className="whitespace-nowrap py-3 px-3.5">
-                                <div className="flex items-center gap-2">
-                                  <span className="font-semibold text-ink">
+                              <td className="col-span-2 min-w-0 md:whitespace-nowrap md:py-3 md:px-3.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-semibold text-ink text-sm md:text-xs">
                                     {isRevealed ? `${cand.blind_label} • ${revealedName}` : cand.blind_label}
                                   </span>
                                   {isRevealed ? (
@@ -3056,7 +3067,7 @@ export default function App() {
                                     </button>
                                   )}
                                 </div>
-                                <div className="text-xs text-mute flex items-center gap-2 mt-0.5 font-sans">
+                                <div className="text-xs text-mute flex flex-wrap items-center gap-x-2 mt-1 md:mt-0.5 font-sans">
                                   <span>{cand.years_experience} yrs relevant experience</span>
                                   <span>&bull;</span>
                                   <span>Test: {Math.round(cand.assessment_score * 100)}%</span>
@@ -3065,7 +3076,7 @@ export default function App() {
                                 </div>
                               </td>
 
-                              <td className="py-3 px-3.5">
+                              <td className="col-start-2 col-span-2 md:py-3 md:px-3.5">
                                 <div className="flex items-baseline justify-between gap-3 mb-1 whitespace-nowrap tabular-nums">
                                   <span className="text-base font-bold text-ink">{finalPct}%</span>
                                   <span className="text-xs text-mute">Resume {Math.round(cand.skill_score*100)}%</span>
@@ -3089,7 +3100,7 @@ export default function App() {
                                 </div>
                               </td>
 
-                              <td className="py-3 px-3.5 whitespace-nowrap">
+                              <td className="col-start-2 col-span-2 md:py-3 md:px-3.5 whitespace-nowrap">
                                 <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium ${
                                   cand.consistency?.is_consistent
                                     ? "bg-good-tint text-good border border-good-line"
@@ -3100,7 +3111,7 @@ export default function App() {
                                 </span>
                               </td>
 
-                              <td className="py-3 px-3.5 text-center whitespace-nowrap">
+                              <td className="col-start-2 md:py-3 md:px-3.5 md:text-center whitespace-nowrap">
                                 <div className="inline-flex items-center gap-2">
                                   {(() => {
                                     const cState = getCandidateSelectionState(cand.candidate_id);
@@ -3145,7 +3156,7 @@ export default function App() {
                                 </div>
                               </td>
 
-                              <td className="py-3 px-3.5 text-center whitespace-nowrap">
+                              <td className="md:py-3 md:px-3.5 md:text-center whitespace-nowrap">
                                 <button
                                   onClick={() => handleOpenInspector(cand)}
                                   className="px-3 py-1.5 rounded-md text-xs font-medium bg-panel hover:bg-hover text-accent border border-line transition inline-flex items-center gap-1 shrink-0"

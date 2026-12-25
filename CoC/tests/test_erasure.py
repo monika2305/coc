@@ -67,8 +67,8 @@ applicant.post("/candidate/assessment/submit", json={"candidate_id": cid, "answe
 applicant.post("/candidate/%s/review-request" % cid, json={"reason": "Quillfeather archive was missed"}, headers=link)
 hr.post("/candidate/%s/reveal" % cid)
 hr.post("/candidate/%s/stability-audit" % cid)
-hr.post("/candidate/selection/toggle", json={"candidate_id": cid, "job_id": "job_001"})
 hr.post("/override", json={"candidate_id": cid, "recruiter_decision": True, "reason": "Strong archive work"})
+hr.post("/candidate/selection/toggle", json={"candidate_id": cid, "job_id": "job_001"})
 before = {r["candidate_id"]: r for r in hr.get("/rank", params={"job_id": "job_001"}).json()["results"]}
 decisions = len(hr.get("/overrides").json())
 check("A1 the details are there to begin with", SECRET in str(everything()) and verify()["intact"] and cid in before)

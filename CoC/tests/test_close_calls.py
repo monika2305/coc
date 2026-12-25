@@ -185,5 +185,36 @@ conn.close()
 check("F6 another organization's decision on the same id replaces nothing",
       hr.get("/identity-audit").json() == now)
 
+print("== F. every way of deciding goes on the record")
+weak, strong = next(r for r in reversed(ranked) if r["candidate_id"] != last["candidate_id"]), sure[1]
+W, S = weak["candidate_id"], strong["candidate_id"]
+
+
+def about(candidate_id):
+    return [d for d in hr.get("/overrides").json() if d["candidate_id"] == candidate_id]
+
+
+def toggle(candidate_id):
+    return hr.post("/candidate/selection/toggle", json={"candidate_id": candidate_id, "job_id": "job_001"})
+
+
+def set_status(candidate_id, status):
+    return hr.post("/candidate/selection/update-status", json={"candidate_id": candidate_id, "job_id": "job_001", "status": status})
+
+
+refused = toggle(W).status_code, set_status(W, "FINAL_INTERVIEW").status_code
+chosen = [x["candidate_id"] for x in hr.get("/job/job_001/selections").json()["selections"]]
+check("F1 quick select cannot skip the reason", refused == (422, 422) and not about(W) and W not in chosen, refused)
+decide(weak, True, "Great portfolio call")
+check("F2 with a reason it goes through, once", toggle(W).status_code == 200 and len(about(W)) == 1, about(W))
+decide(strong, False, "No example of SQL")
+before = len(about(S))
+r = toggle(S)
+check("F3 selecting someone you rejected keeps the rejection", r.status_code == 200 and len(about(S)) == before + 1
+      and any(not d["recruiter_decision"] and d["reason"] == "No example of SQL" for d in about(S)), about(S))
+check("F4 rejecting them later needs a reason too", set_status(S, "REJECTED").status_code == 422)
+check("F5 moving them on adds nothing twice", set_status(S, "FINAL_INTERVIEW").status_code == 200 and len(about(S)) == before + 1)
+check("F6 the log is intact", hr.get("/audit-ledger/verify").json()["intact"])
+
 print("\n%d checks, %d failed" % (checks, failures))
 sys.exit(1 if failures else 0)

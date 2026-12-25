@@ -57,7 +57,7 @@ export default function GuidedTour({ done, onGo, onRestart }) {
           <p ref={heading} tabIndex={-1} className="font-semibold text-ink outline-none">
             {!started ? "New here? Try the whole idea in four steps" : step ? step.title : "Done. Now try to hide what you did"}
           </p>
-          <p className="text-sm text-soft mt-0.5">
+          <p className={`text-sm text-soft mt-0.5 ${started ? "" : "hidden sm:block"}`}>
             {!started ? "You judge someone, check the score, overrule it, then find your own decision in the log."
               : step ? step.text
               : "Your decision is in the list as Recruiter Decision. If anyone changes it later, the check above stops saying Intact."}

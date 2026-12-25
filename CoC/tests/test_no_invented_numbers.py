@@ -87,6 +87,7 @@ print("== B. selected candidates")
 ranked = {r["candidate_id"]: r for r in hr.get("/rank", params={"job_id": "job_001"}).json()["results"]}
 low = min(ranked.values(), key=lambda r: r["final_score"])
 for cid in (low["candidate_id"], "C01"):
+    hr.post("/override", json={"candidate_id": cid, "recruiter_decision": True, "reason": "Worth a conversation"})
     hr.post("/candidate/selection/toggle", json={"candidate_id": cid, "job_id": "job_001"})
 
 

@@ -13,7 +13,7 @@
 
 ## 1. Product Story & Key Features
 
-Glass Box is engineered from first principles as an auditable, blind screening decision layer. Scoring and ranking never call an outside service. Gemini is optional: it reads job descriptions, helps screen recruiter feedback and summarises it, and GlassBox still runs without a key.
+Glass Box is engineered from first principles as an auditable, blind screening decision layer. Scoring and ranking never call an outside service. Gemini is optional: it reads job descriptions, helps screen recruiter feedback and summarises it, and GlassBox still runs without a key. The API also has an optional Gemini resume analysis (`POST /ai/analyze-resume`), which no screen uses and which never affects a score.
 
 ```
 JOB DESCRIPTION

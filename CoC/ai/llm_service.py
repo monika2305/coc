@@ -119,7 +119,7 @@ def analyze_job_description(job_title: str, job_description: str) -> JDAnalysisR
             job_title=job_title,
             required_skills=req_skills,
             preferred_skills=data.get("preferred_skills", []),
-            minimum_experience=float(data.get("minimum_experience", 3.0)),
+            minimum_experience=float(data.get("minimum_experience") or 0.0),
             competencies=data.get("competencies", []),
             responsibilities=data.get("responsibilities", []),
             assessment_topics=data.get("assessment_topics", [s.skill for s in req_skills]),
@@ -175,16 +175,16 @@ def analyze_resume(
                 skills.append(ResumeSkillEvidence(
                     name=item.get("name", ""),
                     subskills=item.get("subskills", []),
-                    evidence=item.get("evidence", f"Demonstrated proficiency in {item.get('name')}")
+                    evidence=item.get("evidence", "")
                 ))
 
         exp_items = []
         for item in data.get("experience", []):
             if isinstance(item, dict):
                 exp_items.append(ResumeExperienceItem(
-                    role=item.get("role", "Software Engineer"),
-                    duration_years=float(item.get("duration_years", 1.0)),
-                    relevance=item.get("relevance", "High"),
+                    role=item.get("role", "Not stated"),
+                    duration_years=float(item.get("duration_years") or 0.0),
+                    relevance=item.get("relevance", "Not stated"),
                     evidence=item.get("evidence", "")
                 ))
 
@@ -192,7 +192,7 @@ def analyze_resume(
         for item in data.get("projects", []):
             if isinstance(item, dict):
                 project_items.append(ResumeProjectItem(
-                    name=item.get("name", "Technical Project"),
+                    name=item.get("name", "Not stated"),
                     description=item.get("description", ""),
                     skills_demonstrated=item.get("skills_demonstrated", []),
                     evidence=item.get("evidence", "")
@@ -201,7 +201,7 @@ def analyze_resume(
         return ResumeAnalysisResponse(
             status="success",
             candidate_id=candidate_id,
-            summary=data.get("summary", "Technical software engineer profile."),
+            summary=data.get("summary", ""),
             skills=skills,
             experience=exp_items,
             projects=project_items,
@@ -239,7 +239,7 @@ def generate_skill_intelligence(
             candidate_id=candidate_id,
             job_title=job_title or "Senior Software Engineer",
             job_requirements=", ".join(job_requirements) if job_requirements else "Python, FastAPI, SQL",
-            candidate_evidence=candidate_evidence or "General software development background."
+            candidate_evidence=candidate_evidence or "No evidence provided."
         )
 
         assert_merit_only(prompt, context="Gemini (skill intelligence prompt)")
@@ -257,7 +257,7 @@ def generate_skill_intelligence(
             skill_depth=data.get("skill_depth", {}),
             evidence_gaps=data.get("evidence_gaps", []),
             transferable_skills=data.get("transferable_skills", []),
-            recruiter_summary=data.get("recruiter_summary", "Candidate evidence analyzed."),
+            recruiter_summary=data.get("recruiter_summary", ""),
             model_used=model_name
         )
 
@@ -270,16 +270,13 @@ def generate_skill_intelligence(
         raise handle_api_exception(e)
 
 
-def summarize_feedback_patterns(feedback_events: List[Dict[str, Any]]) -> Dict[str, Any]:
+def summarize_feedback_patterns(feedback_events: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """
-    Synthesizes recurring feedback patterns via Gemini.
+    Synthesizes recurring feedback patterns via Gemini. None when Gemini gave no answer:
+    the screen labels this text as Gemini's, so nothing may stand in for it.
     """
     if not is_gemini_configured() or not feedback_events:
-        return {
-            "recurring_pattern": "Adjacent infrastructure technologies (Docker vs Kubernetes) require stricter evidence bounds.",
-            "recommended_improvement": "Require explicit Kubernetes cluster operations evidence before marking Kubernetes as MATCHED.",
-            "executive_summary": "System quality audit completed."
-        }
+        return None
 
     model_name = os.getenv("GEMINI_MODEL", "gemini-1.5-flash")
     try:
@@ -292,17 +289,9 @@ def summarize_feedback_patterns(feedback_events: List[Dict[str, Any]]) -> Dict[s
         prompt = FEEDBACK_LEARNING_PROMPT.format(feedback_events=ev_str)
         response = model.generate_content(prompt)
         if not response or not response.text:
-            return {
-                "recurring_pattern": "Multiple feedback events indicate adjacent skills over-matching.",
-                "recommended_improvement": "Tighten semantic match threshold for specialized infrastructure competencies.",
-                "executive_summary": "Feedback synthesized."
-            }
+            return None
 
         cleaned = clean_json_response(response.text)
         return json.loads(cleaned)
-    except Exception as e:
-        return {
-            "recurring_pattern": "Adjacent infrastructure technologies (e.g. Docker vs Kubernetes) over-matched.",
-            "recommended_improvement": "Require explicit evidence before marking specialized requirements as MATCHED.",
-            "executive_summary": f"Feedback synthesis: {str(handle_api_exception(e))}"
-        }
+    except Exception:
+        return None

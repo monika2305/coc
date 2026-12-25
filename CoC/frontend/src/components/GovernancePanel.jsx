@@ -49,6 +49,7 @@ export default function GovernancePanel({ jobId, notify, can }) {
   const [check, setCheck] = useState(null);
   const [impact, setImpact] = useState(null);
   const [reviews, setReviews] = useState([]);
+  const [sway, setSway] = useState(null);
   const [outcomes, setOutcomes] = useState({});
   const [anchor, setAnchor] = useState({ seq: "", hash: "" });
   const [error, setError] = useState("");
@@ -67,6 +68,7 @@ export default function GovernancePanel({ jobId, notify, can }) {
       // Reading the ratios is itself recorded, so read them before the ledger.
       if (jobId && mayReadImpact) setImpact(await get(`/job/${jobId}/impact-ratios`));
       setReviews((await get("/review-requests")).open);
+      if (jobId) setSway(await get(`/job/${jobId}/decide-first`));
       setLedger((await get("/audit-ledger?limit=15")).entries);
       setCheck(await get("/audit-ledger/verify"));
     } catch (e) {
@@ -164,6 +166,30 @@ export default function GovernancePanel({ jobId, notify, can }) {
           </div>
         ))}
       </section>
+
+      {sway && (
+        <section className={card}>
+          <h3 className={title}>Does the score sway recruiters?</h3>
+          {sway.disagreed === 0 ? (
+            <p className="text-sm text-mute">No disagreements recorded yet. Recruiters add them in the Decide first tab.</p>
+          ) : (
+            <>
+              <p className="text-sm text-soft">
+                Recruiters decided on {sway.decided} applicants before seeing the score, and disagreed with it on {sway.disagreed}.
+              </p>
+              <dl className="grid sm:grid-cols-3 gap-4">
+                {[["Kept their choice", sway.kept], ["Switched after finding evidence", sway.missed_evidence], ["Switched because of the score", sway.trusted_score]].map(([name, n]) => (
+                  <div key={name} className="border-t border-line-strong pt-3">
+                    <dd className="text-2xl font-bold tabular-nums">{n}{sway.enough_to_judge && <span className="text-sm font-normal text-mute"> ({percent(n / sway.disagreed)})</span>}</dd>
+                    <dt className="text-sm text-mute">{name}</dt>
+                  </div>
+                ))}
+              </dl>
+              {!sway.enough_to_judge && <p className="text-xs text-mute">Percentages appear after {sway.minimum} disagreements. Fewer would mislead.</p>}
+            </>
+          )}
+        </section>
+      )}
 
       {impact && (
         <section className={card}>

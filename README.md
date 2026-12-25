@@ -68,7 +68,11 @@ RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
    - This is an internal check, not an independent bias audit, and never feeds back into scoring.
 9. **Candidate Explanation & Human Review** (`explanation.py`):
    - After applying, candidates see how each part of their result was reached and what would change it, computed by re-running the real scoring engine. They can ask a person to look again.
-10. **No Invented Data**:
+10. **Decide First** (`repositories/decide_first.py`):
+    - A recruiter judges up to six anonymous applicants before GlassBox shows any score. The first choice is sealed in the ledger, then the score appears and they keep or change their mind, saying whether it was the evidence or the score.
+    - Overrides only show recruiters who disagree with the score. This shows those who follow it. The page is never sent the score, rank or candidate id early, and nothing here selects or rejects anyone.
+    - Limit: someone who studied the ranking first may recognise an applicant from the evidence.
+11. **No Invented Data**:
     - When a resume does not state skills or work dates, none are credited and the file is flagged for a person. Uploaded verification documents are never marked verified until someone says they read them.
 
 ---
@@ -129,6 +133,7 @@ npm run dev
 8. **Step 8: Accountability**
    - Type a name in the header first, so your actions carry it. Open the **`Accountability`** tab.
    - Show the ledger verdict, who did what, and the impact ratios. Copy the latest hash.
+   - Open **`Decide first`** and judge a few applicants before seeing their scores. The choices appear in the ledger.
    - Optional: edit a row of `candidate_timeline` with any SQLite tool, press **`Check again`**, and the changed event is named.
    - Conclude with the core workflow: **HIDE → RANK → EXPLAIN → CHALLENGE → REVEAL → AUDIT**.
 
@@ -156,7 +161,7 @@ Until the first account exists, GlassBox runs as an open local demo and only sen
 | Role | Can do | Cannot do |
 |---|---|---|
 | `admin` | Everything below except individual declarations; also the scoring formula and demo data | Read one person's declared community or disability |
-| `recruiter` | Hire: roles, uploads, decisions, reveals, verification | Close a candidate's review request, see group rates |
+| `recruiter` | Hire: roles, uploads, decisions, Decide first, reveals, verification | Close a candidate's review request, see group rates |
 | `reviewer` | Read decisions and group rates, answer review requests | See revealed names, change decisions |
 | `compliance` | Read group rates and individual declarations | See revealed names, change decisions |
 

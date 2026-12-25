@@ -14,13 +14,14 @@ import math
 import re
 import csv
 import io
+import random
 import secrets
 import time
 from datetime import datetime, timezone
 from html import escape as html_escape
 from urllib.parse import urlencode
 from pathlib import Path
-from typing import List, Optional, Dict, Any
+from typing import List, Literal, Optional, Dict, Any
 import os
 from dotenv import load_dotenv
 
@@ -635,6 +636,7 @@ def init_db():
     # Private application links. After the identity migration, which gives
     # candidate_core the key these refer to.
     repositories.apply_applicant_schema(cursor)
+    repositories.apply_decide_first_schema(cursor)
 
     # Ensure evaluation criteria row exists
     cursor.execute("INSERT OR IGNORE INTO evaluation_criteria (id, weight_resume, weight_assessment, weight_experience, is_locked) VALUES (1, 0.50, 0.30, 0.20, 1)")
@@ -3611,6 +3613,10 @@ def get_job_assessment(job_id: str):
 
 
 
+# How many of the best-ranked candidates GlassBox recommends advancing.
+RECOMMENDED_TOP = 8
+
+
 @app.get("/rank")
 @app.get("/rank/{job_id}")
 @app.post("/rank")
@@ -3733,7 +3739,7 @@ def rank(job_id: Optional[str] = None):
             # Input-quality flag (display only; not a scoring input).
             "parsing_integrity_status": rec.get("parsing_integrity_status", "OK"),
             "parsing_integrity_reasons": rec.get("parsing_integrity_reasons", []),
-            "ai_recommended": r["rank"] <= 8,
+            "ai_recommended": r["rank"] <= RECOMMENDED_TOP,
             "match_tier": "Strong Match" if r["final_score"] >= 0.85 else "Good Match" if r["final_score"] >= 0.70 else "Potential Match",
             "identity_revealed": is_revealed
         }
@@ -6347,3 +6353,125 @@ def resolve_human_review(candidate_id: str, payload: ReviewResolutionIn):
     conn.commit()
     conn.close()
     return {"status": "completed", "candidate_id": candidate_id}
+
+
+# Decide first: record a recruiter's own view before showing them the score, then
+# see what they do when the score disagrees. People tend to follow a
+# recommendation once they have seen it, and an override count cannot show that.
+DECIDE_FIRST_PER_SIDE = 3
+DECIDE_FIRST_MIN_DISAGREEMENTS = 10
+
+
+class FirstChoiceIn(BaseModel):
+    choice: Literal["ADVANCE", "DECLINE"]
+
+
+class ChoiceOutcomeIn(BaseModel):
+    outcome: Literal["KEPT", "MISSED_EVIDENCE", "TRUSTED_SCORE"]
+
+
+@app.post("/job/{job_id}/decide-first")
+def start_decide_first(job_id: str):
+    """Start a round: a few applicants, in random order, with nothing to identify them.
+
+    The response carries no candidate id, rank, score or recommendation. Sending
+    them for the page to hide would leave them one click away in the browser.
+    """
+    conn = get_conn()
+    ctx = default_org_context()
+    job = find_job_row(conn, job_id)
+    if not job:
+        conn.close()
+        raise HTTPException(404, "Job opening not found.")
+    jd = load_jd_for_job(job["id"])
+    records = load_candidate_records_dict()
+    candidates = load_candidates_from_db(job["id"])
+    ranked = rank_candidates(candidates, jd, load_evaluation_criteria()) if candidates else []
+    # Someone whose name is already known cannot be judged blind.
+    ranked = [r for r in ranked if not records[r["candidate_id"]]["identity"]["identity_revealed"]]
+    sides = [[r for r in ranked if (r["rank"] <= RECOMMENDED_TOP) == side] for side in (True, False)]
+    if not all(sides):
+        conn.close()
+        raise HTTPException(409, "This job needs more than %d applicants who are still anonymous."
+                            % RECOMMENDED_TOP)
+    chosen = [r for side in sides for r in random.sample(side, min(DECIDE_FIRST_PER_SIDE, len(side)))]
+    random.shuffle(chosen)
+
+    cases = []
+    for i, r in enumerate(chosen):
+        case_id = secrets.token_urlsafe(12)
+        repositories.decide_first.add_case(conn, ctx, case_id, job["id"], r["candidate_id"], r["rank"],
+                                           r["final_score"], r["rank"] <= RECOMMENDED_TOP)
+        rec = records[r["candidate_id"]]
+        cases.append({
+            "case_id": case_id,
+            "label": "Applicant %s" % "ABCDEFGHIJ"[i],
+            "skills": rec["skills"],
+            "years_experience": rec["years_experience"],
+            "evidence": rec["evidence_snippets"],
+            "assessment_result": rec["assessment_score"],
+        })
+    conn.commit()
+    conn.close()
+    return {"job_title": jd.title, "required_skills": jd.required_skills,
+            "min_experience": jd.min_experience, "cases": cases}
+
+
+@app.post("/decide-first/{case_id}/choice")
+def record_first_choice(case_id: str, payload: FirstChoiceIn):
+    """Seal the recruiter's own choice, and only then show the score."""
+    conn = get_conn()
+    ctx = default_org_context()
+    case = repositories.decide_first.get_case(conn, ctx, case_id)
+    if not case:
+        conn.close()
+        raise HTTPException(404, "This round has ended. Start a new one.")
+    if not repositories.decide_first.record_first_choice(conn, ctx, case_id, payload.choice):
+        conn.close()
+        raise HTTPException(409, "You already decided on this applicant.")
+    conn.commit()
+    conn.close()
+    recommended = bool(case["ai_recommended"])
+    return {
+        "blind_label": "Candidate #%s" % case["candidate_id"].replace("C", ""),
+        "rank": case["ai_rank"],
+        "score": case["ai_score"],
+        "ai_recommended": recommended,
+        "agreed": recommended == (payload.choice == repositories.decide_first.ADVANCE),
+    }
+
+
+@app.post("/decide-first/{case_id}/outcome")
+def record_choice_outcome(case_id: str, payload: ChoiceOutcomeIn):
+    """Record whether the score changed the recruiter's mind, and why."""
+    conn = get_conn()
+    ctx = default_org_context()
+    if not repositories.decide_first.get_case(conn, ctx, case_id):
+        conn.close()
+        raise HTTPException(404, "This round has ended. Start a new one.")
+    if not repositories.decide_first.record_outcome(conn, ctx, case_id, payload.outcome):
+        conn.close()
+        raise HTTPException(409, "There is no open disagreement for this applicant.")
+    conn.commit()
+    conn.close()
+    return {"status": "recorded", "outcome": payload.outcome}
+
+
+@app.get("/job/{job_id}/decide-first")
+def decide_first_summary(job_id: str):
+    """What recruiters did when the score disagreed with them. Names nobody."""
+    conn = get_conn()
+    job = find_job_row(conn, job_id)
+    if not job:
+        conn.close()
+        raise HTTPException(404, "Job opening not found.")
+    counts = repositories.decide_first.count_outcomes(conn, default_org_context(), job["id"])
+    conn.close()
+    kept, missed, trusted = (counts.get(k, 0) for k in ("KEPT", "MISSED_EVIDENCE", "TRUSTED_SCORE"))
+    disagreed = kept + missed + trusted
+    return {
+        "decided": disagreed + counts.get("AGREED", 0), "disagreed": disagreed,
+        "kept": kept, "missed_evidence": missed, "trusted_score": trusted,
+        "enough_to_judge": disagreed >= DECIDE_FIRST_MIN_DISAGREEMENTS,
+        "minimum": DECIDE_FIRST_MIN_DISAGREEMENTS,
+    }

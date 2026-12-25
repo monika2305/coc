@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { API_BASE, apiFetch } from '../api';
 
-const card = "bg-white border border-[#E4E7EC] rounded-xl p-5 space-y-4";
-const title = "text-base font-semibold text-[#172033]";
-const button = "px-3 py-1.5 rounded-lg text-xs font-medium border border-[#E4E7EC] bg-white hover:bg-[#F8FAFC] text-[#172033]";
+const card = "bg-panel border border-line rounded-xl p-5 space-y-4";
+const title = "text-base font-semibold text-ink";
+const button = "px-3 py-1.5 rounded-lg text-xs font-medium border border-line bg-panel hover:bg-hover text-ink";
 const percent = (v) => `${Math.round(v * 100)}%`;
 
 const EMPTY_REASON = {
@@ -13,13 +13,13 @@ const EMPTY_REASON = {
 
 function RatioTable({ caption, table, threshold }) {
   if (!table.rows.length) {
-    return <p className="text-xs text-[#667085]"><strong>{caption}:</strong> {EMPTY_REASON[table.status]}</p>;
+    return <p className="text-xs text-mute"><strong>{caption}:</strong> {EMPTY_REASON[table.status]}</p>;
   }
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-xs text-left">
-        <caption className="text-left font-semibold text-[#334155] pb-1">{caption}</caption>
-        <thead className="text-[#667085]">
+        <caption className="text-left font-semibold text-soft pb-1">{caption}</caption>
+        <thead className="text-mute">
           <tr>
             <th className="py-1 pr-3 font-medium">Group</th>
             <th className="py-1 pr-3 font-medium text-right">Rate</th>
@@ -27,12 +27,12 @@ function RatioTable({ caption, table, threshold }) {
             <th className="py-1 font-medium text-right">p-value</th>
           </tr>
         </thead>
-        <tbody className="tabular-nums text-[#172033]">
+        <tbody className="tabular-nums text-ink">
           {table.rows.map((r) => (
-            <tr key={r.group} className="border-t border-[#E4E7EC]">
+            <tr key={r.group} className="border-t border-line">
               <td className="py-1.5 pr-3">{r.group}</td>
               <td className="py-1.5 pr-3 text-right">{r.positive} of {r.applicants} ({percent(r.rate)})</td>
-              <td className={`py-1.5 pr-3 text-right ${r.below_four_fifths ? "text-[#A82835] font-semibold" : ""}`}>
+              <td className={`py-1.5 pr-3 text-right ${r.below_four_fifths ? "text-bad font-semibold" : ""}`}>
                 {r.impact_ratio.toFixed(2)}{r.is_reference ? " (highest)" : r.below_four_fifths ? ` (below ${threshold.toFixed(2)})` : ""}
               </td>
               <td className="py-1.5 text-right">{r.p_value === null ? "" : r.p_value.toFixed(3)}</td>
@@ -96,7 +96,7 @@ export default function GovernancePanel({ jobId, notify, can }) {
 
   return (
     <div className="space-y-5">
-      {error && <p role="alert" className="p-3 rounded-lg bg-[#FAECEF] text-[#A82835] text-sm">{error}</p>}
+      {error && <p role="alert" className="p-3 rounded-lg bg-bad-tint text-bad text-sm">{error}</p>}
 
       <section className={card}>
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -104,7 +104,7 @@ export default function GovernancePanel({ jobId, notify, can }) {
           <button className={button} onClick={load}>Check again</button>
         </div>
         {check && (
-          <div className={`p-3 rounded-lg text-sm ${check.intact ? "bg-[#EAF4EC] text-[#1E4620]" : "bg-[#FAECEF] text-[#A82835]"}`} role="status">
+          <div className={`p-3 rounded-lg text-sm ${check.intact ? "bg-good-tint text-good" : "bg-bad-tint text-bad"}`} role="status">
             <strong>{check.intact ? `Intact: ${check.entries} entries verified.` : `${check.problems.length} problem(s) found.`}</strong> {check.note}
             {check.problems.length > 0 && (
               <ul className="list-disc pl-5 mt-2">{check.problems.slice(0, 10).map((p, i) => <li key={i}>{p.message}</li>)}</ul>
@@ -113,29 +113,29 @@ export default function GovernancePanel({ jobId, notify, can }) {
           </div>
         )}
         {check?.head && (
-          <p className="text-xs text-[#667085] break-all">Latest entry {check.head.seq}: <code>{check.head.hash}</code></p>
+          <p className="text-xs text-mute break-all">Latest entry {check.head.seq}: <code>{check.head.hash}</code></p>
         )}
-        <details className="text-xs text-[#334155]">
+        <details className="text-xs text-soft">
           <summary className="cursor-pointer font-medium">Check against a saved audit report</summary>
           <form onSubmit={verifyAnchor} className="flex flex-wrap gap-2 mt-2">
             <input required type="number" min="1" aria-label="Entry number" placeholder="Entry number" value={anchor.seq}
-              onChange={(e) => setAnchor({ ...anchor, seq: e.target.value })} className="w-28 px-2 py-1.5 border border-[#E4E7EC] rounded-lg" />
+              onChange={(e) => setAnchor({ ...anchor, seq: e.target.value })} className="w-28 px-2 py-1.5 border border-line rounded-lg" />
             <input required aria-label="Entry hash" placeholder="Hash from the report" value={anchor.hash}
-              onChange={(e) => setAnchor({ ...anchor, hash: e.target.value })} className="flex-1 min-w-[12rem] px-2 py-1.5 border border-[#E4E7EC] rounded-lg" />
+              onChange={(e) => setAnchor({ ...anchor, hash: e.target.value })} className="flex-1 min-w-[12rem] px-2 py-1.5 border border-line rounded-lg" />
             <button className={button}>Compare</button>
           </form>
         </details>
         {ledger?.length > 0 && (
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-left">
-              <thead className="text-[#667085]"><tr>
+              <thead className="text-mute"><tr>
                 <th className="py-1 pr-3 font-medium">Entry</th><th className="py-1 pr-3 font-medium">When</th>
                 <th className="py-1 pr-3 font-medium">Event</th><th className="py-1 pr-3 font-medium">About</th>
                 <th className="py-1 font-medium">By</th>
               </tr></thead>
-              <tbody className="text-[#172033]">
+              <tbody className="text-ink">
                 {ledger.map((e) => (
-                  <tr key={e.seq} className="border-t border-[#E4E7EC]">
+                  <tr key={e.seq} className="border-t border-line">
                     <td className="py-1.5 pr-3 tabular-nums">{e.seq}</td>
                     <td className="py-1.5 pr-3 whitespace-nowrap">{new Date(e.occurred_at).toLocaleString()}</td>
                     <td className="py-1.5 pr-3">{e.detail.step || e.event_type.replaceAll("_", " ").toLowerCase()}</td>
@@ -151,16 +151,16 @@ export default function GovernancePanel({ jobId, notify, can }) {
 
       <section className={card}>
         <h3 className={title}>Candidates asking for a human review</h3>
-        {reviews.length === 0 && <p className="text-sm text-[#667085]">No open requests.</p>}
+        {reviews.length === 0 && <p className="text-sm text-mute">No open requests.</p>}
         {reviews.map((r) => (
-          <div key={r.candidate_id} className="border-t border-[#E4E7EC] pt-3 text-sm space-y-2">
-            <p><strong className="text-[#172033]">Candidate #{r.candidate_id.replace("C", "")}:</strong> {r.reason}</p>
+          <div key={r.candidate_id} className="border-t border-line pt-3 text-sm space-y-2">
+            <p><strong className="text-ink">Candidate #{r.candidate_id.replace("C", "")}:</strong> {r.reason}</p>
             {can("review") ? <div className="flex flex-wrap gap-2">
               <input aria-label={`Outcome for candidate ${r.candidate_id}`} placeholder="What did you find?" value={outcomes[r.candidate_id] || ""}
                 onChange={(e) => setOutcomes({ ...outcomes, [r.candidate_id]: e.target.value })}
-                className="flex-1 min-w-[12rem] px-2 py-1.5 text-xs border border-[#E4E7EC] rounded-lg" />
+                className="flex-1 min-w-[12rem] px-2 py-1.5 text-xs border border-line rounded-lg" />
               <button className={button} onClick={() => resolve(r.candidate_id)}>Close review</button>
-            </div> : <p className="text-xs text-[#667085]">A reviewer or admin answers this.</p>}
+            </div> : <p className="text-xs text-mute">A reviewer or admin answers this.</p>}
           </div>
         ))}
       </section>
@@ -169,24 +169,24 @@ export default function GovernancePanel({ jobId, notify, can }) {
         <section className={card}>
           <div>
             <h3 className={title}>Impact ratios</h3>
-            <p className="text-sm text-[#667085] mt-1">
+            <p className="text-sm text-mute mt-1">
               {impact.advanced} of {impact.applicants} applicants advanced. Each group is compared with the group that does best.
               {impact.tied_at_median > 1 && ` ${impact.tied_at_median} people score exactly the median, so they are not counted as above it.`}
             </p>
           </div>
           {impact.attributes.map((a) => (
-            <div key={a.attribute} className="border-t border-[#E4E7EC] pt-3 space-y-3">
-              <h4 className="text-sm font-semibold text-[#172033]">{a.label}</h4>
+            <div key={a.attribute} className="border-t border-line pt-3 space-y-3">
+              <h4 className="text-sm font-semibold text-ink">{a.label}</h4>
               <div className="grid lg:grid-cols-2 gap-5">
                 <RatioTable caption="Advanced by recruiters" table={a.selection} threshold={impact.threshold} />
                 <RatioTable caption="Scored above the median" table={a.scoring} threshold={impact.threshold} />
               </div>
               {a.scoring.groups_withheld > 0 && (
-                <p className="text-xs text-[#667085]">Groups with fewer than {impact.min_group_size} people are hidden to protect them.</p>
+                <p className="text-xs text-mute">Groups with fewer than {impact.min_group_size} people are hidden to protect them.</p>
               )}
             </div>
           ))}
-          <p className="text-xs text-[#667085]">{impact.disclaimer}</p>
+          <p className="text-xs text-mute">{impact.disclaimer}</p>
         </section>
       )}
     </div>

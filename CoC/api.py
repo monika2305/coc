@@ -8,6 +8,7 @@ Run: uvicorn api:app --reload --port 8000
 Docs: http://localhost:8000/docs
 """
 
+import functools
 import json
 import sqlite3
 import math
@@ -1301,9 +1302,49 @@ def _skill_pattern(skill: str):
 _SKILL_PATTERNS = {skill: _skill_pattern(skill) for skill in KNOWN_SKILLS}
 
 
-def skills_in(text: str) -> List[str]:
-    """Known skills this text names, under any of their accepted names."""
-    return [skill for skill, pattern in _SKILL_PATTERNS.items() if pattern.search(text)]
+# Another name a job may use for exactly the same known skill. SKILL_ALIASES cannot
+# be read backwards for this: MySQL is SQL, but SQL is not evidence of MySQL.
+SAME_SKILL = {
+    "natural language processing": "NLP",
+    "aws": "Cloud/AWS",
+    "amazon web services": "Cloud/AWS",
+    "k8s": "Kubernetes",
+    "nodejs": "Node.js",
+    "postgres": "PostgreSQL",
+    "golang": "Go",
+}
+
+
+@functools.lru_cache(maxsize=1024)
+def _job_skill_pattern(skill: str):
+    """How a skill named by a job may be written in a resume."""
+    known = SAME_SKILL.get(skill.lower()) or next((k for k in KNOWN_SKILLS if k.lower() == skill.lower()), None)
+    if known:
+        return _SKILL_PATTERNS[known]
+    if len(skill) <= 2:
+        # R, C: exact capitals, and not the start of C++, C# or R&D.
+        return re.compile(r"(?<![\w&])%s(?![\w+#&])" % re.escape(skill))
+    words = [re.escape(w) for w in re.split(r"[\s/-]+", skill) if w]
+    if not words:
+        return re.compile(r"(?!)")  # only punctuation: names nothing
+    if len(words) > 1:  # "ML Pipelines" is also "ML pipeline" and "ML-pipelines"
+        words[-1] = re.sub(r"s$", "", words[-1]) + "s?"
+    return re.compile(r"(?<!\w)%s(?![\w+#])" % r"[\s/-]*".join(words), re.IGNORECASE)
+
+
+def skills_in(text: str, job_skills=()) -> List[str]:
+    """Skills this text names: the known ones, and any the job itself asks for.
+
+    Without the job's own list, someone who wrote "PyTorch" got no credit from a job
+    that requires PyTorch, only because it was not in KNOWN_SKILLS.
+    """
+    found = [skill for skill, pattern in _SKILL_PATTERNS.items() if pattern.search(text)]
+    have = {s.lower() for s in found}
+    for skill in (s.strip() for s in job_skills):
+        if skill and skill.lower() not in have and _job_skill_pattern(skill).search(text):
+            found.append(skill)
+            have.add(skill.lower())
+    return found
 
 
 # ---------------------------------------------------------------------------
@@ -1405,11 +1446,11 @@ def note_extraction_gaps(integrity: dict, gaps: List[str]) -> dict:
     return {**integrity, "status": "LOW_CONFIDENCE", "reasons": integrity["reasons"] + gaps}
 
 
-def extract_candidate_from_text(text: str, candidate_id: str, candidate_name: str = "") -> Dict[str, Any]:
+def extract_candidate_from_text(text: str, candidate_id: str, candidate_name: str = "", job_skills=()) -> Dict[str, Any]:
     lower_text = text.lower()
 
     # 1. Skill Extraction
-    found_skills = skills_in(text)
+    found_skills = skills_in(text, job_skills)
     # No recognised skills means none. This used to credit Python, SQL and
     # Communication to any resume the parser could not read.
 
@@ -1426,7 +1467,7 @@ def extract_candidate_from_text(text: str, candidate_id: str, candidate_name: st
     evidence = []
     for line in text.split("\n"):
         line_clean = line.strip()
-        if len(line_clean) > 20 and skills_in(line_clean):
+        if len(line_clean) > 20 and skills_in(line_clean, job_skills):
             evidence.append(line_clean[:120])
             if len(evidence) >= 4:
                 break
@@ -2060,7 +2101,9 @@ async def candidate_apply(
         extracted_text, resume_file.filename if resume_file else "pasted-text"
     )
 
-    cand_parsed = extract_candidate_from_text(extracted_text, candidate_id=candidate_id, candidate_name=name)
+    jd = load_jd_for_job(job_id)
+    cand_parsed = extract_candidate_from_text(
+        extracted_text, candidate_id=candidate_id, candidate_name=name, job_skills=jd.required_skills if jd else ())
     integrity = note_extraction_gaps(
         integrity, [w for w in [resume_files.warning(hidden_text)] if w] + cand_parsed["extraction_gaps"])
     projects_detected = len(cand_parsed.get("evidence_snippets", []))
@@ -2734,7 +2777,8 @@ def _evaluate_resume_text(text, *, candidate_id, stored_row, jd, criteria, peers
     functions. Assessment evidence is taken from the stored record because it
     comes from the assessment, not from the resume text.
     """
-    parsed = extract_candidate_from_text(text, candidate_id=candidate_id, candidate_name="Candidate")
+    parsed = extract_candidate_from_text(
+        text, candidate_id=candidate_id, candidate_name="Candidate", job_skills=jd.required_skills)
 
     candidate = Candidate(
         id=candidate_id,
@@ -3390,7 +3434,11 @@ def reanalyze_candidate_ai(candidate_id: str):
     new_qualifications = ai_analyze_resume_text(sanitized_resume)
     
     # Extract newly identified skills or updated competencies
-    new_skills = [s["name"] for s in new_qualifications.get("skills", [])]
+    # Read the same way as an application. The resume has not changed, so a skill
+    # already credited is never dropped: that used to cost strong candidates a third
+    # of their score.
+    have = {s.lower() for s in old_skills}
+    new_skills = old_skills + [s for s in skills_in(sanitized_resume, jd.required_skills) if s.lower() not in have]
     # Only sentences actually found in the resume. ai_analyze_resume_text() falls
     # back to generic placeholder projects (confidence "Medium") when no sentence
     # matches its verb list; those are not evidence and must never be stored.
@@ -4903,6 +4951,7 @@ async def bulk_upload_candidates(
             raise HTTPException(400, f"Invalid candidates JSON: {str(e)}")
 
     if files:
+        bulk_jd = load_jd_for_job("job_001")  # where candidate_core files them
         for file in files:
             next_idx = max(next_idx, next_candidate_index(conn))
             cid = f"C{next_idx:02d}"
@@ -4920,7 +4969,8 @@ async def bulk_upload_candidates(
             # Same pre-check as the single-upload path, before skill extraction.
             integrity = check_parsing_integrity(extracted_text, filename)
 
-            cand_dict = extract_candidate_from_text(extracted_text, candidate_id=cid, candidate_name=cand_name)
+            cand_dict = extract_candidate_from_text(
+                extracted_text, candidate_id=cid, candidate_name=cand_name, job_skills=bulk_jd.required_skills if bulk_jd else ())
             integrity = note_extraction_gaps(
                 integrity, [w for w in [resume_files.warning(hidden_text)] if w] + cand_dict["extraction_gaps"])
             cursor = conn.cursor()

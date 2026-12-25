@@ -87,6 +87,8 @@ RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
 14. **Worth a Second Look** (`SecondLook.jsx`):
     - People who ranked low but scored 90% or more on the test, at least 30 points above their resume score, are pointed out above the ranking. No score or rank changes.
 15. **No Invented Data**:
+    - A resume is checked for the skills the job itself lists, as well as the common ones. "SQL" is never taken as proof of MySQL, or C++ as proof of C.
+    - Limit: this finds that a skill is named, not that the sentence is true. "No experience with PyTorch" still names PyTorch, so read the evidence.
     - When a resume does not state skills or work dates, none are credited and the file is flagged for a person. Uploaded verification documents are never marked verified until someone says they read them.
 
 ---

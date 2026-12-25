@@ -68,7 +68,7 @@ RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
    - Selection and scoring rates by group, using the arithmetic published for New York City's Local Law 144. A ratio under 0.80 asks for human review. Groups under 5 people are hidden.
    - This is an internal check, not an independent bias audit, and never feeds back into scoring.
 9. **Candidate Explanation & Human Review** (`explanation.py`):
-   - After applying, candidates see how each part of their result was reached and what would change it, computed by re-running the real scoring engine. They can ask a person to look again.
+   - After applying, candidates see how each part of their result was reached and what would change it, computed by re-running the real scoring engine. They can ask a person to look again. When recording a decision, a recruiter can write to the applicant, who reads it with the outcome on their private page. If the decision changes, the old message disappears.
 10. **Decide First** (`repositories/decide_first.py`):
     - A recruiter judges up to six anonymous applicants before GlassBox shows any score. The first choice is sealed in the ledger, then the score appears and they keep or change their mind, saying whether it was the evidence or the score.
     - Overrides only show recruiters who disagree with the score. This shows those who follow it. The page is never sent the score, rank or candidate id early, and nothing here selects or rejects anyone.

@@ -274,6 +274,7 @@ export default function App() {
   const [decisionModalCandidate, setDecisionModalCandidate] = useState(null);
   const [recruiterChoice, setRecruiterChoice] = useState(null);
   const [overrideReason, setOverrideReason] = useState("");
+  const [applicantMessage, setApplicantMessage] = useState("");
 
   // Override Auditor
   const [auditResult, setAuditResult] = useState(null);
@@ -1805,6 +1806,7 @@ export default function App() {
     setDecisionModalCandidate({ ...candidate, close_call: isCloseCall(candidate) });
     setRecruiterChoice(defaultChoice);
     setOverrideReason("");
+    setApplicantMessage("");
   };
 
   // Both ways of going against the evidence need a reason in the recruiter's own words.
@@ -1812,7 +1814,8 @@ export default function App() {
   const decisionIsOverride = Boolean(decisionModalCandidate) && !decisionModalCandidate.close_call
     && recruiterChoice !== Boolean(decisionModalCandidate.ai_recommended);
   const decisionNeedsReason = decisionIsOverride || (recruiterChoice === true && decisionMismatch);
-  const reasonMissing = decisionNeedsReason && overrideReason.trim().length < MIN_REASON;
+  const messageLength = applicantMessage.trim().length;
+  const reasonMissing = (decisionNeedsReason && overrideReason.trim().length < MIN_REASON) || (messageLength > 0 && messageLength < MIN_REASON);
 
   const handleConfirmRecruiterDecision = async () => {
     if (!decisionModalCandidate) return;
@@ -1825,6 +1828,7 @@ export default function App() {
           candidate_id: decisionModalCandidate.candidate_id,
           recruiter_decision: Boolean(recruiterChoice),
           reason: decisionNeedsReason ? overrideReason.trim() : "",
+          applicant_message: applicantMessage.trim(),
         }),
       });
       if (res.ok) {
@@ -5905,7 +5909,7 @@ export default function App() {
       {/* ========================================================================= */}
       {decisionModalCandidate && (
         <Modal label="Record your decision" onClose={() => setDecisionModalCandidate(null)}>
-          <div className="bg-panel border border-line rounded-2xl max-w-lg w-full p-6 shadow-2xl flex flex-col gap-4">
+          <div className="bg-panel border border-line rounded-2xl max-w-lg w-full p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <h3 className="text-base font-semibold text-ink flex items-center gap-2">
                 <Scale className="w-5 h-5 text-accent" />
@@ -5998,6 +6002,15 @@ export default function App() {
             ) : !decisionModalCandidate.close_call && (
               <p className="text-sm text-soft">This agrees with GlassBox, so no reason is needed.</p>
             )}
+
+            <div className="space-y-2 text-sm">
+              <label htmlFor="applicant-message" className="font-semibold text-ink block">Tell the applicant (optional)</label>
+              <textarea id="applicant-message" rows={3} maxLength={1000} value={applicantMessage}
+                onChange={(e) => setApplicantMessage(e.target.value)} aria-describedby="applicant-message-help"
+                placeholder={recruiterChoice ? "What impressed you, and what happens next" : "What was missing, and what would help next time"}
+                className="w-full bg-panel border border-line p-2.5 text-sm text-ink" />
+              <p id="applicant-message-help" className="text-xs text-mute">They read this on their private page, with the decision.</p>
+            </div>
 
             <div className="pt-2 flex items-center justify-end gap-2 border-t border-line">
               <button

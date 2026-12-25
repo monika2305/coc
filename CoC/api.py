@@ -1255,6 +1255,7 @@ class OverrideIn(BaseModel):
     candidate_id: str
     recruiter_decision: bool
     reason: Optional[str] = Field("", max_length=1000)
+    applicant_message: Optional[str] = Field("", max_length=1000)  # the applicant reads this
 
 
 class OverrideAuditRequest(BaseModel):
@@ -4539,6 +4540,9 @@ def log_override(event: OverrideIn):
     reason = (event.reason or "").strip()
     if is_override and len(reason) < MIN_OVERRIDE_REASON:
         raise HTTPException(status_code=422, detail="Say why in your own words before going against the recommendation")
+    message = (event.applicant_message or "").strip()
+    if message and len(message) < MIN_OVERRIDE_REASON:
+        raise HTTPException(status_code=422, detail="Write the applicant a full sentence, or leave their message empty")
     saved_reason = reason or (NO_RECOMMENDATION if close_call else "Agreed with system recommendation")
 
     conn = get_conn()
@@ -4553,6 +4557,9 @@ def log_override(event: OverrideIn):
                      else f" (Override: {saved_reason})" if is_override else f" (Concurred with recommendation: {reason})" if reason else " (Concurred with recommendation)")
     repositories.timeline.log_event(
         conn, ctx, event.candidate_id, "Recruiter Decision", "Logged", f"Recruiter decision: {action}{override_text}.")
+    if message:
+        repositories.timeline.log_event(
+            conn, ctx, event.candidate_id, OUTCOME_SHARED, "Advanced" if event.recruiter_decision else "Not advanced", message)
 
     conn.commit()
     conn.close()
@@ -6234,6 +6241,7 @@ def get_verification_timeline_endpoint(req_id: int):
 # ---------------------------------------------------------------------------
 
 REVIEW_REQUESTED = "Human Review Requested"
+OUTCOME_SHARED = "Outcome Shared"
 REVIEW_COMPLETED = "Human Review Completed"
 ADVANCED_STATUSES = ("SELECTED", "FINAL_INTERVIEW", "FINAL_REVIEW")
 
@@ -6318,6 +6326,21 @@ def get_impact_ratios(job_id: str, request: Request):
     }
 
 
+def shared_outcome(conn, ctx, candidate_id, selection) -> Optional[Dict[str, Any]]:
+    """What a recruiter told this applicant, unless the decision has changed since."""
+    outcome = None
+    for e in repositories.timeline.list_for_candidate(conn, ctx, candidate_id):
+        if e["step_name"] == "Recruiter Decision":
+            outcome = None
+        elif e["step_name"] == OUTCOME_SHARED:
+            outcome = {"advanced": e["status"] == "Advanced", "message": e["description"], "at": e["created_at"]}
+    now = selection["status"] if selection else None
+    if outcome and now and (now == "REJECTED" and outcome["advanced"]
+                            or now in ("SELECTED", "FINAL_INTERVIEW", "FINAL_REVIEW") and not outcome["advanced"]):
+        return None
+    return outcome
+
+
 @app.get("/candidate/{candidate_id}/explanation")
 def get_candidate_explanation(candidate_id: str):
     """How this candidate's result was reached, in plain language. Contains no PII."""
@@ -6330,6 +6353,9 @@ def get_candidate_explanation(candidate_id: str):
     submitted = repositories.candidates.get_assessment_submission(conn, ctx, candidate_id) is not None
     decision = repositories.selections.find_for_candidate(conn, ctx, candidate_id, row["job_id"])
     reviews = open_review_requests(conn, ctx)
+    outcome = shared_outcome(conn, ctx, candidate_id, decision)
+    answers = [e["description"] for e in repositories.timeline.list_for_candidate(conn, ctx, candidate_id)
+               if e["step_name"] == REVIEW_COMPLETED]
     conn.close()
 
     target = next((c for c in load_candidates_from_db(row["job_id"]) if c.id == candidate_id), None)
@@ -6341,6 +6367,8 @@ def get_candidate_explanation(candidate_id: str):
         "candidate_id": candidate_id, "role_title": jd.title,
         **explanation.explain(target, jd, load_evaluation_criteria(), assessment_done=done),
         "decision_recorded": decision is not None,
+        "outcome": outcome,
+        "review_answer": answers[-1] if answers else None,
         "review_requested": any(r["candidate_id"] == candidate_id for r in reviews),
         "decided_by": "People make every decision. The score only orders applications for reading.",
     }

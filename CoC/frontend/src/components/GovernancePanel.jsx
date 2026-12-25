@@ -159,7 +159,7 @@ export default function GovernancePanel({ jobId, notify, can }) {
           <div key={r.candidate_id} className="border-t border-line pt-3 text-sm space-y-2">
             <p><strong className="text-ink">Candidate #{r.candidate_id.replace("C", "")}:</strong> {r.reason}</p>
             {can("review") ? <div className="flex flex-wrap gap-2">
-              <input aria-label={`Outcome for candidate ${r.candidate_id}`} placeholder="What did you find?" value={outcomes[r.candidate_id] || ""}
+              <input aria-label={`Outcome for candidate ${r.candidate_id}`} placeholder="What did you find? The applicant will read this." value={outcomes[r.candidate_id] || ""}
                 onChange={(e) => setOutcomes({ ...outcomes, [r.candidate_id]: e.target.value })}
                 className="flex-1 min-w-[12rem] px-2 py-1.5 text-xs border border-line rounded-lg" />
               <button className={button} onClick={() => resolve(r.candidate_id)}>Close review</button>

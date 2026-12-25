@@ -1855,6 +1855,7 @@ def get_job(job_id: str):
         conn.close()
         raise HTTPException(404, "Job opening not found.")
     cand_count = repositories.candidates.count_candidates(conn, ctx, r["id"])
+    criteria = load_evaluation_criteria()
     conn.close()
     return {
         "id": r["id"],
@@ -1866,7 +1867,10 @@ def get_job(job_id: str):
         "min_experience": float(r["min_experience"]),
         "status": r["status"] or "Open",
         "candidates_count": cand_count,
-        "created_at": r["created_at"]
+        "created_at": r["created_at"],
+        # Told to applicants before they apply.
+        "score_weights": {"skills": criteria.weight_resume, "assessment": criteria.weight_assessment,
+                          "experience": criteria.weight_experience},
     }
 
 
@@ -1990,6 +1994,7 @@ async def read_upload(upload: UploadFile) -> bytes:
 
 @app.post("/candidate/apply")
 async def candidate_apply(
+    request: Request,
     name: str = Form(...),
     email: str = Form(...),
     job_id: Optional[str] = Form("job_001"),
@@ -2004,16 +2009,33 @@ async def candidate_apply(
     """
     Candidate Submission:
     Parses resume locally, separates decision features from PII, logs timeline.
+
+    Sent again with the private link of an application for the same job, it
+    corrects that application instead of adding a second one.
     """
     conn = get_conn()
     ctx = default_org_context()
-    candidate_id = f"C{next_candidate_index(conn, ctx):02d}"
 
     # A client may send either the canonical job id (job_001) or the human job
     # code (GH-2026-001). Resolve to the canonical id so stored rows are always
     # comparable; an unknown reference keeps the previous literal fallback.
     job_id = repositories.jobs.resolve_job_id(conn, ctx, job_id or "job_001",
                                               default=job_id or "job_001")
+
+    link_token = request.headers.get(access.APPLICATION_HEADER, "")
+    candidate_id = repositories.applicants.find_by_link(conn, ctx, passwords.token_id(link_token)) if link_token else None
+    if candidate_id and repositories.candidates.get_candidate(conn, ctx, candidate_id)["job_id"] != job_id:
+        candidate_id = None
+    correcting = candidate_id is not None
+    if correcting and (repositories.candidates.get_assessment_submission(conn, ctx, candidate_id)
+                       or repositories.selections.find_for_candidate(conn, ctx, candidate_id, job_id)
+                       or any(d["candidate_id"] == candidate_id
+                              for d in repositories.overrides.list_latest_decisions(conn, ctx))):
+        conn.close()
+        raise HTTPException(409, "Your application is already being considered, so the resume can no longer be changed. "
+                                 "Use \"Ask a person to look again\" if something is wrong.")
+    if not correcting:
+        candidate_id = f"C{next_candidate_index(conn, ctx):02d}"
 
     extracted_text, hidden_text = resume_files.clean(resume_text or "")
     if resume_file:
@@ -2036,37 +2058,39 @@ async def candidate_apply(
         integrity, [w for w in [resume_files.warning(hidden_text)] if w] + cand_parsed["extraction_gaps"])
     projects_detected = len(cand_parsed.get("evidence_snippets", []))
 
-    cursor = conn.cursor()
-    cursor.execute(
-        """INSERT INTO candidate_core
-           (organization_id, id, job_id, skills, years_experience, evidence_snippets, assessment_score,
-            assessment_skill_evidence, raw_resume_text,
-            parsing_integrity_status, parsing_integrity_reasons, evidence_sources)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (ctx.organization_id, candidate_id, job_id, json.dumps(cand_parsed["skills"]), cand_parsed["years_experience"],
-         json.dumps(cand_parsed["evidence_snippets"]), 0.0, "{}", extracted_text,
-         integrity["status"], json.dumps(integrity["reasons"]),
-         evidence_sources.record(cand_parsed["evidence_snippets"], evidence_sources.TEXT_RULES, evidence_sources.RESUME))
-    )
-    cursor.execute(
-        """INSERT INTO candidate_audit
-           (organization_id, candidate_id, job_id, name, email, phone, location, college, college_tier,
-            employment_gap_months, zip_code, identity_revealed)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
-        (ctx.organization_id, candidate_id, job_id, name, email, phone, location, college, college_tier,
-         employment_gap_months, "unknown")
-    )
+    core = {
+        "skills": json.dumps(cand_parsed["skills"]),
+        "years_experience": cand_parsed["years_experience"],
+        "evidence_snippets": json.dumps(cand_parsed["evidence_snippets"]),
+        "raw_resume_text": extracted_text,
+        "parsing_integrity_status": integrity["status"],
+        "parsing_integrity_reasons": json.dumps(integrity["reasons"]),
+        "evidence_sources": evidence_sources.record(
+            cand_parsed["evidence_snippets"], evidence_sources.TEXT_RULES, evidence_sources.RESUME),
+    }
+    identity = {
+        "name": name, "email": email, "phone": phone, "location": location, "college": college,
+        "college_tier": college_tier, "employment_gap_months": employment_gap_months,
+    }
+    if correcting:
+        repositories.candidates.correct_application(conn, ctx, candidate_id, core, identity)
+    else:
+        repositories.candidates.create_candidate(
+            conn, ctx, candidate_id, job_id=job_id, assessment_score=0.0, assessment_skill_evidence="{}", **core)
+        repositories.candidates.create_identity(
+            conn, ctx, candidate_id, job_id=job_id, zip_code="unknown", **identity)
+        link_token = passwords.new_token()
+        repositories.applicants.set_link(conn, ctx, candidate_id, passwords.token_id(link_token))
 
-    link_token = passwords.new_token()
-    repositories.applicants.set_link(conn, ctx, candidate_id, passwords.token_id(link_token))
-
-    # Log timeline events
     repositories.timeline.log_event(
-        conn, ctx, candidate_id, "Resume Submitted", "Complete", f"Resume parsed. Detected {len(cand_parsed['skills'])} skills and {cand_parsed['years_experience']}y experience.", actor=actors.candidate())
-    repositories.timeline.log_event(
-        conn, ctx, candidate_id, "Identity Masked", "Active", "Identity attributes isolated in vault. Blind screening ID assigned.", actor=actors.SYSTEM)
-    repositories.timeline.log_event(
-        conn, ctx, candidate_id, "Assessment Pending", "In Progress", "Awaiting role-specific technical assessment submission.", actor=actors.SYSTEM)
+        conn, ctx, candidate_id, "Resume Corrected" if correcting else "Resume Submitted", "Complete",
+        f"Resume parsed. Detected {len(cand_parsed['skills'])} skills and {cand_parsed['years_experience']}y experience.",
+        actor=actors.candidate())
+    if not correcting:
+        repositories.timeline.log_event(
+            conn, ctx, candidate_id, "Identity Masked", "Active", "Identity attributes isolated in vault. Blind screening ID assigned.", actor=actors.SYSTEM)
+        repositories.timeline.log_event(
+            conn, ctx, candidate_id, "Assessment Pending", "In Progress", "Awaiting role-specific technical assessment submission.", actor=actors.SYSTEM)
 
     # Submission is never blocked -- the flag is recorded for the recruiter.
     if integrity["status"] == "LOW_CONFIDENCE":

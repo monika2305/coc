@@ -1,6 +1,7 @@
 import LandingPage from './components/LandingPage';
 import DecideFirst from './components/DecideFirst';
 import GovernancePanel from './components/GovernancePanel';
+import HowYouAreJudged from './components/HowYouAreJudged';
 import CandidateExplanation from './components/CandidateExplanation';
 import PrivateLink from './components/PrivateLink';
 import AccountMenu from './components/AccountMenu';
@@ -918,7 +919,7 @@ export default function App() {
     setCandidateLocation("");
     setCandidateResumeFile(new File([pdf], "sam_carter_resume.pdf", { type: "application/pdf" }));
     setCandidateExtractedData(null);
-    showNotification("This sample hides eight skills and 15 years in white text. Press Analyze to see what counts.", "info");
+    showNotification("This sample hides eight skills and 15 years in white text. Send it to see what counts.", "info");
   };
 
   const handleLoadSampleCandidatePDF = () => {
@@ -987,7 +988,7 @@ export default function App() {
         setCandidateExtractedData(data);
         // The address becomes the private link, so a refresh or bookmark returns here.
         window.history.replaceState({}, "", applicationLink(data.application_token));
-        showNotification("Resume parsed. Review extracted skills below.", "success");
+        showNotification("Received. Check what we read from your resume below.", "success");
 
         // Separate call to the separate compliance endpoint: these values are
         // never part of the application payload used for screening.
@@ -1982,6 +1983,8 @@ export default function App() {
                     </p>
                   )}
 
+                  {candidateJob?.score_weights && <HowYouAreJudged weights={candidateJob.score_weights} />}
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                     <div>
                       <label className="block text-xs font-medium text-ink mb-1">Full Name *</label>
@@ -2030,17 +2033,14 @@ export default function App() {
 
                   {/* Reservation & Accommodation: optional, confidential, and kept
                       out of the merit pipeline entirely (separate endpoint + table). */}
-                  <div className="border border-line rounded-xl p-4 bg-well space-y-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <Lock className="w-4 h-4 text-accent" />
-                        <h3 className="text-sm font-bold text-ink">Reservation &amp; Accommodation</h3>
-                      </div>
-                      <p className="text-xs text-mute mt-1 leading-relaxed">
-                        Optional and confidential. This information is separated from merit evaluation
-                        and is not used to calculate your screening score.
-                      </p>
-                    </div>
+                  <details className="border border-line rounded-xl p-4 bg-well [&[open]>*+*]:mt-3">
+                    <summary className="cursor-pointer text-sm font-bold text-ink">
+                      Reservation or accommodation (optional)
+                    </summary>
+                    <p className="text-xs text-mute leading-relaxed">
+                      Confidential. It is kept apart from your application and is not used to
+                      calculate your screening score.
+                    </p>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
@@ -2140,7 +2140,7 @@ export default function App() {
                         purposes only. It is never shared with the screening AI and never affects my score.
                       </span>
                     </label>
-                  </div>
+                  </details>
 
                   <div>
                     <label className="block text-xs font-semibold text-ink mb-1">Upload Resume</label>
@@ -2174,8 +2174,8 @@ export default function App() {
                       </div>
                     )}
 
-                    <div className="mt-2 flex items-center justify-between">
-                      <div className="flex flex-col items-start gap-1">
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-col items-start gap-1 text-left">
                         <button type="button" onClick={handleLoadSampleCandidatePDF} className="text-xs text-accent hover:underline">
                           Use a sample resume
                         </button>
@@ -2186,11 +2186,11 @@ export default function App() {
 
                       <button
                         onClick={handleCandidateResumeAnalyze}
-                        disabled={candidateUploading || !candidateResumeFile}
+                        disabled={candidateUploading || !candidateResumeFile || !!candidateExtractedData}
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition disabled:opacity-50"
                       >
                         <Activity className={`w-3.5 h-3.5 ${candidateUploading ? 'animate-spin' : ''}`} />
-                        <span>{candidateUploading ? "Analyzing..." : "Analyze Resume"}</span>
+                        <span>{candidateUploading ? "Reading..." : applicationToken() ? "Replace my resume" : "Send and check my resume"}</span>
                       </button>
                     </div>
                   </div>
@@ -2213,7 +2213,7 @@ export default function App() {
                             ))}
                           </ul>
                           <p className="text-xs text-mute italic">
-                            Your submission was still accepted — review what was detected below.
+                            Your application was still received. To correct it, choose another file above.
                           </p>
                         </div>
                       </div>
@@ -2228,7 +2228,7 @@ export default function App() {
                         ) : (
                           <CheckCheck className="w-4 h-4 text-good" />
                         )}
-                        <span>Extracted Resume Evidence</span>
+                        <span>What we read from your resume</span>
                         <ParsingIntegrityBadge
                           status={candidateExtractedData.parsing_integrity?.status}
                           reasons={candidateExtractedData.parsing_integrity?.reasons}

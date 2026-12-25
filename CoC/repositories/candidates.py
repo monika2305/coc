@@ -154,6 +154,16 @@ def update_extracted_profile(conn, ctx, candidate_id, *, skills, years_experienc
     return cursor.rowcount
 
 
+def correct_application(conn, ctx, candidate_id, core, identity) -> None:
+    """Replace what an applicant sent, keeping their id, link and reveal state."""
+    org_id = require_org(ctx)
+    for table, key, values in (("candidate_core", "id", core), ("candidate_audit", "candidate_id", identity)):
+        conn.execute(
+            "UPDATE %s SET %s WHERE organization_id = ? AND %s = ?"
+            % (table, ", ".join("%s = ?" % column for column in values), key),
+            (*values.values(), org_id, candidate_id))
+
+
 def update_assessment(conn, ctx, candidate_id, *, assessment_score,
                       assessment_skill_evidence) -> int:
     """Store an assessment result for a candidate in this organization.

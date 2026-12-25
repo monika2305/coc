@@ -111,7 +111,7 @@ npm run dev
 
 1. **Step 1: Open Landing Page** (`http://localhost:5173`)
    - Show the Glass Box landing page: *"See through the hiring decision."*
-   - Click **`[ Load Controlled Demo ]`** (instantly loads 20 candidates and initializes blind screening).
+   - Click **Load Demo** as an admin. It loads 32 invented candidates: 20 for the Senior Backend Engineer job and 12 for the Machine Learning Engineer job. Everyone starts blind.
 2. **Step 2: Blind Screening Dashboard**
    - Point out the active status: **`🔒 BLIND SCREENING ACTIVE`**.
    - Show candidates listed blindly as **`Candidate #01`**, **`Candidate #02`**, etc. (Names, contact info, and photos are masked).

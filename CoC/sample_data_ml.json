@@ -1,0 +1,402 @@
+{
+  "metadata": {
+    "dataset_type": "Controlled Synthetic Demonstration Dataset",
+    "job_id": "job_002",
+    "disclaimer": "Invented people. Any likeness to a real person is accidental."
+  },
+  "candidates": [
+    {
+      "id": "C21",
+      "name": "Ishaan Verma",
+      "email": "ishaan.verma@example.com",
+      "phone": "+1 (555) 555-0121",
+      "location": "Pune, India",
+      "skills": [
+        "Python",
+        "PyTorch",
+        "Machine Learning",
+        "Natural Language Processing",
+        "Model Deployment",
+        "ML Pipelines",
+        "Docker"
+      ],
+      "years_experience": 6,
+      "evidence_snippets": [
+        "Trained PyTorch transformer models for Natural Language Processing on 40 million support tickets",
+        "Owned Model Deployment for 6 services with canary releases and rollback",
+        "Built ML Pipelines in Python that retrain and evaluate models every night",
+        "Cut Machine Learning inference latency from 180 ms to 45 ms"
+      ],
+      "college": "College of Engineering Pune",
+      "college_tier": "tier2",
+      "employment_gap_months": 0,
+      "zip_code": "unknown",
+      "assessment_score": 0.94,
+      "assessment_skill_evidence": {
+        "Python": 1,
+        "PyTorch": 1,
+        "Machine Learning": 0.9,
+        "Natural Language Processing": 0.9,
+        "Model Deployment": 0.95,
+        "ML Pipelines": 0.9
+      },
+      "resume_text": "PROFESSIONAL SUMMARY\nMachine learning engineer with 6 years of professional experience.\n\nSKILLS\nPython, PyTorch, Machine Learning, Natural Language Processing, Model Deployment, ML Pipelines, Docker\n\nEXPERIENCE\n6 years of professional experience.\n\nPROJECTS\n- Trained PyTorch transformer models for Natural Language Processing on 40 million support tickets\n- Owned Model Deployment for 6 services with canary releases and rollback\n- Built ML Pipelines in Python that retrain and evaluate models every night\n- Cut Machine Learning inference latency from 180 ms to 45 ms"
+    },
+    {
+      "id": "C22",
+      "name": "Lucia Fernandes",
+      "email": "lucia.fernandes@example.com",
+      "phone": "+1 (555) 555-0122",
+      "location": "Lisbon, Portugal",
+      "skills": [
+        "Python",
+        "PyTorch",
+        "Machine Learning",
+        "Natural Language Processing",
+        "Model Deployment",
+        "ML Pipelines"
+      ],
+      "years_experience": 4,
+      "evidence_snippets": [
+        "Fine-tuned PyTorch models for Natural Language Processing in Portuguese and English",
+        "Wrote Python ML Pipelines with data checks before every training run",
+        "Ran Model Deployment on Kubernetes for a claims triage product",
+        "Compared Machine Learning baselines and published the results internally"
+      ],
+      "college": "Lisbon Community Technical College",
+      "college_tier": "tier3",
+      "employment_gap_months": 14,
+      "zip_code": "unknown",
+      "assessment_score": 0.83,
+      "assessment_skill_evidence": {
+        "Python": 0.9,
+        "PyTorch": 0.8,
+        "Machine Learning": 0.8,
+        "Natural Language Processing": 0.9,
+        "Model Deployment": 0.75,
+        "ML Pipelines": 0.8
+      },
+      "resume_text": "PROFESSIONAL SUMMARY\nMachine learning engineer with 4 years of professional experience.\n\nSKILLS\nPython, PyTorch, Machine Learning, Natural Language Processing, Model Deployment, ML Pipelines\n\nEXPERIENCE\n4 years of professional experience.\n\nPROJECTS\n- Fine-tuned PyTorch models for Natural Language Processing in Portuguese and English\n- Wrote Python ML Pipelines with data checks before every training run\n- Ran Model Deployment on Kubernetes for a claims triage product\n- Compared Machine Learning baselines and published the results internally"
+    },
+    {
+      "id": "C23",
+      "name": "Owen Whitfield",
+      "email": "owen.whitfield@example.com",
+      "phone": "+1 (555) 555-0123",
+      "location": "Leeds, United Kingdom",
+      "skills": [
+        "Python",
+        "PyTorch",
+        "Machine Learning",
+        "Model Deployment",
+        "ML Pipelines"
+      ],
+      "years_experience": 5,
+      "evidence_snippets": [
+        "Built PyTorch vision models that sort 2 million product photos a day",
+        "Automated Model Deployment with shadow traffic and drift alerts",
+        "Maintained Python ML Pipelines used by four teams",
+        "Led Machine Learning model reviews and error analysis"
+      ],
+      "college": "University of Leeds",
+      "college_tier": "tier2",
+      "employment_gap_months": 0,
+      "zip_code": "unknown",
+      "assessment_score": 0.9,
+      "assessment_skill_evidence": {
+        "Python": 1,
+        "PyTorch": 0.95,
+        "Machine Learning": 0.9,
+        "Natural Language Processing": 0.6,
+        "Model Deployment": 1,
+        "ML Pipelines": 0.95
+      },
+      "resume_text": "PROFESSIONAL SUMMARY\nMachine learning engineer with 5 years of professional experience.\n\nSKILLS\nPython, PyTorch, Machine Learning, Model Deployment, ML Pipelines\n\nEXPERIENCE\n5 years of professional experience.\n\nPROJECTS\n- Built PyTorch vision models that sort 2 million product photos a day\n- Automated Model Deployment with shadow traffic and drift alerts\n- Maintained Python ML Pipelines used by four teams\n- Led Machine Learning model reviews and error analysis"
+    },
+    {
+      "id": "C24",
+      "name": "Zanele Mokoena",
+      "email": "zanele.mokoena@example.com",
+      "phone": "+1 (555) 555-0124",
+      "location": "Durban, South Africa",
+      "skills": [
+        "Python",
+        "PyTorch",
+        "Machine Learning",
+        "Natural Language Processing",
+        "ML Pipelines"
+      ],
+      "years_experience": 3.5,
+      "evidence_snippets": [
+        "Built Natural Language Processing models for isiZulu speech transcripts in PyTorch",
+        "Created Python ML Pipelines for data labelling and training",
+        "Ran Machine Learning experiments and tracked every result"
+      ],
+      "college": "Durban University of Technology",
+      "college_tier": "tier3",
+      "employment_gap_months": 0,
+      "zip_code": "unknown",
+      "assessment_score": 0.78,
+      "assessment_skill_evidence": {
+        "Python": 0.8,
+        "PyTorch": 0.8,
+        "Machine Learning": 0.8,
+        "Natural Language Processing": 0.85,
+        "Model Deployment": 0.6,
+        "ML Pipelines": 0.83
+      },
+      "resume_text": "PROFESSIONAL SUMMARY\nMachine learning engineer with 3.5 years of professional experience.\n\nSKILLS\nPython, PyTorch, Machine Learning, Natural Language Processing, ML Pipelines\n\nEXPERIENCE\n3.5 years of professional experience.\n\nPROJECTS\n- Built Natural Language Processing models for isiZulu speech transcripts in PyTorch\n- Created Python ML Pipelines for data labelling and training\n- Ran Machine Learning experiments and tracked every result"
+    },
+    {
+      "id": "C25",
+      "name": "Henrik Solberg",
+      "email": "henrik.solberg@example.com",
+      "phone": "+1 (555) 555-0125",
+      "location": "Oslo, Norway",
+      "skills": [
+        "Python",
+        "Machine Learning",
+        "Model Deployment",
+        "ML Pipelines"
+      ],
+      "years_experience": 4,
+      "evidence_snippets": [
+        "Ran Model Deployment for fraud scoring at 3,000 requests a second",
+        "Designed Python ML Pipelines with automatic rollback",
+        "Improved a Machine Learning fraud model from 71% to 83% recall"
+      ],
+      "college": "University of Oslo",
+      "college_tier": "tier1",
+      "employment_gap_months": 8,
+      "zip_code": "unknown",
+      "assessment_score": 0.88,
+      "assessment_skill_evidence": {
+        "Python": 0.95,
+        "PyTorch": 0.75,
+        "Machine Learning": 0.9,
+        "Natural Language Processing": 0.7,
+        "Model Deployment": 1,
+        "ML Pipelines": 0.98
+      },
+      "resume_text": "PROFESSIONAL SUMMARY\nMachine learning engineer with 4 years of professional experience.\n\nSKILLS\nPython, Machine Learning, Model Deployment, ML Pipelines\n\nEXPERIENCE\n4 years of professional experience.\n\nPROJECTS\n- Ran Model Deployment for fraud scoring at 3,000 requests a second\n- Designed Python ML Pipelines with automatic rollback\n- Improved a Machine Learning fraud model from 71% to 83% recall"
+    },
+    {
+      "id": "C26",
+      "name": "Farah Siddiqui",
+      "email": "farah.siddiqui@example.com",
+      "phone": "+1 (555) 555-0126",
+      "location": "Hyderabad, India",
+      "skills": [
+        "Python",
+        "PyTorch",
+        "Machine Learning",
+        "Natural Language Processing",
+        "Model Deployment"
+      ],
+      "years_experience": 2,
+      "evidence_snippets": [
+        "Built a Natural Language Processing search tool in Python for a university library",
+        "Released a Machine Learning demo and handled its Model Deployment",
+        "Completed a course project using PyTorch"
+      ],
+      "college": "IIT Hyderabad",
+      "college_tier": "tier1",
+      "employment_gap_months": 0,
+      "zip_code": "unknown",
+      "assessment_score": 0.74,
+      "assessment_skill_evidence": {
+        "Python": 0.95,
+        "PyTorch": 0.4,
+        "Machine Learning": 0.8,
+        "Natural Language Processing": 0.85,
+        "Model Deployment": 0.7,
+        "ML Pipelines": 0.74
+      },
+      "resume_text": "PROFESSIONAL SUMMARY\nMachine learning engineer with 2 years of professional experience.\n\nSKILLS\nPython, PyTorch, Machine Learning, Natural Language Processing, Model Deployment\n\nEXPERIENCE\n2 years of professional experience.\n\nPROJECTS\n- Built a Natural Language Processing search tool in Python for a university library\n- Released a Machine Learning demo and handled its Model Deployment\n- Completed a course project using PyTorch"
+    },
+    {
+      "id": "C27",
+      "name": "Diego Marquez",
+      "email": "diego.marquez@example.com",
+      "phone": "+1 (555) 555-0127",
+      "location": "Valparaiso, Chile",
+      "skills": [
+        "Python",
+        "PyTorch",
+        "Machine Learning",
+        "ML Pipelines"
+      ],
+      "years_experience": 3,
+      "evidence_snippets": [
+        "Trained PyTorch models to forecast port traffic",
+        "Built Python ML Pipelines on a small on-site cluster",
+        "Presented Machine Learning results to operations staff"
+      ],
+      "college": "Valparaiso Technical Institute",
+      "college_tier": "tier3",
+      "employment_gap_months": 0,
+      "zip_code": "unknown",
+      "assessment_score": 0.66,
+      "assessment_skill_evidence": {
+        "Python": 0.8,
+        "PyTorch": 0.7,
+        "Machine Learning": 0.7,
+        "Natural Language Processing": 0.5,
+        "Model Deployment": 0.56,
+        "ML Pipelines": 0.7
+      },
+      "resume_text": "PROFESSIONAL SUMMARY\nMachine learning engineer with 3 years of professional experience.\n\nSKILLS\nPython, PyTorch, Machine Learning, ML Pipelines\n\nEXPERIENCE\n3 years of professional experience.\n\nPROJECTS\n- Trained PyTorch models to forecast port traffic\n- Built Python ML Pipelines on a small on-site cluster\n- Presented Machine Learning results to operations staff"
+    },
+    {
+      "id": "C28",
+      "name": "Grace Adeyemi",
+      "email": "grace.adeyemi@example.com",
+      "phone": "+1 (555) 555-0128",
+      "location": "Lagos, Nigeria",
+      "skills": [
+        "Python",
+        "Machine Learning",
+        "Model Deployment"
+      ],
+      "years_experience": 5,
+      "evidence_snippets": [
+        "Wrote Python services that serve Machine Learning models to 200 branches",
+        "Handled Model Deployment and on-call for a credit scoring system"
+      ],
+      "college": "University of Lagos",
+      "college_tier": "tier2",
+      "employment_gap_months": 18,
+      "zip_code": "unknown",
+      "assessment_score": 0.8,
+      "assessment_skill_evidence": {
+        "Python": 0.95,
+        "PyTorch": 0.7,
+        "Machine Learning": 0.85,
+        "Natural Language Processing": 0.65,
+        "Model Deployment": 0.9,
+        "ML Pipelines": 0.75
+      },
+      "resume_text": "PROFESSIONAL SUMMARY\nMachine learning engineer with 5 years of professional experience.\n\nSKILLS\nPython, Machine Learning, Model Deployment\n\nEXPERIENCE\n5 years of professional experience.\n\nPROJECTS\n- Wrote Python services that serve Machine Learning models to 200 branches\n- Handled Model Deployment and on-call for a credit scoring system"
+    },
+    {
+      "id": "C29",
+      "name": "Tomas Novak",
+      "email": "tomas.novak@example.com",
+      "phone": "+1 (555) 555-0129",
+      "location": "Brno, Czechia",
+      "skills": [
+        "Python",
+        "Machine Learning",
+        "Natural Language Processing"
+      ],
+      "years_experience": 3,
+      "evidence_snippets": [
+        "Built Natural Language Processing filters in Python for customer email",
+        "Tested Machine Learning classifiers against a rules baseline"
+      ],
+      "college": "Brno University of Technology",
+      "college_tier": "tier2",
+      "employment_gap_months": 0,
+      "zip_code": "unknown",
+      "assessment_score": 0.62,
+      "assessment_skill_evidence": {
+        "Python": 0.75,
+        "PyTorch": 0.5,
+        "Machine Learning": 0.7,
+        "Natural Language Processing": 0.75,
+        "Model Deployment": 0.5,
+        "ML Pipelines": 0.52
+      },
+      "resume_text": "PROFESSIONAL SUMMARY\nMachine learning engineer with 3 years of professional experience.\n\nSKILLS\nPython, Machine Learning, Natural Language Processing\n\nEXPERIENCE\n3 years of professional experience.\n\nPROJECTS\n- Built Natural Language Processing filters in Python for customer email\n- Tested Machine Learning classifiers against a rules baseline"
+    },
+    {
+      "id": "C30",
+      "name": "Hana Kobayashi",
+      "email": "hana.kobayashi@example.com",
+      "phone": "+1 (555) 555-0130",
+      "location": "Osaka, Japan",
+      "skills": [
+        "Python",
+        "ML Pipelines"
+      ],
+      "years_experience": 4,
+      "evidence_snippets": [
+        "Built Python data and ML Pipelines for warehouse sensors",
+        "Reduced nightly job failures by two thirds"
+      ],
+      "college": "Osaka University",
+      "college_tier": "tier1",
+      "employment_gap_months": 0,
+      "zip_code": "unknown",
+      "assessment_score": 0.58,
+      "assessment_skill_evidence": {
+        "Python": 0.85,
+        "PyTorch": 0.4,
+        "Machine Learning": 0.55,
+        "Natural Language Processing": 0.4,
+        "Model Deployment": 0.58,
+        "ML Pipelines": 0.7
+      },
+      "resume_text": "PROFESSIONAL SUMMARY\nMachine learning engineer with 4 years of professional experience.\n\nSKILLS\nPython, ML Pipelines\n\nEXPERIENCE\n4 years of professional experience.\n\nPROJECTS\n- Built Python data and ML Pipelines for warehouse sensors\n- Reduced nightly job failures by two thirds"
+    },
+    {
+      "id": "C31",
+      "name": "Callum Reid",
+      "email": "callum.reid@example.com",
+      "phone": "+1 (555) 555-0131",
+      "location": "Glasgow, United Kingdom",
+      "skills": [
+        "Python",
+        "PyTorch",
+        "Machine Learning"
+      ],
+      "years_experience": 1,
+      "evidence_snippets": [
+        "Wrote a final-year project in PyTorch on satellite images",
+        "Used Python for Machine Learning coursework"
+      ],
+      "college": "University of Glasgow",
+      "college_tier": "tier1",
+      "employment_gap_months": 6,
+      "zip_code": "unknown",
+      "assessment_score": 0.45,
+      "assessment_skill_evidence": {
+        "Python": 0.7,
+        "PyTorch": 0.5,
+        "Machine Learning": 0.55,
+        "Natural Language Processing": 0.35,
+        "Model Deployment": 0.25,
+        "ML Pipelines": 0.35
+      },
+      "resume_text": "PROFESSIONAL SUMMARY\nMachine learning engineer with 1 years of professional experience.\n\nSKILLS\nPython, PyTorch, Machine Learning\n\nEXPERIENCE\n1 years of professional experience.\n\nPROJECTS\n- Wrote a final-year project in PyTorch on satellite images\n- Used Python for Machine Learning coursework"
+    },
+    {
+      "id": "C32",
+      "name": "Beatriz Lima",
+      "email": "beatriz.lima@example.com",
+      "phone": "+1 (555) 555-0132",
+      "location": "Recife, Brazil",
+      "skills": [
+        "Python"
+      ],
+      "years_experience": 1.5,
+      "evidence_snippets": [
+        "Automated monthly reports in Python for a logistics company"
+      ],
+      "college": "Recife Community College",
+      "college_tier": "tier3",
+      "employment_gap_months": 0,
+      "zip_code": "unknown",
+      "assessment_score": 0.35,
+      "assessment_skill_evidence": {
+        "Python": 0.7,
+        "PyTorch": 0.2,
+        "Machine Learning": 0.4,
+        "Natural Language Processing": 0.3,
+        "Model Deployment": 0.25,
+        "ML Pipelines": 0.25
+      },
+      "resume_text": "PROFESSIONAL SUMMARY\nMachine learning engineer with 1.5 years of professional experience.\n\nSKILLS\nPython\n\nEXPERIENCE\n1.5 years of professional experience.\n\nPROJECTS\n- Automated monthly reports in Python for a logistics company"
+    }
+  ]
+}

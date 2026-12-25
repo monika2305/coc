@@ -142,6 +142,15 @@ def list_entries(conn, ctx, limit=50):
         (org_id, int(limit))).fetchall()
 
 
+def list_since_clear(conn, ctx, event_type):
+    """Entries of one type since the workspace was last cleared, oldest first."""
+    org_id = require_org(ctx)
+    return conn.execute(
+        """SELECT * FROM audit_ledger WHERE organization_id = ? AND event_type = ? AND seq >
+           (SELECT COALESCE(MAX(seq), 0) FROM audit_ledger WHERE organization_id = ? AND event_type = ?)
+           ORDER BY seq""", (org_id, event_type, org_id, EVENT_CLEARED)).fetchall()
+
+
 def verify(conn, ctx, anchor_seq=None, anchor_hash=None):
     """Recompute the whole chain and compare the live timeline against it."""
     org_id = require_org(ctx)

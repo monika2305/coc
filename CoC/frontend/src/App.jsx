@@ -77,7 +77,7 @@ const formatWeight = (weight, fallback) => {
 function ParsingIntegrityBadge({ status, reasons = [], className = "" }) {
   if (status !== "LOW_CONFIDENCE") return null;
   const tip = reasons.length
-    ? `Parsing integrity: ${reasons.join(" ")}`
+    ? reasons.join(" ")
     : "This resume may not have been extracted correctly.";
   return (
     <span
@@ -85,7 +85,7 @@ function ParsingIntegrityBadge({ status, reasons = [], className = "" }) {
       className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium bg-warn-tint text-warn border border-warn-line ${className}`}
     >
       <AlertTriangle className="w-3 h-3 text-warn" />
-      <span>Check Parsing</span>
+      <span>Check resume</span>
     </span>
   );
 }
@@ -854,12 +854,18 @@ export default function App() {
   
 
 
-  const handleCandidateFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setCandidateResumeFile(file);
-      setCandidateExtractedData(null);
+  const chooseResume = (file) => {
+    if (!file) return;
+    if (!/\.(pdf|docx)$/i.test(file.name)) {
+      showNotification("Please choose a PDF or Word (.docx) file.", "error");
+      return;
     }
+    if (file.size > 5 * 1024 * 1024) {
+      showNotification("That file is larger than 5 MB.", "error");
+      return;
+    }
+    setCandidateResumeFile(file);
+    setCandidateExtractedData(null);
   };
 
   // Build a minimal but genuine single-page PDF with a real text layer.
@@ -868,11 +874,12 @@ export default function App() {
   // "PDF parsing notice" path and was (correctly) flagged by the parsing
   // integrity check, with junk skills extracted. A real PDF exercises the same
   // extraction path as a genuine upload. ASCII-only, so string length == bytes.
-  const buildSamplePdf = (lines) => {
+  const buildSamplePdf = (lines, whiteLines = []) => {
     const esc = (t) => t.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
     const content = [
       "BT", "/F1 11 Tf", "15 TL", "72 740 Td",
       ...lines.map((l, i) => (i === 0 ? `(${esc(l)}) Tj` : `T* (${esc(l)}) Tj`)),
+      ...(whiteLines.length ? ["1 1 1 rg", ...whiteLines.map((l) => `T* (${esc(l)}) Tj`)] : []),
       "ET"
     ].join("\n");
     const objects = [
@@ -893,6 +900,25 @@ export default function App() {
     offsets.forEach((o) => { pdf += `${String(o).padStart(10, "0")} 00000 n \n`; });
     pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF`;
     return pdf;
+  };
+
+  // The keyword trick some applicants are taught online: words in white, invisible
+  // on the page, for screening software to pick up.
+  const handleLoadHiddenTextSample = () => {
+    const pdf = buildSamplePdf([
+      "Sam Carter",
+      "Warehouse Assistant",
+      "Email: sam.carter@example.com",
+      "",
+      "3 years of experience packing orders and keeping stock records in Python."
+    ], ["React SQL FastAPI Docker Kubernetes AWS System Design Machine Learning 15 years of experience"]);
+    setCandidateName("Sam Carter");
+    setCandidateEmail("sam.carter@example.com");
+    setCandidatePhone("");
+    setCandidateLocation("");
+    setCandidateResumeFile(new File([pdf], "sam_carter_resume.pdf", { type: "application/pdf" }));
+    setCandidateExtractedData(null);
+    showNotification("This sample hides eight skills and 15 years in white text. Press Analyze to see what counts.", "info");
   };
 
   const handleLoadSampleCandidatePDF = () => {
@@ -923,7 +949,7 @@ export default function App() {
       return;
     }
     if (!candidateResumeFile) {
-      showNotification("Please select or upload a PDF resume", "error");
+      showNotification("Please choose a resume first", "error");
       return;
     }
 
@@ -2117,8 +2143,11 @@ export default function App() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-ink mb-1">Upload Resume (PDF)</label>
-                    <div className="border border-dashed border-line bg-well hover:bg-hover rounded-xl p-6 text-center flex flex-col items-center justify-center gap-2 transition">
+                    <label className="block text-xs font-semibold text-ink mb-1">Upload Resume</label>
+                    <div
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => { e.preventDefault(); chooseResume(e.dataTransfer.files?.[0]); }}
+                      className="border border-dashed border-line bg-well hover:bg-hover rounded-xl p-6 text-center flex flex-col items-center justify-center gap-2 transition">
                       <FileText className="w-8 h-8 text-mute" />
                       <div className="text-xs text-ink font-medium">
                         Drag &amp; drop your resume or
@@ -2127,12 +2156,12 @@ export default function App() {
                         Browse Files
                         <input
                           type="file"
-                          accept=".pdf"
-                          onChange={handleCandidateFileChange}
+                          accept=".pdf,.docx"
+                          onChange={(e) => chooseResume(e.target.files?.[0])}
                           className="hidden"
                         />
                       </label>
-                      <div className="text-xs text-mute">PDF &bull; Max 5 MB</div>
+                      <div className="text-xs text-mute">PDF or Word (.docx) &bull; Max 5 MB</div>
                     </div>
 
                     {candidateResumeFile && (
@@ -2146,13 +2175,14 @@ export default function App() {
                     )}
 
                     <div className="mt-2 flex items-center justify-between">
-                      <button
-                        type="button"
-                        onClick={handleLoadSampleCandidatePDF}
-                        className="text-xs text-accent hover:underline"
-                      >
-                        Use sample profile for testing
-                      </button>
+                      <div className="flex flex-col items-start gap-1">
+                        <button type="button" onClick={handleLoadSampleCandidatePDF} className="text-xs text-accent hover:underline">
+                          Use a sample resume
+                        </button>
+                        <button type="button" onClick={handleLoadHiddenTextSample} className="text-xs text-accent hover:underline">
+                          Try one with hidden keywords
+                        </button>
+                      </div>
 
                       <button
                         onClick={handleCandidateResumeAnalyze}
@@ -2171,11 +2201,11 @@ export default function App() {
                         <AlertTriangle className="w-4 h-4 text-warn mt-0.5 shrink-0" />
                         <div className="space-y-1.5">
                           <strong className="block text-warn">
-                            This resume may not have been extracted correctly
+                            Please check what we read from your resume
                           </strong>
                           <p className="text-soft leading-relaxed">
-                            The detected skills and experience below may be incomplete. Consider
-                            re-uploading a text-based PDF (not a scan or photo of one).
+                            The skills and experience below may be incomplete. If something is missing,
+                            upload a file with selectable text, not a scan or photo.
                           </p>
                           <ul className="list-disc list-inside text-warn space-y-0.5">
                             {candidateExtractedData.parsing_integrity.reasons?.map((r, i) => (
@@ -4894,8 +4924,7 @@ export default function App() {
                   </div>
                   {inspectCandidate.parsing_integrity_status === "LOW_CONFIDENCE" && (
                     <p className="text-xs text-warn mt-1">
-                      Resume text extraction was low confidence — the evidence below may be
-                      incomplete. {(inspectCandidate.parsing_integrity_reasons || []).join(" ")}
+                      Check the resume itself: {(inspectCandidate.parsing_integrity_reasons || []).join(" ")}
                     </p>
                   )}
                   {isAccountConfirmed(inspectCandidate.candidate_id) && (

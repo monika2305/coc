@@ -78,6 +78,7 @@ from ai.schemas import SkillIntelligenceRequest, FeedbackSubmissionRequest
 # exactly the ones that will take a real authenticated organization later.
 import evidence_sources
 import repositories
+import resume_files
 from repositories import OrgContext, TenantScopeError, default_org_context
 
 # access.py decides what each role may call. security.py covers the time before the
@@ -2014,19 +2015,15 @@ async def candidate_apply(
     job_id = repositories.jobs.resolve_job_id(conn, ctx, job_id or "job_001",
                                               default=job_id or "job_001")
 
-    extracted_text = resume_text or ""
+    extracted_text, hidden_text = resume_files.clean(resume_text or "")
     if resume_file:
-        content = await read_upload(resume_file)
-        if resume_file.filename.lower().endswith(".pdf"):
-            try:
-                doc = pymupdf.open(stream=content, filetype="pdf")
-                for page in doc:
-                    extracted_text += page.get_text() + "\n"
-                doc.close()
-            except Exception as e:
-                extracted_text = f"PDF parsing notice: {e}"
-        else:
-            extracted_text = content.decode("utf-8", errors="ignore")
+        try:
+            read = resume_files.read(await read_upload(resume_file), resume_file.filename)
+            extracted_text, hidden_text = extracted_text + read.text, read.hidden
+        except HTTPException:
+            raise
+        except Exception as e:
+            extracted_text = f"PDF parsing notice: {e}"
 
     # Flag suspect extraction BEFORE the text reaches skill/evidence parsing.
     # This only annotates; extraction itself is unchanged either way.
@@ -2035,7 +2032,8 @@ async def candidate_apply(
     )
 
     cand_parsed = extract_candidate_from_text(extracted_text, candidate_id=candidate_id, candidate_name=name)
-    integrity = note_extraction_gaps(integrity, cand_parsed["extraction_gaps"])
+    integrity = note_extraction_gaps(
+        integrity, [w for w in [resume_files.warning(hidden_text)] if w] + cand_parsed["extraction_gaps"])
     projects_detected = len(cand_parsed.get("evidence_snippets", []))
 
     cursor = conn.cursor()
@@ -2589,16 +2587,10 @@ async def ai_analyze_resume_endpoint(
 
     elif resume_file:
         content = await read_upload(resume_file)
-        if resume_file.filename.lower().endswith(".pdf"):
-            try:
-                doc = pymupdf.open(stream=content, filetype="pdf")
-                for page in doc:
-                    raw_text += page.get_text() + "\n"
-                doc.close()
-            except Exception as e:
-                raise HTTPException(400, f"PDF extraction error: {str(e)}")
-        else:
-            raw_text = content.decode("utf-8", errors="ignore")
+        try:
+            raw_text = resume_files.read(content, resume_file.filename).text
+        except Exception as e:
+            raise HTTPException(400, f"The file could not be read: {e}")
 
     if not raw_text.strip():
         raise HTTPException(400, "No resume content provided. Please provide candidate_id, resume_text, or resume_file.")
@@ -4878,27 +4870,18 @@ async def bulk_upload_candidates(
             cand_name = filename.rsplit(".", 1)[0].replace("_", " ").title()
 
             content = await read_upload(file)
-            extracted_text = ""
-
-            if filename.lower().endswith(".pdf"):
-                try:
-                    doc = pymupdf.open(stream=content, filetype="pdf")
-                    for page in doc:
-                        extracted_text += page.get_text() + "\n"
-                    doc.close()
-                except Exception as e:
-                    extracted_text = f"Error reading PDF: {str(e)}"
-            else:
-                try:
-                    extracted_text = content.decode("utf-8", errors="ignore")
-                except Exception:
-                    extracted_text = "Plain text resume"
+            hidden_text = ""
+            try:
+                extracted_text, hidden_text = resume_files.read(content, filename)
+            except Exception as e:
+                extracted_text = f"Error reading PDF: {e}"
 
             # Same pre-check as the single-upload path, before skill extraction.
             integrity = check_parsing_integrity(extracted_text, filename)
 
             cand_dict = extract_candidate_from_text(extracted_text, candidate_id=cid, candidate_name=cand_name)
-            integrity = note_extraction_gaps(integrity, cand_dict["extraction_gaps"])
+            integrity = note_extraction_gaps(
+                integrity, [w for w in [resume_files.warning(hidden_text)] if w] + cand_dict["extraction_gaps"])
             cursor = conn.cursor()
             repositories.candidates.create_candidate(
                 conn, ctx, cid,

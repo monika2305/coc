@@ -74,7 +74,10 @@ RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
     - Scores within 2 points of the cut-off are "too close to call": GlassBox gives no recommendation and leaves them out of the totals. The Override Auditor follows the same rule: those decisions are recorded, but never tested as overrides.
     - For every recorded decision, the server looks up the recommendation, rank, group and reveal state itself. The browser sends only the choice and the reason. If someone decides on the same person again, only the latest decision is tested; the earlier ones stay in the log.
     - Limit: someone who studied the ranking first may recognise an applicant from the evidence.
-11. **No Invented Data**:
+11. **Hidden Text Is Never Credited** (`resume_files.py`):
+    - Resumes (PDF or Word) are read the way a person sees them. White, transparent, tiny, covered or off-page text is kept apart, earns nothing, and the recruiter and the applicant are both told how many words were hidden. It is a reason to look, not an accusation: templates can contain it.
+    - Limit: text hidden under a photograph, or white text over a dark picture that a scan covers, may not be caught.
+12. **No Invented Data**:
     - When a resume does not state skills or work dates, none are credited and the file is flagged for a person. Uploaded verification documents are never marked verified until someone says they read them.
 
 ---

@@ -52,7 +52,7 @@ check("A4 exactly 2 points away counts as close, 3 does not",
       api.close_call_ids(edge) == {"6", "7", "8", "9"}, api.close_call_ids(edge))
 
 
-def decide(r, advance, reason="A reason", **extra):
+def decide(r, advance, reason="A clear reason", **extra):
     return hr.post("/override", json={"candidate_id": r["candidate_id"], "recruiter_decision": advance,
                                       "reason": reason, **extra}).json()
 
@@ -117,12 +117,16 @@ check("D1 upgraded in place, earlier decisions still counted",
 print("== E. the browser cannot write the facts")
 first, last = ranked[0], ranked[-1]
 set_gap(first["candidate_id"], 8)
-decide(first, False, "", ai_rank=20, ai_recommended=False, proxy_group="no_gap",
+decide(first, False, "No SQL in production", ai_rank=20, ai_recommended=False, proxy_group="no_gap",
        revealed_at_decision=True, job_id="job_002")
 saved = hr.get("/overrides").json()[0]
 check("E1 false values are ignored", (saved["ai_rank"], saved["ai_recommended"], saved["proxy_group"],
       saved["revealed_at_decision"], saved["job_id"]) == (1, 1, "has_gap", 0, "job_001"), saved)
-check("E2 an override with no reason says so", saved["reason"] == "No reason given", saved)
+count = len(hr.get("/overrides").json())
+refused = [hr.post("/override", json={"candidate_id": first["candidate_id"], "recruiter_decision": False, "reason": text}).status_code
+           for text in ("", "   ", "no", "          x")]
+check("E2 going against the recommendation needs a written reason", refused == [422] * 4
+      and len(hr.get("/overrides").json()) == count, refused)
 conn = api.get_conn()
 conn.execute("UPDATE candidate_audit SET identity_revealed = 1 WHERE candidate_id = ?", (last["candidate_id"],))
 conn.commit()

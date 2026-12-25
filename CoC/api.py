@@ -1244,6 +1244,9 @@ class SelectionStatusRequest(BaseModel):
     status: str
     final_decision: Optional[str] = None
 
+MIN_OVERRIDE_REASON = 10  # characters
+
+
 class OverrideIn(BaseModel):
     """Only what the recruiter decided and why. The server looks up the rest."""
     candidate_id: str
@@ -4518,8 +4521,9 @@ def log_override(event: OverrideIn):
     close_call = facts["close_call"]
     is_override = not close_call and event.recruiter_decision != facts["ai_recommended"]
     reason = (event.reason or "").strip()
-    saved_reason = reason or (NO_RECOMMENDATION if close_call else "No reason given" if is_override
-                              else "Agreed with system recommendation")
+    if is_override and len(reason) < MIN_OVERRIDE_REASON:
+        raise HTTPException(status_code=422, detail="Say why in your own words before going against the recommendation")
+    saved_reason = reason or (NO_RECOMMENDATION if close_call else "Agreed with system recommendation")
 
     conn = get_conn()
     ctx = default_org_context()

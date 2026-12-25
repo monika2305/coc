@@ -1,5 +1,6 @@
 import LandingPage from './components/LandingPage';
 import DecideFirst from './components/DecideFirst';
+import GuidedTour from './components/GuidedTour';
 import GovernancePanel from './components/GovernancePanel';
 import HowYouAreJudged from './components/HowYouAreJudged';
 import CandidateExplanation from './components/CandidateExplanation';
@@ -147,6 +148,8 @@ const sourceOf = (line, sources) => {
   return code.startsWith("gemini:") ? `Extracted by Gemini (${code.slice(7)})` : SOURCES[code] || "Source not recorded";
 };
 
+const MIN_REASON = 10; // characters; the server checks this too
+
 export default function App() {
   // Navigation & Route State
   const [currentPath, setCurrentPath] = useState(window.location.pathname);
@@ -178,6 +181,8 @@ export default function App() {
   const isLandingRoute = !isCandidateRoute && !isHrRoute;
 
   const session = useSession();
+  const [tourDone, setTourDone] = useState(new Set());
+  const markTour = (step) => setTourDone((done) => (done.has(step) ? done : new Set([...done, step])));
   const hrOpen = session.ready && !session.locked;
 
   // ==========================================
@@ -266,7 +271,7 @@ export default function App() {
   // Recruiter Decision Dialog
   const [decisionModalCandidate, setDecisionModalCandidate] = useState(null);
   const [recruiterChoice, setRecruiterChoice] = useState(null);
-  const [overrideReason, setOverrideReason] = useState("Missing mandatory skill/requirement");
+  const [overrideReason, setOverrideReason] = useState("");
 
   // Override Auditor
   const [auditResult, setAuditResult] = useState(null);
@@ -1759,6 +1764,7 @@ export default function App() {
       const res = await apiFetch(`${API_BASE}/candidate/${candidateId}/reveal`, { method: "POST" });
       if (res.ok) {
         const data = await res.json();
+        markTour("reveal");
         setRevealedIds(prev => new Set([...prev, candidateId]));
         setRevealedIdentitiesMap(prev => ({ ...prev, [candidateId]: data }));
         
@@ -1796,32 +1802,18 @@ export default function App() {
   const handleOpenDecisionDialog = (candidate, defaultChoice) => {
     setDecisionModalCandidate({ ...candidate, close_call: isCloseCall(candidate) });
     setRecruiterChoice(defaultChoice);
-    if (defaultChoice === true) {
-      setOverrideReason("Additional verified project evidence / portfolio");
-    } else {
-      setOverrideReason("Missing mandatory skill/requirement");
-    }
+    setOverrideReason("");
   };
 
-  const handleSelectRecruiterChoice = (choice) => {
-    setRecruiterChoice(choice);
-    if (decisionModalCandidate) {
-      if (choice === true) {
-        setOverrideReason("Additional verified project evidence / portfolio");
-      } else {
-        setOverrideReason("Missing mandatory skill/requirement");
-      }
-    }
-  };
+  // Both ways of going against the evidence need a reason in the recruiter's own words.
+  const decisionMismatch = Boolean(decisionModalCandidate?.consistency && !decisionModalCandidate.consistency.is_consistent);
+  const decisionIsOverride = Boolean(decisionModalCandidate) && !decisionModalCandidate.close_call
+    && recruiterChoice !== Boolean(decisionModalCandidate.ai_recommended);
+  const decisionNeedsReason = decisionIsOverride || (recruiterChoice === true && decisionMismatch);
+  const reasonMissing = decisionNeedsReason && overrideReason.trim().length < MIN_REASON;
 
   const handleConfirmRecruiterDecision = async () => {
     if (!decisionModalCandidate) return;
-
-    const isMismatch = Boolean(decisionModalCandidate.consistency && !decisionModalCandidate.consistency.is_consistent);
-    const closeCall = decisionModalCandidate.close_call;
-    const isOverride = !closeCall && recruiterChoice !== Boolean(decisionModalCandidate.ai_recommended);
-    const needsReason = (recruiterChoice === true && (isMismatch || isOverride)) || (recruiterChoice === false && isOverride);
-    const finalReason = needsReason ? overrideReason : "";
 
     try {
       const res = await apiFetch(`${API_BASE}/override`, {
@@ -1830,7 +1822,7 @@ export default function App() {
         body: JSON.stringify({
           candidate_id: decisionModalCandidate.candidate_id,
           recruiter_decision: Boolean(recruiterChoice),
-          reason: finalReason,
+          reason: decisionNeedsReason ? overrideReason.trim() : "",
         }),
       });
       if (res.ok) {
@@ -1860,10 +1852,34 @@ export default function App() {
         fetchOverrides();
         fetchIdentityAudit();
         setDecisionModalCandidate(null);
+        markTour("override");
+      } else {
+        showNotification(await refusal(res, "The decision was not recorded"), "error");
       }
     } catch (err) {
       showNotification("Failed to log recruiter action", "error");
     }
+  };
+
+  const goToTourStep = async (step) => {
+    if (step === "decide") {
+      const job = activeJob || jobsList[0];
+      if (!job) return showNotification("There is no job to open yet.", "error");
+      if (stage !== "results") await handleViewApplications(job);
+      return setActiveTab("decide-first");
+    }
+    setStage("results");
+    if (step === "log") {
+      setActiveTab("governance");
+      return markTour("log");
+    }
+    setActiveTab("ranking");
+    const top = rankingData?.results?.[0];
+    if (!top) return showNotification("This job has no applicants yet.", "error");
+    if (step === "override") return handleOpenDecisionDialog(top, false);
+    // Another visitor may have revealed this person already.
+    if (top.identity_revealed || revealedIds.has(top.candidate_id)) markTour("reveal");
+    return handleOpenInspector(top);
   };
 
   const runAudit = async () => {
@@ -1893,7 +1909,7 @@ export default function App() {
 
   // Shared by the HR console and the candidate pages.
   const toast = statusMessage && (
-    <div role="status" className="fixed bottom-6 right-4 sm:right-8 max-w-[calc(100vw-2rem)] z-50">
+    <div role="status" className="fixed bottom-28 right-4 sm:right-8 max-w-[calc(100vw-2rem)] z-50">
       <div className={`px-4 py-2.5 rounded-lg text-xs font-medium border flex items-center gap-2 ${
         statusMessage.type === "error"
           ? "bg-bad-tint text-bad border-bad-line"
@@ -2874,7 +2890,7 @@ export default function App() {
               ))}
             </nav>
 
-            {activeTab === "decide-first" && <DecideFirst key={activeJob?.id} jobId={activeJob?.id} notify={showNotification} />}
+            {activeTab === "decide-first" && <DecideFirst key={activeJob?.id} jobId={activeJob?.id} notify={showNotification} onDecided={() => markTour("decide")} />}
             {activeTab === "governance" && <GovernancePanel jobId={activeJob?.id} notify={showNotification} can={session.can} />}
 
             {activeTab === "ranking" && (
@@ -4495,6 +4511,10 @@ export default function App() {
         )}
       </main>
 
+      {session.demo && session.can("hire") && jobsList.length > 0 && (
+        <GuidedTour done={tourDone} onGo={goToTourStep} onRestart={() => setTourDone(new Set())} />
+      )}
+
       {/* ========================================================================= */}
       {/* ✏️ EDIT ROLE / DESCRIPTION MODAL                                          */}
       {/* ========================================================================= */}
@@ -5915,7 +5935,7 @@ export default function App() {
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => handleSelectRecruiterChoice(true)}
+                  onClick={() => setRecruiterChoice(true)}
                   className={`p-3 rounded-xl border text-xs font-semibold transition flex items-center justify-center gap-1.5 ${
                     recruiterChoice === true
                       ? "bg-good-tint border-good-line text-good font-bold"
@@ -5927,7 +5947,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleSelectRecruiterChoice(false)}
+                  onClick={() => setRecruiterChoice(false)}
                   className={`p-3 rounded-xl border text-xs font-semibold transition flex items-center justify-center gap-1.5 ${
                     recruiterChoice === false
                       ? "bg-bad-tint border-bad-line text-bad font-bold"
@@ -5958,53 +5978,23 @@ export default function App() {
               </p>
             )}
 
-            {/* REASON PROMPT WHEN ACCEPTING: ONLY ASK IF EVIDENCE MISMATCH OR OVERRIDING AI REJECT */}
-            {recruiterChoice === true && ((!decisionModalCandidate.close_call && !decisionModalCandidate.ai_recommended) || Boolean(decisionModalCandidate.consistency && !decisionModalCandidate.consistency.is_consistent)) ? (
-              <div className="space-y-2 p-3.5 rounded-xl bg-well border border-line text-xs">
-                <span className="font-semibold text-ink block">Stated Reason for Accepting Despite {decisionModalCandidate.consistency && !decisionModalCandidate.consistency.is_consistent ? "Evidence Mismatch" : "AI Rejection"} (Audit Log):</span>
-                <select
-                  value={overrideReason}
-                  onChange={(e) => setOverrideReason(e.target.value)}
-                  className="w-full bg-panel border border-line rounded-lg p-2.5 text-xs text-ink focus:outline-none font-medium"
-                >
-                  <option value="Additional verified project evidence / portfolio">Additional verified project evidence / portfolio</option>
-                  <option value="Assessment taken under partial technical / timing constraints">Assessment taken under partial technical / timing constraints</option>
-                  <option value="Equivalent practical production experience demonstrated">Equivalent practical production experience demonstrated</option>
-                  <option value="Strong core architecture and problem-solving skills">Strong core architecture and problem-solving skills</option>
-                  <option value="Verified offline GitHub codebase & contribution history">Verified offline GitHub codebase & contribution history</option>
-                  <option value="Other verified recruiter justification">Other verified recruiter justification</option>
-                </select>
+            {decisionNeedsReason ? (
+              <div className="space-y-2 p-3.5 bg-well border border-line text-sm">
+                <label htmlFor="override-reason" className="font-semibold text-ink block">
+                  {!decisionIsOverride ? "Their test does not match their resume. Why accept them?"
+                    : recruiterChoice ? "GlassBox did not recommend them. Why accept them?" : "GlassBox recommended them. Why decline?"}
+                </label>
+                <textarea id="override-reason" rows={3} maxLength={1000} value={overrideReason}
+                  onChange={(e) => setOverrideReason(e.target.value)} aria-describedby="override-reason-help"
+                  placeholder="For example: no example of running SQL in production"
+                  className="w-full bg-panel border border-line p-2.5 text-sm text-ink" />
+                <p id="override-reason-help" className="text-xs text-mute">
+                  In your own words. This goes in the audit log and can&rsquo;t be changed later.
+                </p>
               </div>
-            ) : recruiterChoice === true && !decisionModalCandidate.close_call ? (
-              <div className="p-3 rounded-xl bg-good-tint border border-good-line text-xs text-good flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-good shrink-0" />
-                <span>Decision agrees with system recommendation &bull; No justification required.</span>
-              </div>
-            ) : null}
-
-            {/* REASON PROMPT WHEN DECLINING: ONLY ASK IF OVERRIDING AI ADVANCE */}
-            {recruiterChoice === false && !decisionModalCandidate.close_call && Boolean(decisionModalCandidate.ai_recommended) ? (
-              <div className="space-y-2 p-3.5 rounded-xl bg-bad-tint border border-bad-line text-xs">
-                <span className="font-semibold text-bad block">Stated Reason for Declining an AI-Recommended Candidate (Audit Log):</span>
-                <select
-                  value={overrideReason}
-                  onChange={(e) => setOverrideReason(e.target.value)}
-                  className="w-full bg-panel border border-bad-line rounded-lg p-2.5 text-xs text-ink focus:outline-none font-medium"
-                >
-                  <option value="Missing mandatory skill/requirement">Missing mandatory skill/requirement</option>
-                  <option value="Assessment score below verified threshold">Assessment score below verified threshold</option>
-                  <option value="Domain experience mismatch">Domain experience mismatch</option>
-                  <option value="Insufficient relevant project evidence">Insufficient relevant project evidence</option>
-                  <option value="Unsatisfactory response on role prerequisites">Unsatisfactory response on role prerequisites</option>
-                  <option value="Other recruiter evaluation criteria">Other recruiter evaluation criteria</option>
-                </select>
-              </div>
-            ) : recruiterChoice === false && !decisionModalCandidate.close_call ? (
-              <div className="p-3 rounded-xl bg-bad-tint border border-bad-line text-xs text-bad flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-bad shrink-0" />
-                <span>Decision agrees with AI recommendation (Reject) &bull; No justification required.</span>
-              </div>
-            ) : null}
+            ) : !decisionModalCandidate.close_call && (
+              <p className="text-sm text-soft">This agrees with GlassBox, so no reason is needed.</p>
+            )}
 
             <div className="pt-2 flex items-center justify-end gap-2 border-t border-line">
               <button
@@ -6017,7 +6007,8 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleConfirmRecruiterDecision}
-                className="px-4 py-1.5 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition"
+                disabled={reasonMissing}
+                className="px-4 py-1.5 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition disabled:opacity-50"
               >
                 Confirm Decision
               </button>

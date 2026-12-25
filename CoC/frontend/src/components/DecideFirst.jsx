@@ -117,7 +117,7 @@ function Result({ done, onAgain, busy }) {
   );
 }
 
-export default function DecideFirst({ jobId, notify }) {
+export default function DecideFirst({ jobId, notify, onDecided }) {
   const [round, setRound] = useState(null);
   const [at, setAt] = useState(0);
   const [reveal, setReveal] = useState(null);
@@ -148,6 +148,7 @@ export default function DecideFirst({ jobId, notify }) {
   const next = (outcome) => run(async () => {
     if (!["AGREED", "CLOSE"].includes(outcome)) await send(`/decide-first/${item.case_id}/outcome`, { outcome });
     setDone([...done, { ...reveal, case_id: item.case_id, outcome }]);
+    onDecided?.();
     setReveal(null);
     setAt(at + 1);
   });

@@ -18,7 +18,6 @@ import {
   AlertTriangle,
   RefreshCw,
   Plus,
-  ChevronRight,
   RotateCcw,
   UserCheck,
   Check,
@@ -49,10 +48,10 @@ import {
  *   MISSING -> the red-tinted "declined" tokens
  */
 const HEATMAP_STATES = {
-  MATCHED: { bg: "bg-[#2E7D32]", text: "text-white", border: "border-[#1E4620]", label: "Matched" },
-  PARTIAL: { bg: "bg-[#F8EDE4]", text: "text-[#9C5821]", border: "border-[#ECC8AF]", label: "Partial" },
-  UNCLEAR: { bg: "bg-white", text: "text-[#9C5821]", border: "border-dashed border-[#ECC8AF]", label: "Unclear" },
-  MISSING: { bg: "bg-[#FAECEF]", text: "text-[#A82835]", border: "border-[#F1CCD2]", label: "Missing" }
+  MATCHED: { bg: "bg-good-line", text: "text-ink", border: "border-good-line", label: "Matched" },
+  PARTIAL: { bg: "bg-warn-tint", text: "text-warn", border: "border-warn-line", label: "Partial" },
+  UNCLEAR: { bg: "bg-panel", text: "text-warn", border: "border-dashed border-warn-line", label: "Unclear" },
+  MISSING: { bg: "bg-bad-tint", text: "text-bad", border: "border-bad-line", label: "Missing" }
 };
 
 const heatmapStyle = (state) => HEATMAP_STATES[state] || HEATMAP_STATES.UNCLEAR;
@@ -82,9 +81,9 @@ function ParsingIntegrityBadge({ status, reasons = [], className = "" }) {
   return (
     <span
       title={tip}
-      className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium bg-[#F8EDE4] text-[#9C5821] border border-[#ECC8AF] ${className}`}
+      className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium bg-warn-tint text-warn border border-warn-line ${className}`}
     >
-      <AlertTriangle className="w-3 h-3 text-[#9C5821]" />
+      <AlertTriangle className="w-3 h-3 text-warn" />
       <span>Check Parsing</span>
     </span>
   );
@@ -106,7 +105,7 @@ function AccountConfirmedBadge({ confirmed, className = "" }) {
   return (
     <span
       title="LinkedIn sign-in confirmed — never used in scoring or ranking."
-      className={`text-[10px] px-2 py-0.5 rounded-full font-sans font-semibold bg-white text-[#0077B5] border border-dashed border-[#0077B5] inline-flex items-center gap-1 align-middle ${className}`}
+      className={`text-xs px-2 py-0.5 rounded-full font-sans font-semibold bg-panel text-[#0077B5] border border-dashed border-[#0077B5] inline-flex items-center gap-1 align-middle ${className}`}
     >
       <span aria-hidden="true">&#10003;</span>
       <span>Account Confirmed</span>
@@ -1806,14 +1805,14 @@ export default function App() {
   // Shared by the HR console and the candidate pages.
   const toast = statusMessage && (
     <div role="status" className="fixed bottom-6 right-4 sm:right-8 max-w-[calc(100vw-2rem)] z-50">
-      <div className={`px-4 py-2.5 rounded-lg shadow-md text-xs font-medium border flex items-center gap-2 ${
+      <div className={`px-4 py-2.5 rounded-lg text-xs font-medium border flex items-center gap-2 ${
         statusMessage.type === "error"
-          ? "bg-[#FAECEF] text-[#A82835] border-[#F1CCD2]"
+          ? "bg-bad-tint text-bad border-bad-line"
           : statusMessage.type === "info"
-          ? "bg-[#EEF2FF] text-[#312E81] border-[#E0E7FF]"
-          : "bg-[#EAF4EC] text-[#1E4620] border-[#C3E6C9]"
+          ? "bg-tint text-accent border-line"
+          : "bg-good-tint text-good border-good-line"
       }`}>
-        {statusMessage.type === "error" ? <AlertTriangle className="w-4 h-4 text-[#A82835]" /> : <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />}
+        {statusMessage.type === "error" ? <AlertTriangle className="w-4 h-4 text-bad" /> : <CheckCircle2 className="w-4 h-4 text-good" />}
         <span>{statusMessage.text}</span>
       </div>
     </div>
@@ -1824,71 +1823,61 @@ export default function App() {
   // =========================================================================
   if (isCandidateRoute) {
     return (
-      <div className="min-h-screen bg-[#F6F8FC] text-[#172033] flex flex-col font-sans selection:bg-[#4F46E5] selection:text-white">
-        <header className="h-16 border-b border-[#E4E7EC] bg-white px-8 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg bg-[#4F46E5] flex items-center justify-center text-white">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
-            <div>
-              <span className="text-xl font-bold text-[#172033] tracking-tight">GlassBox</span>
-              <span className="text-xs text-[#667085] ml-2">Candidate Application</span>
-            </div>
-          </div>
-          <div className="text-xs font-mono text-[#667085] hidden sm:block">
-            Blind Initial Screening Active
-          </div>
+      <div className="workspace min-h-screen bg-page text-ink flex flex-col font-sans selection:bg-solid selection:text-on-solid">
+        <header className="border-b border-line px-4 sm:px-8 py-4 flex items-center gap-5">
+          <span className="display text-xl">GlassBox</span>
+          <span className="text-sm text-mute">Candidate application</span>
         </header>
 
-        <main className="flex-1 max-w-3xl w-full mx-auto px-8 py-8 flex flex-col gap-6">
+        <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-8 py-8 flex flex-col gap-6">
           {candidateJobLoading ? (
-            <div className="p-12 text-center text-xs text-[#667085] bg-white border border-[#E4E7EC] rounded-xl">
-              <RefreshCw className="w-5 h-5 animate-spin text-[#4F46E5] mx-auto mb-2" />
+            <div className="p-12 text-center text-xs text-mute bg-panel border border-line rounded-xl">
+              <RefreshCw className="w-5 h-5 animate-spin text-accent mx-auto mb-2" />
               <span>Loading job opening details...</span>
             </div>
           ) : candidateJobNotFound ? (
-            <div className="p-12 text-center bg-white border border-[#E4E7EC] rounded-xl space-y-3">
-              <AlertTriangle className="w-8 h-8 text-[#9C5821] mx-auto" />
-              <h3 className="text-base font-semibold text-[#172033]">{candidateLinkInvalid ? "This link does not work" : "Job Opening Not Found"}</h3>
-              <p className="text-xs text-[#667085] max-w-sm mx-auto">
+            <div className="p-12 text-center bg-panel border border-line rounded-xl space-y-3">
+              <AlertTriangle className="w-8 h-8 text-warn mx-auto" />
+              <h3 className="text-base font-semibold text-ink">{candidateLinkInvalid ? "This link does not work" : "Job Opening Not Found"}</h3>
+              <p className="text-xs text-mute max-w-sm mx-auto">
                 {candidateLinkInvalid
                   ? "Check that you copied the whole link. If it was replaced, ask the hiring team for a new one."
                   : "Job opening not found or no longer available. Please check the application link and try again."}
               </p>
             </div>
           ) : candidateStage === "submitted" ? (
-            <div className="bg-white border border-[#E4E7EC] rounded-xl p-10 text-center space-y-4 shadow-sm">
-              <div className="w-12 h-12 rounded-full bg-[#EAF4EC] border border-[#C3E6C9] flex items-center justify-center mx-auto text-[#2E7D32]">
+            <div className="bg-panel border border-line rounded-xl p-10 text-center space-y-4">
+              <div className="w-12 h-12 rounded-full bg-good-tint border border-good-line flex items-center justify-center mx-auto text-good">
                 <Check className="w-6 h-6" />
               </div>
-              <h3 className="text-xl font-semibold text-[#172033]">Application Submitted Successfully</h3>
-              <p className="text-xs text-[#667085] max-w-md mx-auto leading-relaxed">
+              <h3 className="text-xl font-semibold text-ink">Application Submitted Successfully</h3>
+              <p className="text-xs text-mute max-w-md mx-auto leading-relaxed">
                 Thank you for applying for <strong>{candidateJob?.title}</strong>. Your resume and assessment evidence have been securely compiled and queued for blind recruiter screening.
               </p>
               {applicationToken() && <PrivateLink token={applicationToken()} />}
               {currentCandidateId && <CandidateExplanation candidateId={currentCandidateId} />}
             </div>
           ) : (
-            <div className="bg-white border border-[#E4E7EC] rounded-xl p-6 shadow-sm flex flex-col gap-6">
-              <div className="border-b border-[#E4E7EC] pb-5">
+            <div className="bg-panel border border-line rounded-xl p-6 flex flex-col gap-6">
+              <div className="border-b border-line pb-5">
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="text-xs font-mono px-2 py-0.5 rounded bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF] font-semibold">
+                  <span className="text-xs tabular-nums px-2 py-0.5 rounded bg-tint text-accent border border-line font-semibold">
                     {candidateJob?.job_code || "GH-2026-001"}
                   </span>
-                  <span className="text-xs text-[#667085]">CloudScale AI</span>
+                  <span className="text-xs text-mute">CloudScale AI</span>
                 </div>
-                <h1 className="text-2xl font-semibold text-[#172033]">{candidateJob?.title}</h1>
-                <p className="text-xs text-[#667085] mt-2 whitespace-pre-line leading-relaxed">
+                <h1 className="text-2xl display text-ink">{candidateJob?.title}</h1>
+                <p className="text-xs text-mute mt-2 whitespace-pre-line leading-relaxed">
                   {candidateJob?.description}
                 </p>
 
-                <div className="mt-4 pt-3 border-t border-[#E4E7EC]">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[#667085] block mb-2">
+                <div className="mt-4 pt-3 border-t border-line">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-mute block mb-2">
                     Role Requirements
                   </span>
                   <div className="flex flex-wrap gap-1.5">
                     {candidateJob?.required_skills?.map((s) => (
-                      <span key={s} className="text-xs px-2.5 py-1 rounded bg-[#F1F5F9] text-[#334155] border border-[#E2E8F0] font-medium">
+                      <span key={s} className="text-xs px-2.5 py-1 rounded bg-raised text-soft border border-line font-medium">
                         {s}
                       </span>
                     ))}
@@ -1898,54 +1887,54 @@ export default function App() {
 
               {candidateStage === "apply-form" && (
                 <div className="flex flex-col gap-5">
-                  <h2 className="text-base font-semibold text-[#172033]">Apply for this role</h2>
+                  <h2 className="text-base font-semibold text-ink">Apply for this role</h2>
                   {session.demo && (
-                    <p className="text-sm text-[#7A4B00] bg-[#FFF7E6] border border-[#F2D8A7] rounded-lg px-3 py-2">
+                    <p className="text-sm text-warn bg-warn-tint border border-warn-line rounded-lg px-3 py-2">
                       This is a public demo. Other visitors can see what you submit, so use invented details, not your own.
                     </p>
                   )}
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                     <div>
-                      <label className="block text-xs font-medium text-[#172033] mb-1">Full Name *</label>
+                      <label className="block text-xs font-medium text-ink mb-1">Full Name *</label>
                       <input
                         type="text"
                         required
                         value={candidateName}
                         onChange={(e) => setCandidateName(e.target.value)}
                         placeholder="e.g. Alex Rivera"
-                        className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-[#172033] mb-1">Email Address *</label>
+                      <label className="block text-xs font-medium text-ink mb-1">Email Address *</label>
                       <input
                         type="email"
                         required
                         value={candidateEmail}
                         onChange={(e) => setCandidateEmail(e.target.value)}
                         placeholder="e.g. alex.rivera@example.com"
-                        className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-[#172033] mb-1">Phone Number (Optional)</label>
+                      <label className="block text-xs font-medium text-ink mb-1">Phone Number (Optional)</label>
                       <input
                         type="tel"
                         value={candidatePhone}
                         onChange={(e) => setCandidatePhone(e.target.value)}
                         placeholder="+1 (555) 012-3456"
-                        className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-[#172033] mb-1">Location</label>
+                      <label className="block text-xs font-medium text-ink mb-1">Location</label>
                       <input
                         type="text"
                         value={candidateLocation}
                         onChange={(e) => setCandidateLocation(e.target.value)}
                         placeholder="City, State"
-                        className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
                       />
                     </div>
                   </div>
@@ -1953,13 +1942,13 @@ export default function App() {
 
                   {/* Reservation & Accommodation: optional, confidential, and kept
                       out of the merit pipeline entirely (separate endpoint + table). */}
-                  <div className="border border-[#E4E7EC] rounded-xl p-4 bg-[#F6F8FC] space-y-3">
+                  <div className="border border-line rounded-xl p-4 bg-well space-y-3">
                     <div>
                       <div className="flex items-center gap-2">
-                        <Lock className="w-4 h-4 text-[#4F46E5]" />
-                        <h3 className="text-sm font-bold text-[#172033]">Reservation &amp; Accommodation</h3>
+                        <Lock className="w-4 h-4 text-accent" />
+                        <h3 className="text-sm font-bold text-ink">Reservation &amp; Accommodation</h3>
                       </div>
-                      <p className="text-[11px] text-[#667085] mt-1 leading-relaxed">
+                      <p className="text-xs text-mute mt-1 leading-relaxed">
                         Optional and confidential. This information is separated from merit evaluation
                         and is not used to calculate your screening score.
                       </p>
@@ -1967,11 +1956,11 @@ export default function App() {
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-medium text-[#172033] mb-1">Community Category</label>
+                        <label className="block text-xs font-medium text-ink mb-1">Community Category</label>
                         <select
                           value={protCommunity}
                           onChange={(e) => setProtCommunity(e.target.value)}
-                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                          className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
                         >
                           <option value="">Select (optional)</option>
                           <option value="BC">BC</option>
@@ -1984,21 +1973,21 @@ export default function App() {
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-[#172033] mb-1">Community Certificate Reference</label>
+                        <label className="block text-xs font-medium text-ink mb-1">Community Certificate Reference</label>
                         <input
                           type="text"
                           value={protCommunityRef}
                           onChange={(e) => setProtCommunityRef(e.target.value)}
                           placeholder="Certificate number / reference"
-                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                          className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-[#172033] mb-1">Disability Status</label>
+                        <label className="block text-xs font-medium text-ink mb-1">Disability Status</label>
                         <select
                           value={protDisabilityStatus}
                           onChange={(e) => setProtDisabilityStatus(e.target.value)}
-                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                          className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
                         >
                           <option value="">Select (optional)</option>
                           <option value="Yes">Yes</option>
@@ -2007,17 +1996,17 @@ export default function App() {
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-[#172033] mb-1">Disability Category</label>
+                        <label className="block text-xs font-medium text-ink mb-1">Disability Category</label>
                         <input
                           type="text"
                           value={protDisabilityCategory}
                           onChange={(e) => setProtDisabilityCategory(e.target.value)}
                           placeholder="e.g. Locomotor"
-                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                          className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-[#172033] mb-1">Disability Percentage</label>
+                        <label className="block text-xs font-medium text-ink mb-1">Disability Percentage</label>
                         <input
                           type="number"
                           min="0"
@@ -2025,33 +2014,33 @@ export default function App() {
                           value={protDisabilityPct}
                           onChange={(e) => setProtDisabilityPct(e.target.value)}
                           placeholder="0 - 100"
-                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                          className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-[#172033] mb-1">UDID Certificate Reference</label>
+                        <label className="block text-xs font-medium text-ink mb-1">UDID Certificate Reference</label>
                         <input
                           type="text"
                           value={protUdidRef}
                           onChange={(e) => setProtUdidRef(e.target.value)}
                           placeholder="UDID number / reference"
-                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                          className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-[#172033] mb-1">Accommodation Request</label>
+                      <label className="block text-xs font-medium text-ink mb-1">Accommodation Request</label>
                       <textarea
                         rows={2}
                         value={protAccommodation}
                         onChange={(e) => setProtAccommodation(e.target.value)}
                         placeholder="e.g. Screen reader compatible materials"
-                        className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
                       />
                     </div>
 
-                    <label className="flex items-start gap-2 text-[11px] text-[#334155]">
+                    <label className="flex items-start gap-2 text-xs text-soft">
                       <input
                         type="checkbox"
                         checked={protConsent}
@@ -2066,13 +2055,13 @@ export default function App() {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-[#172033] mb-1">Upload Resume (PDF)</label>
-                    <div className="border border-dashed border-[#E4E7EC] bg-[#F6F8FC] hover:bg-[#F8FAFC] rounded-xl p-6 text-center flex flex-col items-center justify-center gap-2 transition">
-                      <FileText className="w-8 h-8 text-[#667085]" />
-                      <div className="text-xs text-[#172033] font-medium">
+                    <label className="block text-xs font-semibold text-ink mb-1">Upload Resume (PDF)</label>
+                    <div className="border border-dashed border-line bg-well hover:bg-hover rounded-xl p-6 text-center flex flex-col items-center justify-center gap-2 transition">
+                      <FileText className="w-8 h-8 text-mute" />
+                      <div className="text-xs text-ink font-medium">
                         Drag &amp; drop your resume or
                       </div>
-                      <label className="cursor-pointer px-4 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F1F5F9] text-[#172033] border border-[#E4E7EC] transition">
+                      <label className="cursor-pointer px-4 py-1.5 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-ink border border-line transition">
                         Browse Files
                         <input
                           type="file"
@@ -2081,16 +2070,16 @@ export default function App() {
                           className="hidden"
                         />
                       </label>
-                      <div className="text-xs text-[#667085]">PDF &bull; Max 5 MB</div>
+                      <div className="text-xs text-mute">PDF &bull; Max 5 MB</div>
                     </div>
 
                     {candidateResumeFile && (
-                      <div className="mt-3 p-3 rounded-lg bg-[#EAF4EC] border border-[#C3E6C9] text-xs text-[#1E4620] flex items-center justify-between">
+                      <div className="mt-3 p-3 rounded-lg bg-good-tint border border-good-line text-xs text-good flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />
+                          <CheckCircle2 className="w-4 h-4 text-good" />
                           <span className="font-semibold">{candidateResumeFile.name}</span>
                         </div>
-                        <span className="text-xs font-medium text-[#2E7D32]">Ready</span>
+                        <span className="text-xs font-medium text-good">Ready</span>
                       </div>
                     )}
 
@@ -2098,7 +2087,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={handleLoadSampleCandidatePDF}
-                        className="text-xs text-[#4F46E5] hover:underline"
+                        className="text-xs text-accent hover:underline"
                       >
                         Use sample profile for testing
                       </button>
@@ -2106,7 +2095,7 @@ export default function App() {
                       <button
                         onClick={handleCandidateResumeAnalyze}
                         disabled={candidateUploading || !candidateResumeFile}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition disabled:opacity-50"
                       >
                         <Activity className={`w-3.5 h-3.5 ${candidateUploading ? 'animate-spin' : ''}`} />
                         <span>{candidateUploading ? "Analyzing..." : "Analyze Resume"}</span>
@@ -2115,23 +2104,23 @@ export default function App() {
                   </div>
 
                   {candidateExtractedData?.parsing_integrity?.status === "LOW_CONFIDENCE" && (
-                    <div className="p-4 rounded-xl bg-[#F8EDE4] border border-[#ECC8AF] text-xs space-y-2">
+                    <div className="p-4 rounded-xl bg-warn-tint border border-warn-line text-xs space-y-2">
                       <div className="flex items-start gap-2">
-                        <AlertTriangle className="w-4 h-4 text-[#9C5821] mt-0.5 shrink-0" />
+                        <AlertTriangle className="w-4 h-4 text-warn mt-0.5 shrink-0" />
                         <div className="space-y-1.5">
-                          <strong className="block text-[#9C5821]">
+                          <strong className="block text-warn">
                             This resume may not have been extracted correctly
                           </strong>
-                          <p className="text-[#334155] leading-relaxed">
+                          <p className="text-soft leading-relaxed">
                             The detected skills and experience below may be incomplete. Consider
                             re-uploading a text-based PDF (not a scan or photo of one).
                           </p>
-                          <ul className="list-disc list-inside text-[#9C5821] space-y-0.5">
+                          <ul className="list-disc list-inside text-warn space-y-0.5">
                             {candidateExtractedData.parsing_integrity.reasons?.map((r, i) => (
                               <li key={i}>{r}</li>
                             ))}
                           </ul>
-                          <p className="text-[10px] text-[#667085] italic">
+                          <p className="text-xs text-mute italic">
                             Your submission was still accepted — review what was detected below.
                           </p>
                         </div>
@@ -2140,12 +2129,12 @@ export default function App() {
                   )}
 
                   {candidateExtractedData && (
-                    <div className="p-4 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC] space-y-3 text-xs">
-                      <div className="font-semibold text-[#172033] flex items-center gap-1.5">
+                    <div className="p-4 rounded-xl bg-well border border-line space-y-3 text-xs">
+                      <div className="font-semibold text-ink flex items-center gap-1.5">
                         {candidateExtractedData.parsing_integrity?.status === "LOW_CONFIDENCE" ? (
-                          <AlertTriangle className="w-4 h-4 text-[#9C5821]" />
+                          <AlertTriangle className="w-4 h-4 text-warn" />
                         ) : (
-                          <CheckCheck className="w-4 h-4 text-[#2E7D32]" />
+                          <CheckCheck className="w-4 h-4 text-good" />
                         )}
                         <span>Extracted Resume Evidence</span>
                         <ParsingIntegrityBadge
@@ -2156,25 +2145,25 @@ export default function App() {
 
                       <div className="grid grid-cols-2 gap-3 text-xs">
                         <div>
-                          <span className="text-[#667085] block mb-1">Detected Skills:</span>
+                          <span className="text-mute block mb-1">Detected Skills:</span>
                           <div className="flex flex-wrap gap-1">
                             {candidateExtractedData.skills_detected?.map(s => (
-                              <span key={s} className="px-2 py-0.5 rounded bg-white text-[#334155] border border-[#E4E7EC] text-xs">
+                              <span key={s} className="px-2 py-0.5 rounded bg-panel text-soft border border-line text-xs">
                                 {s}
                               </span>
                             ))}
                           </div>
                         </div>
                         <div>
-                          <span className="text-[#667085] block mb-1">Experience:</span>
-                          <span className="font-semibold text-[#172033]">{candidateExtractedData.years_experience} years</span>
+                          <span className="text-mute block mb-1">Experience:</span>
+                          <span className="font-semibold text-ink">{candidateExtractedData.years_experience} years</span>
                         </div>
                       </div>
 
-                      <div className="pt-3 border-t border-[#E4E7EC] flex justify-end">
+                      <div className="pt-3 border-t border-line flex justify-end">
                         <button
                           onClick={() => setCandidateStage("assessment")}
-                          className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-[#4F46E5] hover:bg-[#4338CA] text-white transition shadow-sm"
+                          className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-solid hover:bg-solid-hover text-on-solid transition"
                         >
                           <span>Continue to Role Questions</span>
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -2187,21 +2176,21 @@ export default function App() {
 
               {candidateStage === "assessment" && (
                 <div className="flex flex-col gap-5">
-                  <div className="bg-[#EEF2FF] p-3.5 rounded-lg border border-[#E0E7FF] text-xs text-[#312E81]">
+                  <div className="bg-tint p-3.5 rounded-lg border border-line text-xs text-accent">
                     <span className="font-semibold">Role-Specific Questions:</span>
                     <span className="ml-1">Answer these practical scenarios relevant to {candidateJob?.title}.</span>
                   </div>
 
                   <div className="space-y-4">
                     {candidateAssessmentQuestions.map((q, idx) => (
-                      <div key={q.question_id || idx} className="p-4 rounded-xl bg-white border border-[#E4E7EC] space-y-3">
+                      <div key={q.question_id || idx} className="p-4 rounded-xl bg-panel border border-line space-y-3">
                         <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-[#172033]">
-                            Question {idx + 1} &bull; <span className="text-[#4F46E5]">{q.skill}</span>
+                          <span className="text-xs font-semibold text-ink">
+                            Question {idx + 1} &bull; <span className="text-accent">{q.skill}</span>
                           </span>
                         </div>
 
-                        <p className="text-xs text-[#334155] leading-relaxed font-medium">
+                        <p className="text-xs text-soft leading-relaxed font-medium">
                           {q.question}
                         </p>
 
@@ -2212,8 +2201,8 @@ export default function App() {
                               onClick={() => handleSelectCandidateAnswer(q.question_id, optIdx)}
                               className={`flex items-start gap-2.5 p-2.5 rounded-lg border text-xs cursor-pointer transition ${
                                 candidateAnswers[q.question_id] === optIdx
-                                  ? "bg-[#EEF2FF] border-[#4F46E5] text-[#312E81] font-medium"
-                                  : "bg-white border-[#E4E7EC] text-[#334155] hover:bg-[#F6F8FC]"
+                                  ? "bg-tint border-accent text-accent font-medium"
+                                  : "bg-panel border-line text-soft hover:bg-hover"
                               }`}
                             >
                               <input
@@ -2221,7 +2210,7 @@ export default function App() {
                                 name={`q_${q.question_id}`}
                                 checked={candidateAnswers[q.question_id] === optIdx}
                                 onChange={() => {}}
-                                className="mt-0.5 accent-[#4F46E5]"
+                                className="mt-0.5 accent-accent"
                               />
                               <span>{opt}</span>
                             </label>
@@ -2231,10 +2220,10 @@ export default function App() {
                     ))}
                   </div>
 
-                  <div className="pt-4 border-t border-[#E4E7EC] flex items-center justify-between">
+                  <div className="pt-4 border-t border-line flex items-center justify-between">
                     <button
                       onClick={() => setCandidateStage("apply-form")}
-                      className="px-4 py-2 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#334155] border border-[#E4E7EC]"
+                      className="px-4 py-2 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-soft border border-line"
                     >
                       Back
                     </button>
@@ -2242,7 +2231,7 @@ export default function App() {
                     <button
                       onClick={handleSubmitCandidateAssessment}
                       disabled={submittingAssessment}
-                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition disabled:opacity-50"
                     >
                       <span>{submittingAssessment ? "Submitting..." : "Submit Application"}</span>
                       <ArrowRight className="w-3.5 h-3.5" />
@@ -2265,70 +2254,45 @@ export default function App() {
     return <LandingPage onNavigate={navigate} />;
   }
 
-  if (!session.ready) return <p className="p-8 text-sm text-[#667085]" role="status">{session.waking ? "Waking the server. This can take up to a minute." : "Loading GlassBox"}</p>;
+  if (!session.ready) return <p className="workspace p-8 text-sm text-mute" role="status">{session.waking ? "Waking the server. This can take up to a minute." : "Loading GlassBox"}</p>;
   if (session.locked) return <SignInPage demo={session.demo} onHome={() => navigate("/")} />;
 
   // =========================================================================
   // VIEW RENDER 2: HR / RECRUITER WORKSPACE (/hr)
   // =========================================================================
   return (
-    <div className="min-h-screen bg-[#F6F8FC] text-[#172033] flex flex-col font-sans selection:bg-[#4F46E5] selection:text-white">
-      {/* Enterprise Header */}
-      <header className="h-16 border-b border-[#E4E7EC] bg-white sticky top-0 z-40 px-8 flex items-center justify-between">
-        <div className="flex items-center gap-4">
-          <button
-            onClick={() => navigate("/")}
-            className="text-xs text-[#667085] hover:text-[#172033] font-medium flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E4E7EC] hover:bg-[#F8FAFC] transition"
-            title="Return to public landing page"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Landing Page</span>
-          </button>
-
-          <div className="flex items-center gap-3 cursor-pointer" onClick={() => setStage("jobs-dashboard")}>
-            <div className="relative w-8 h-8 flex items-center justify-center">
-              <div className="absolute inset-0 rounded bg-[#4F46E5]/10 border border-[#4F46E5]/20 transform translate-x-1 translate-y-1"></div>
-              <div className="absolute inset-0 rounded bg-white/80 border border-[#4F46E5] shadow-xs flex items-center justify-center">
-                <Shield className="w-4 h-4 text-[#4F46E5]" />
-              </div>
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xl font-extrabold text-[#172033] tracking-wider uppercase font-mono">GLASSBOX</span>
-                <span className="hidden sm:inline text-[10px] px-2 py-0.5 rounded-md font-semibold bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF] font-sans">
-                  HR Workspace
-                </span>
-              </div>
-              <p className="text-xs text-[#667085] font-sans font-medium">The Auditable Hiring Decision Layer</p>
-            </div>
-          </div>
+    <div className="workspace min-h-screen bg-page text-ink flex flex-col font-sans selection:bg-solid selection:text-on-solid">
+      <header className="border-b border-line bg-page sticky top-0 z-40 px-4 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        <div className="flex items-center gap-5">
+          <button onClick={() => navigate("/")} className="display text-xl" title="Back to the landing page">GlassBox</button>
+          <span className="hidden sm:inline text-sm text-mute">HR workspace</span>
         </div>
 
         {/* Global Controls */}
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <AccountMenu user={session.user} demo={session.demo} notify={showNotification} />
 
           {session.can("admin") && (<button
             onClick={handleLoadDemoDataset}
             disabled={loading}
-            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#172033] border border-[#E4E7EC] transition disabled:opacity-50"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-ink border border-line transition disabled:opacity-50"
           >
-            <Activity className="w-3.5 h-3.5 text-[#4F46E5]" />
+            <Activity className="w-3.5 h-3.5 text-accent" />
             <span>Load Demo</span>
           </button>)}
 
           {session.can("admin") && (<button
             onClick={handleResetDemoData}
-            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#667085] hover:text-[#A82835] border border-[#E4E7EC] transition"
+            className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-mute hover:text-bad border border-line transition"
             title="Clear all data"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset</span>
           </button>)}
 
-          {session.can("hire") && (<button
+          {session.can("hire") && stage !== "jobs-dashboard" && (<button
             onClick={handleStartNewJobOpening}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>New<span className="sr-only sm:not-sr-only"> Job Opening</span></span>
@@ -2336,63 +2300,42 @@ export default function App() {
         </div>
       </header>
 
-      {/* Workflow Navigation */}
-      <nav className="border-b border-[#E4E7EC] bg-white px-8 py-3.5 flex items-center justify-between text-sm text-[#667085]">
-        <div className="flex items-center gap-2">
-          {stage !== "jobs-dashboard" && (
-            <button
-              onClick={() => setStage("jobs-dashboard")}
-              className="flex items-center gap-1 text-[#334155] hover:text-[#172033] font-medium mr-3"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back</span>
-            </button>
-          )}
-
-          <span className={`px-2 py-0.5 rounded font-medium ${stage === "jobs-dashboard" ? "bg-[#EEF2FF] text-[#312E81] font-semibold" : "text-[#667085]"}`}>
-            1. Job Openings
-          </span>
-          <ChevronRight className="w-3.5 h-3.5 text-[#E4E7EC]" />
-          <span className={`px-2 py-0.5 rounded font-medium ${stage === "create-job-step1" || stage === "create-job-step2" ? "bg-[#EEF2FF] text-[#312E81] font-semibold" : "text-[#667085]"}`}>
-            2. Role Definition
-          </span>
-          <ChevronRight className="w-3.5 h-3.5 text-[#E4E7EC]" />
-          <span className={`px-2 py-0.5 rounded font-medium ${stage === "results" ? "bg-[#EEF2FF] text-[#312E81] font-semibold" : "text-[#667085]"}`}>
-            3. Blind Screening
-          </span>
-          <ChevronRight className="w-3.5 h-3.5 text-[#E4E7EC]" />
-          <span className={`px-2 py-0.5 rounded font-medium ${activeTab === "auditor" ? "bg-[#EEF2FF] text-[#312E81] font-semibold" : "text-[#667085]"}`}>
-            4. Override Auditor
-          </span>
-        </div>
-
-        <div className="font-mono text-xs text-[#667085] hidden sm:block">
-          AI extracts evidence &bull; GlassBox scores deterministically &bull; Humans remain accountable
-        </div>
+      <nav aria-label="Steps" className="border-b border-line px-4 sm:px-8 flex items-center gap-6 overflow-x-auto text-sm">
+        {stage !== "jobs-dashboard" && (
+          <button onClick={() => setStage("jobs-dashboard")} className="shrink-0 py-3 inline-flex items-center gap-1.5 font-medium hover:text-accent">
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" /> All jobs
+          </button>
+        )}
+        <ol className="flex items-center gap-6 whitespace-nowrap">
+          {[
+            ["Job openings", stage === "jobs-dashboard"],
+            ["Role definition", stage.startsWith("create-job") || stage === "job-created"],
+            ["Blind screening", stage === "results"],
+          ].map(([step, here]) => (
+            <li key={step} aria-current={here ? "step" : undefined}
+              className={`py-3 border-b-2 ${here ? "border-ink text-ink font-semibold" : "border-transparent text-mute"}`}>
+              {step}
+            </li>
+          ))}
+        </ol>
       </nav>
 
       {toast}
 
       {/* Main Content Area */}
-      <main className="flex-1 max-w-[1520px] w-full mx-auto px-8 py-6 flex flex-col gap-6">
+      <main className="flex-1 max-w-[1520px] w-full mx-auto px-4 sm:px-8 py-8 flex flex-col gap-6">
         {/* SCREEN 1: JOB OPENINGS DASHBOARD */}
         {stage === "jobs-dashboard" && (
           <div className="flex flex-col gap-6">
-            <div className="bg-white border border-[#E4E7EC] rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
               <div>
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-xs font-medium bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF] mb-1.5">
-                  <Briefcase className="w-3.5 h-3.5" />
-                  <span>Recruitment Operations</span>
-                </div>
-                <h2 className="text-2xl sm:text-3xl font-bold text-[#172033]">Active Job Openings &amp; Screening</h2>
-                <p className="text-xs text-[#667085] mt-0.5">
-                  Manage role requirements, copy candidate application links, and screen evidence blindly.
-                </p>
+                <h1 className="text-3xl sm:text-4xl display">Job openings</h1>
+                <p className="text-base text-mute mt-2">Set the criteria first, then rank candidates without seeing who they are.</p>
               </div>
 
               {session.can("hire") && (<button
                 onClick={handleStartNewJobOpening}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-[#4F46E5] hover:bg-[#4338CA] text-white transition shadow-sm"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-solid hover:bg-solid-hover text-on-solid transition"
               >
                 <Plus className="w-4 h-4" />
                 <span>New Job Opening</span>
@@ -2401,18 +2344,15 @@ export default function App() {
 
             {/* Jobs Grid */}
             <div className="space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#667085]">
-                Active Job Openings ({jobsList.length})
-              </h3>
 
               {jobsList.length === 0 ? (
-                <div className="p-12 rounded-2xl bg-white border border-[#E4E7EC] text-center space-y-4 shadow-sm">
-                  <div className="w-14 h-14 rounded-2xl bg-[#EEF2FF] border border-[#E0E7FF] text-[#4F46E5] flex items-center justify-center mx-auto">
+                <div className="p-12 rounded-2xl bg-panel border border-line text-center space-y-4">
+                  <div className="w-14 h-14 rounded-2xl bg-tint border border-line text-accent flex items-center justify-center mx-auto">
                     <Briefcase className="w-7 h-7" />
                   </div>
                   <div>
-                    <div className="text-xl font-bold text-[#172033]">No Active Job Openings Loaded</div>
-                    <p className="text-sm text-[#667085] max-w-md mx-auto mt-1">
+                    <div className="text-xl font-bold text-ink">No Active Job Openings Loaded</div>
+                    <p className="text-sm text-mute max-w-md mx-auto mt-1">
                       Load the controlled demonstration dataset to inspect 20 blind-screened candidates, Decision X-Ray, and Override Auditor.
                     </p>
                   </div>
@@ -2420,14 +2360,14 @@ export default function App() {
                     {session.can("admin") && (<button
                       onClick={handleLoadDemoDataset}
                       disabled={loading}
-                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-[#4F46E5] hover:bg-[#4338CA] text-white transition shadow-sm disabled:opacity-50"
+                      className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-solid hover:bg-solid-hover text-on-solid transition disabled:opacity-50"
                     >
                       <Activity className="w-4 h-4" />
                       <span>{loading ? "Loading Demo..." : "Load Controlled Demo (20 Candidates)"}</span>
                     </button>)}
                     {session.can("hire") && (<button
                       onClick={handleStartNewJobOpening}
-                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-medium bg-white hover:bg-[#F8FAFC] text-[#334155] border border-[#E4E7EC] transition"
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-medium bg-panel hover:bg-hover text-soft border border-line transition"
                     >
                       <Plus className="w-4 h-4" />
                       <span>Create New Role</span>
@@ -2437,67 +2377,67 @@ export default function App() {
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {jobsList.map((job) => (
-                    <div key={job.id} className="bg-white border border-[#E4E7EC] rounded-xl p-5 flex flex-col justify-between gap-4 shadow-sm hover:border-[#CBD5E1] transition">
+                    <div key={job.id} className="bg-panel border border-line rounded-xl p-5 flex flex-col justify-between gap-4 hover:border-line-strong transition">
                       <div>
                         <div className="flex items-center justify-between gap-2 mb-2">
-                          <span className="text-xs font-mono px-2 py-0.5 rounded bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF] font-semibold">
+                          <span className="text-xs tabular-nums px-2 py-0.5 rounded bg-tint text-accent border border-line font-semibold">
                             {job.job_code}
                           </span>
-                          <span className="text-xs px-2 py-0.5 rounded font-medium bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9]">
+                          <span className="text-xs px-2 py-0.5 rounded font-medium bg-good-tint text-good border border-good-line">
                             {job.status}
                           </span>
                         </div>
 
-                        <h4 className="text-base font-semibold text-[#172033]">{job.title}</h4>
-                        <p className="text-xs text-[#667085] mt-1 line-clamp-2">{job.description}</p>
+                        <h4 className="text-base font-semibold text-ink">{job.title}</h4>
+                        <p className="text-xs text-mute mt-1 line-clamp-2">{job.description}</p>
 
-                        <div className="mt-3 pt-3 border-t border-[#E4E7EC]">
-                          <span className="text-xs uppercase tracking-wider text-[#667085] block mb-1 font-medium">REQUIREMENTS:</span>
+                        <div className="mt-3 pt-3 border-t border-line">
+                          <span className="text-xs uppercase tracking-wider text-mute block mb-1 font-medium">REQUIREMENTS:</span>
                           <div className="flex flex-wrap gap-1">
                             {job.required_skills?.slice(0, 4).map((s) => (
-                              <span key={s} className="text-xs px-2 py-0.5 rounded bg-[#F1F5F9] text-[#334155] border border-[#E2E8F0]">
+                              <span key={s} className="text-xs px-2 py-0.5 rounded bg-raised text-soft border border-line">
                                 {s}
                               </span>
                             ))}
                             {job.required_skills?.length > 4 && (
-                              <span className="text-xs text-[#667085] self-center">+{job.required_skills.length - 4}</span>
+                              <span className="text-xs text-mute self-center">+{job.required_skills.length - 4}</span>
                             )}
                           </div>
                         </div>
                       </div>
 
-                      <div className="pt-3 border-t border-[#E4E7EC] flex flex-col gap-2.5">
-                        <div className="grid grid-cols-3 gap-2 p-2 rounded-lg bg-[#F6F8FC] border border-[#E4E7EC] font-mono text-center text-xs">
+                      <div className="pt-3 border-t border-line flex flex-col gap-2.5">
+                        <div className="grid grid-cols-3 gap-2 p-2 rounded-lg bg-well border border-line tabular-nums text-center text-xs">
                           <div>
-                            <span className="text-[10px] text-[#667085] block uppercase">Apps</span>
-                            <strong className="text-xs text-[#172033]">{job.candidates_count || 20}</strong>
+                            <span className="text-xs text-mute block uppercase">Apps</span>
+                            <strong className="text-xs text-ink">{job.candidates_count || 20}</strong>
                           </div>
                           <div>
-                            <span className="text-[10px] text-[#667085] block uppercase">Screened</span>
-                            <strong className="text-xs text-[#172033]">{job.screened_count || job.candidates_count || 20}</strong>
+                            <span className="text-xs text-mute block uppercase">Screened</span>
+                            <strong className="text-xs text-ink">{job.screened_count || job.candidates_count || 20}</strong>
                           </div>
                           <div>
-                            <span className="text-[10px] text-[#667085] block uppercase">Selected</span>
-                            <strong className="text-xs text-[#4F46E5]">{job.selected_count || 0}</strong>
+                            <span className="text-xs text-mute block uppercase">Selected</span>
+                            <strong className="text-xs text-accent">{job.selected_count || 0}</strong>
                           </div>
                           <div>
-                            <span className="text-[10px] text-[#667085] block uppercase">Revealed</span>
-                            <strong className="text-xs text-[#8B5CF6]">{job.revealed_count || 0}</strong>
+                            <span className="text-xs text-mute block uppercase">Revealed</span>
+                            <strong className="text-xs text-accent">{job.revealed_count || 0}</strong>
                           </div>
                           <div>
-                            <span className="text-[10px] text-[#667085] block uppercase">Interview</span>
-                            <strong className="text-xs text-[#2E7D32]">{job.final_interview_count || 0}</strong>
+                            <span className="text-xs text-mute block uppercase">Interview</span>
+                            <strong className="text-xs text-good">{job.final_interview_count || 0}</strong>
                           </div>
                           <div>
-                            <span className="text-[10px] text-[#667085] block uppercase">Rejected</span>
-                            <strong className="text-xs text-[#A82835]">{job.rejected_count || 0}</strong>
+                            <span className="text-xs text-mute block uppercase">Rejected</span>
+                            <strong className="text-xs text-bad">{job.rejected_count || 0}</strong>
                           </div>
                         </div>
 
                         <div className="flex items-center gap-2">
                           {session.can("hire") && (<button
                             onClick={() => handleOpenEditRoleModal(job)}
-                            className="px-2.5 py-1 rounded-md text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#334155] border border-[#E4E7EC] transition inline-flex items-center gap-1"
+                            className="px-2.5 py-1 rounded-md text-xs font-medium bg-panel hover:bg-hover text-soft border border-line transition inline-flex items-center gap-1"
                           >
                             <Edit3 className="w-3 h-3" />
                             <span>Edit Role</span>
@@ -2505,7 +2445,7 @@ export default function App() {
                           
                           <button
                             onClick={() => handleCopyApplicationLink(job)}
-                            className="px-2.5 py-1 rounded-md text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#4F46E5] border border-[#E4E7EC] transition inline-flex items-center gap-1"
+                            className="px-2.5 py-1 rounded-md text-xs font-medium bg-panel hover:bg-hover text-accent border border-line transition inline-flex items-center gap-1"
                           >
                             <Copy className="w-3 h-3" />
                             <span>Copy Link</span>
@@ -2513,7 +2453,7 @@ export default function App() {
 
                           <button
                             onClick={() => handleViewApplications(job)}
-                            className="ml-auto inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition"
+                            className="ml-auto inline-flex items-center gap-1 px-3 py-1 rounded-md text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition"
                           >
                             <span>View &rarr;</span>
                           </button>
@@ -2530,46 +2470,46 @@ export default function App() {
         {/* SCREEN 2: STEP 1 — CREATE JOB OPENING */}
         {stage === "create-job-step1" && (
           <div className="max-w-3xl w-full mx-auto flex flex-col gap-6">
-            <div className="flex items-center justify-between border-b border-[#E4E7EC] pb-3">
+            <div className="flex items-center justify-between border-b border-line pb-3">
               <div>
-                <span className="text-xs uppercase font-mono tracking-wider text-[#4F46E5] font-semibold">Step 1 of 2</span>
-                <h2 className="text-xl font-semibold text-[#172033]">Create Job Opening</h2>
+                <span className="text-xs uppercase tracking-wider text-accent font-semibold">Step 1 of 2</span>
+                <h2 className="text-xl display text-ink">Create Job Opening</h2>
               </div>
               <button
                 onClick={() => setStage("jobs-dashboard")}
-                className="text-xs text-[#667085] hover:text-[#172033]"
+                className="text-xs text-mute hover:text-ink"
               >
                 Cancel
               </button>
             </div>
 
-            <div className="bg-white border border-[#E4E7EC] rounded-xl p-6 flex flex-col gap-4 shadow-sm">
+            <div className="bg-panel border border-line rounded-xl p-6 flex flex-col gap-4">
               <div>
-                <label className="block text-xs font-medium text-[#172033] mb-1">Job Title</label>
+                <label className="block text-xs font-medium text-ink mb-1">Job Title</label>
                 <input
                   type="text"
                   value={jobTitle}
                   onChange={(e) => setJobTitle(e.target.value)}
                   placeholder="e.g. Senior Full-Stack Engineer"
-                  className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                  className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#172033] mb-1">Job Description</label>
+                <label className="block text-xs font-medium text-ink mb-1">Job Description</label>
                 <textarea
                   rows={8}
                   value={jobDescriptionText}
                   onChange={(e) => setJobDescriptionText(e.target.value)}
                   placeholder="Paste job description text with role requirements..."
-                  className="w-full bg-white border border-[#E4E7EC] rounded-lg p-3 text-xs text-[#172033] font-mono leading-relaxed focus:outline-none focus:border-[#4F46E5]"
+                  className="w-full bg-panel border border-line rounded-lg p-3 text-xs text-ink tabular-nums leading-relaxed focus:outline-none focus:border-accent"
                 />
               </div>
 
-              <div className="pt-3 border-t border-[#E4E7EC] flex items-center justify-between">
+              <div className="pt-3 border-t border-line flex items-center justify-between">
                 <button
                   onClick={() => setStage("jobs-dashboard")}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#334155] border border-[#E4E7EC]"
+                  className="px-3 py-1.5 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-soft border border-line"
                 >
                   Back to Dashboard
                 </button>
@@ -2577,7 +2517,7 @@ export default function App() {
                 <button
                   onClick={handleExtractJobRequirements}
                   disabled={jdAnalyzing}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition disabled:opacity-50"
                 >
                   <Activity className={`w-3.5 h-3.5 ${jdAnalyzing ? 'animate-spin' : ''}`} />
                   <span>{jdAnalyzing ? "Extracting..." : "Extract Role Requirements"}</span>
@@ -2591,33 +2531,33 @@ export default function App() {
         {/* SCREEN 3: STEP 2 — ROLE REQUIREMENTS REVIEW */}
         {stage === "create-job-step2" && (
           <div className="max-w-4xl w-full mx-auto flex flex-col gap-6">
-            <div className="flex items-center justify-between border-b border-[#E4E7EC] pb-3">
+            <div className="flex items-center justify-between border-b border-line pb-3">
               <div>
-                <span className="text-xs uppercase font-mono tracking-wider text-[#4F46E5] font-semibold">Step 2 of 2</span>
-                <h2 className="text-xl font-semibold text-[#172033]">Confirm Role Criteria &bull; {jobTitle}</h2>
+                <span className="text-xs uppercase tracking-wider text-accent font-semibold">Step 2 of 2</span>
+                <h2 className="text-xl display text-ink">Confirm Role Criteria &bull; {jobTitle}</h2>
               </div>
               <button
                 onClick={() => setStage("create-job-step1")}
-                className="text-xs text-[#667085] hover:text-[#172033]"
+                className="text-xs text-mute hover:text-ink"
               >
                 Edit Description
               </button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="bg-white border border-[#E4E7EC] rounded-xl p-5 flex flex-col gap-4 shadow-sm">
+              <div className="bg-panel border border-line rounded-xl p-5 flex flex-col gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#172033] uppercase tracking-wider mb-2">
+                  <label className="block text-xs font-semibold text-ink uppercase tracking-wider mb-2">
                     Required Skills ({requiredSkills.length})
                   </label>
-                  <div className="flex flex-wrap gap-1.5 p-3 bg-[#F6F8FC] border border-[#E4E7EC] rounded-lg min-h-[90px]">
+                  <div className="flex flex-wrap gap-1.5 p-3 bg-well border border-line rounded-lg min-h-[90px]">
                     {requiredSkills.map((s) => (
                       <span
                         key={s}
-                        className="text-xs px-2.5 py-1 rounded-md bg-white text-[#334155] border border-[#E4E7EC] flex items-center gap-1.5 font-medium shadow-xs"
+                        className="text-xs px-2.5 py-1 rounded-md bg-panel text-soft border border-line flex items-center gap-1.5 font-medium"
                       >
                         <span>{s}</span>
-                        <button onClick={() => setRequiredSkills(prev => prev.filter(x => x !== s))} className="text-[#667085] hover:text-[#A82835]">
+                        <button onClick={() => setRequiredSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
                           <X className="w-3 h-3" />
                         </button>
                       </span>
@@ -2636,7 +2576,7 @@ export default function App() {
                         }
                       }}
                       placeholder="Add required skill..."
-                      className="flex-1 bg-white border border-[#E4E7EC] rounded-lg px-3 py-1.5 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                      className="flex-1 bg-panel border border-line rounded-lg px-3 py-1.5 text-xs text-ink focus:outline-none focus:border-accent"
                     />
                     <button
                       onClick={() => {
@@ -2645,7 +2585,7 @@ export default function App() {
                           setNewSkillInput("");
                         }
                       }}
-                      className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#172033] border border-[#E4E7EC]"
+                      className="px-3 py-1.5 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-ink border border-line"
                     >
                       Add
                     </button>
@@ -2653,7 +2593,7 @@ export default function App() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#172033] uppercase tracking-wider mb-1">
+                  <label className="block text-xs font-semibold text-ink uppercase tracking-wider mb-1">
                     Minimum Experience
                   </label>
                   <div className="flex items-center gap-2">
@@ -2663,26 +2603,26 @@ export default function App() {
                       min="0"
                       value={minExperience}
                       onChange={(e) => setMinExperience(parseFloat(e.target.value) || 0)}
-                      className="w-24 bg-white border border-[#E4E7EC] rounded-lg px-3 py-1.5 text-xs text-[#172033] font-mono font-bold"
+                      className="w-24 bg-panel border border-line rounded-lg px-3 py-1.5 text-xs text-ink tabular-nums font-bold"
                     />
-                    <span className="text-xs text-[#667085]">years</span>
+                    <span className="text-xs text-mute">years</span>
                   </div>
                 </div>
               </div>
 
-              <div className="bg-white border border-[#E4E7EC] rounded-xl p-5 flex flex-col gap-4 shadow-sm">
+              <div className="bg-panel border border-line rounded-xl p-5 flex flex-col gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#172033] uppercase tracking-wider mb-2">
+                  <label className="block text-xs font-semibold text-ink uppercase tracking-wider mb-2">
                     Preferred Skills ({preferredSkills.length})
                   </label>
-                  <div className="flex flex-wrap gap-1.5 p-3 bg-[#F6F8FC] border border-[#E4E7EC] rounded-lg min-h-[90px]">
+                  <div className="flex flex-wrap gap-1.5 p-3 bg-well border border-line rounded-lg min-h-[90px]">
                     {preferredSkills.map((s) => (
                       <span
                         key={s}
-                        className="text-xs px-2.5 py-1 rounded-md bg-white text-[#4C2882] border border-[#DDD3F3] flex items-center gap-1.5 font-medium shadow-xs"
+                        className="text-xs px-2.5 py-1 rounded-md bg-panel text-accent border border-line flex items-center gap-1.5 font-medium"
                       >
                         <span>{s}</span>
-                        <button onClick={() => setPreferredSkills(prev => prev.filter(x => x !== s))} className="text-[#667085] hover:text-[#A82835]">
+                        <button onClick={() => setPreferredSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
                           <X className="w-3 h-3" />
                         </button>
                       </span>
@@ -2701,7 +2641,7 @@ export default function App() {
                         }
                       }}
                       placeholder="Add preferred skill..."
-                      className="flex-1 bg-white border border-[#E4E7EC] rounded-lg px-3 py-1.5 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                      className="flex-1 bg-panel border border-line rounded-lg px-3 py-1.5 text-xs text-ink focus:outline-none focus:border-accent"
                     />
                     <button
                       onClick={() => {
@@ -2710,16 +2650,16 @@ export default function App() {
                           setNewPreferredSkillInput("");
                         }
                       }}
-                      className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#172033] border border-[#E4E7EC]"
+                      className="px-3 py-1.5 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-ink border border-line"
                     >
                       Add
                     </button>
                   </div>
                 </div>
 
-                <div className="p-3 rounded-lg bg-[#EEF2FF] border border-[#E0E7FF] text-xs text-[#312E81]">
+                <div className="p-3 rounded-lg bg-tint border border-line text-xs text-accent">
                   <span className="font-semibold">Locked Criteria Weights:</span>
-                  <div className="font-mono text-xs mt-1">
+                  <div className="tabular-nums text-xs mt-1">
                     50% Resume Evidence &bull; 30% Role Assessment &bull; 20% Experience
                   </div>
                 </div>
@@ -2729,14 +2669,14 @@ export default function App() {
             <div className="pt-2 flex items-center justify-between">
               <button
                 onClick={() => setStage("create-job-step1")}
-                className="px-4 py-2 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#334155] border border-[#E4E7EC]"
+                className="px-4 py-2 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-soft border border-line"
               >
                 Back
               </button>
 
               <button
                 onClick={handleConfirmJobCreation}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition"
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition"
               >
                 <Check className="w-3.5 h-3.5" />
                 <span>Review &amp; Confirm Requirements</span>
@@ -2747,22 +2687,22 @@ export default function App() {
 
         {/* SCREEN 4: STEP 3 — JOB CREATED SUCCESS */}
         {stage === "job-created" && (
-          <div className="max-w-2xl w-full mx-auto bg-white border border-[#E4E7EC] rounded-xl p-8 text-center space-y-4 shadow-sm">
-            <div className="w-12 h-12 rounded-full bg-[#EAF4EC] border border-[#C3E6C9] flex items-center justify-center mx-auto text-[#2E7D32]">
+          <div className="max-w-2xl w-full mx-auto bg-panel border border-line rounded-xl p-8 text-center space-y-4">
+            <div className="w-12 h-12 rounded-full bg-good-tint border border-good-line flex items-center justify-center mx-auto text-good">
               <Check className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-lg font-semibold text-[#172033]">Job Opening Created</h3>
-              <p className="text-xs text-[#667085] mt-1">
+              <h3 className="text-lg font-semibold text-ink">Job Opening Created</h3>
+              <p className="text-xs text-mute mt-1">
                 <strong>{activeJob?.job_code} &bull; {activeJob?.title}</strong> is now open.
               </p>
             </div>
 
-            <div className="p-3.5 rounded-lg bg-[#F6F8FC] border border-[#E4E7EC] flex items-center justify-between text-xs max-w-md mx-auto">
-              <span className="text-[#334155] font-mono truncate">{window.location.origin}/apply/{activeJob?.job_code}</span>
+            <div className="p-3.5 rounded-lg bg-well border border-line flex items-center justify-between text-xs max-w-md mx-auto">
+              <span className="text-soft tabular-nums truncate">{window.location.origin}/apply/{activeJob?.job_code}</span>
               <button
                 onClick={() => handleCopyApplicationLink(activeJob)}
-                className="px-3 py-1 rounded-md text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#4F46E5] border border-[#E4E7EC] shrink-0 ml-2"
+                className="px-3 py-1 rounded-md text-xs font-medium bg-panel hover:bg-hover text-accent border border-line shrink-0 ml-2"
               >
                 Copy Link
               </button>
@@ -2771,13 +2711,13 @@ export default function App() {
             <div className="pt-2 flex items-center justify-center gap-3">
               <button
                 onClick={() => setStage("jobs-dashboard")}
-                className="px-4 py-2 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#334155] border border-[#E4E7EC]"
+                className="px-4 py-2 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-soft border border-line"
               >
                 Back to Dashboard
               </button>
               <button
                 onClick={() => handleViewApplications(activeJob)}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition"
+                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition"
               >
                 <span>Go to Screening Dashboard</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -2789,164 +2729,92 @@ export default function App() {
         {/* SCREEN 5: RESULTS & SCREENING DASHBOARD */}
         {stage === "results" && (
           <div className="flex flex-col gap-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E4E7EC] pb-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF]">
-                      {activeJob?.job_code || "GH-2026-001"}
-                    </span>
-                    <select
-                      value={activeJob?.job_code || "GH-2026-001"}
-                      onChange={async (e) => {
-                        const selJob = jobsList.find(j => j.job_code === e.target.value) || jobsList[0];
-                        if (selJob) {
-                          setActiveJob(selJob);
-                          setJobTitle(selJob.title);
-                          setRequiredSkills(selJob.required_skills);
-                          setMinExperience(selJob.min_experience);
-                          await fetchRanking(selJob.id);
-                          showNotification(`Switched role to: ${selJob.title} (${selJob.job_code})`, "info");
-                        }
-                      }}
-                      className="text-lg sm:text-2xl font-bold text-[#172033] bg-white border border-[#E4E7EC] rounded-xl px-2.5 py-1 focus:outline-none focus:border-[#4F46E5]"
-                    >
-                      {jobsList.map((j) => (
-                        <option key={j.id || j.job_code} value={j.job_code}>
-                          {j.title} ({j.job_code})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-3 mt-1.5 font-sans">
-                  <span className="text-xs text-[#667085] font-medium">Multi-source Ranking Engine:</span>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono font-medium">
-                    <span className="px-2 py-0.5 rounded bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF]">Resume Semantic Evidence ({formatWeight(criteria?.weight_resume, 0.5)})</span>
-                    <span className="text-[#667085]">+</span>
-                    <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-100">Assessment Evidence ({formatWeight(criteria?.weight_assessment, 0.3)})</span>
-                    <span className="text-[#667085]">+</span>
-                    <span className="px-2 py-0.5 rounded bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9]">Experience Chronology ({formatWeight(criteria?.weight_experience, 0.2)})</span>
-                  </div>
-                  {criteria && criteria.is_locked === false ? (
-                    <span className="inline-flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-[#B54708]/10 text-[#B54708] border border-[#B54708]/20">
-                      <Shield className="w-2.5 h-2.5 text-[#B54708]" />
-                      <span>FORMULA UNLOCKED</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-[#16A37A]/10 text-[#16A37A] border border-[#16A37A]/20">
-                      <Shield className="w-2.5 h-2.5 text-[#16A37A]" />
-                      <span>FORMULA LOCKED</span>
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setActiveTab("ranking")}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
-                    activeTab === "ranking"
-                      ? "bg-[#4F46E5] text-white font-semibold"
-                      : "bg-white text-[#334155] hover:bg-[#F8FAFC] border border-[#E4E7EC]"
-                  }`}
-                >
-                  1. Candidate Ranking ({rankingData?.results?.length ?? 0})
-                </button>
-
-                <button
-                  onClick={() => {
-                    setActiveTab("selected-candidates");
-                    fetchSelections(activeJob?.id);
+            <div className="flex flex-col gap-4">
+                <select
+                  value={activeJob?.job_code || "GH-2026-001"}
+                  onChange={async (e) => {
+                    const selJob = jobsList.find(j => j.job_code === e.target.value) || jobsList[0];
+                    if (selJob) {
+                      setActiveJob(selJob);
+                      setJobTitle(selJob.title);
+                      setRequiredSkills(selJob.required_skills);
+                      setMinExperience(selJob.min_experience);
+                      await fetchRanking(selJob.id);
+                      showNotification(`Switched role to: ${selJob.title} (${selJob.job_code})`, "info");
+                    }
                   }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
-                    activeTab === "selected-candidates"
-                      ? "bg-[#4F46E5] text-white font-semibold"
-                      : "bg-white text-[#334155] hover:bg-[#F8FAFC] border border-[#E4E7EC]"
-                  }`}
+                  aria-label="Job opening"
+                  className="display min-w-0 max-w-full text-xl sm:text-3xl bg-page border-b border-line-strong hover:border-ink py-2 pr-2 cursor-pointer"
                 >
-                  2. Selected Candidates ({selectedCandidateIds.size})
-                </button>
-
-                <button
-                  onClick={() => {
-                    setActiveTab("semantic-heatmap");
-                    fetchSemanticHeatmap(activeJob?.id);
-                  }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
-                    activeTab === "semantic-heatmap"
-                      ? "bg-[#4F46E5] text-white font-semibold"
-                      : "bg-white text-[#334155] hover:bg-[#F8FAFC] border border-[#E4E7EC]"
-                  }`}
-                >
-                  Semantic Match Heatmap
-                </button>
-
-                <button
-                  onClick={() => {
-                    setActiveTab("auditor");
-                    fetchBiasFingerprint();
-                  }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
-                    activeTab === "auditor"
-                      ? "bg-[#4F46E5] text-white font-semibold"
-                      : "bg-white text-[#334155] hover:bg-[#F8FAFC] border border-[#E4E7EC]"
-                  }`}
-                >
-                  Override Auditor
-                </button>
-
-                <button
-                  onClick={() => {
-                    setActiveTab("ai-learning");
-                    fetchLearningAnalysis();
-                    fetchSystemEvaluation();
-                  }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
-                    activeTab === "ai-learning"
-                      ? "bg-[#4F46E5] text-white font-semibold"
-                      : "bg-white text-[#334155] hover:bg-[#F8FAFC] border border-[#E4E7EC]"
-                  }`}
-                >
-                  AI Learning &amp; Quality
-                </button>
-
-                <button
-                  onClick={() => setActiveTab("governance")}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
-                    activeTab === "governance"
-                      ? "bg-[#4F46E5] text-white font-semibold"
-                      : "bg-white text-[#334155] hover:bg-[#F8FAFC] border border-[#E4E7EC]"
-                  }`}
-                >
-                  Accountability
-                </button>
+                  {jobsList.map((j) => (
+                    <option key={j.id || j.job_code} value={j.job_code}>
+                      {j.title} ({j.job_code})
+                    </option>
+                  ))}
+                </select>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-soft">
+                {[
+                  ["Resume evidence", formatWeight(criteria?.weight_resume, 0.5), "bg-solid"],
+                  ["Assessment", formatWeight(criteria?.weight_assessment, 0.3), "bg-accent"],
+                  ["Experience", formatWeight(criteria?.weight_experience, 0.2), "bg-accent-deep"],
+                ].map(([name, weight, colour]) => (
+                  <span key={name} className="inline-flex items-center gap-2">
+                    <span className={`w-3 h-3 ${colour}`} aria-hidden="true" /> {name} <strong className="text-ink">{weight}</strong>
+                  </span>
+                ))}
+                {criteria && criteria.is_locked === false ? (
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-warn">
+                    <Shield className="w-4 h-4" aria-hidden="true" /> Formula unlocked
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-good">
+                    <Lock className="w-4 h-4" aria-hidden="true" /> Formula locked
+                  </span>
+                )}
               </div>
             </div>
+
+            <nav aria-label="Results" className="flex gap-7 overflow-x-auto border-b border-line text-sm whitespace-nowrap">
+              {[
+                ["ranking", `Ranking (${rankingData?.results?.length ?? 0})`],
+                ["selected-candidates", `Selected (${selectedCandidateIds.size})`, () => fetchSelections(activeJob?.id)],
+                ["semantic-heatmap", "Skill heatmap", () => fetchSemanticHeatmap(activeJob?.id)],
+                ["auditor", "Override auditor", fetchBiasFingerprint],
+                ["governance", "Accountability"],
+                ["ai-learning", "AI quality", () => { fetchLearningAnalysis(); fetchSystemEvaluation(); }],
+              ].map(([tab, name, load]) => (
+                <button key={tab} aria-current={activeTab === tab ? "true" : undefined}
+                  onClick={() => { setActiveTab(tab); load?.(); }}
+                  className={`shrink-0 py-3 border-b-2 transition ${
+                    activeTab === tab ? "border-ink text-ink font-semibold" : "border-transparent text-mute hover:text-ink"
+                  }`}>
+                  {name}
+                </button>
+              ))}
+            </nav>
 
             {activeTab === "governance" && <GovernancePanel jobId={activeJob?.id} notify={showNotification} can={session.can} />}
 
             {activeTab === "ranking" && (
               <div className="flex flex-col gap-4">
-                <div className="bg-white border border-[#E4E7EC] rounded-xl p-4 flex flex-col gap-4 shadow-xs">
+                <div className="bg-panel border border-line rounded-xl p-4 flex flex-col gap-4">
                   <div className="flex flex-wrap items-center justify-between gap-4 text-xs">
                     <div className="flex flex-wrap items-center gap-3">
-                      <span className="font-semibold text-[#172033]">SCREENING MODE:</span>
-                      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#EAF4EC] border border-[#C3E6C9] text-[#1E4620] font-mono text-xs font-semibold">
-                        <Lock className="w-3.5 h-3.5 text-[#2E7D32]" />
-                        <span>🔒 Blind Screening &mdash; Identities Protected in Secure Vault</span>
+                                            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-good-tint border border-good-line text-good tabular-nums text-xs font-semibold">
+                        <Lock className="w-3.5 h-3.5 text-good" />
+                        <span>Blind Screening &mdash; Identities Protected in Secure Vault</span>
                       </div>
                       <button
                         onClick={() => setShowBlindScreeningExplanation(!showBlindScreeningExplanation)}
-                        className="text-[#4F46E5] hover:text-[#4338CA] font-semibold hover:underline"
+                        className="text-accent hover:text-accent font-semibold hover:underline"
                       >
                         {showBlindScreeningExplanation ? "Hide Explanation" : "Explain Logic"}
                       </button>
                     </div>
 
                     <div className="flex items-center gap-4">
-                      <span className="font-mono text-xs text-[#667085]">
-                        {rankingData?.results?.length ?? 0} Candidates Evaluated &bull; <strong className="text-[#4F46E5]">{selectedCandidateIds.size} Selected</strong>
+                      <span className="tabular-nums text-xs text-mute">
+                        {rankingData?.results?.length ?? 0} Candidates Evaluated &bull; <strong className="text-accent">{selectedCandidateIds.size} Selected</strong>
                       </span>
                       {selectedCandidateIds.size > 0 && (
                         <button
@@ -2954,7 +2822,7 @@ export default function App() {
                             setActiveTab("selected-candidates");
                             fetchSelections(activeJob?.id);
                           }}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#4F46E5] text-white hover:bg-[#4338CA] transition shadow-2xs"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-solid text-on-solid hover:bg-solid-hover transition"
                         >
                           <span>View Selected Candidates ({selectedCandidateIds.size})</span>
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -2964,18 +2832,18 @@ export default function App() {
                   </div>
 
                   {showBlindScreeningExplanation && (
-                    <div className="p-5 bg-[#F6F8FC] border border-[#E4E7EC] rounded-xl text-xs flex flex-col md:flex-row items-stretch gap-6 relative transition-all duration-300">
+                    <div className="p-5 bg-well border border-line rounded-xl text-xs flex flex-col md:flex-row items-stretch gap-6 relative transition-all duration-300">
                       {/* Before: Raw Resume */}
-                      <div className="flex-1 p-4 bg-white border border-[#E4E7EC] rounded-xl flex flex-col gap-2 relative">
-                        <span className="text-[10px] font-bold text-red-600 uppercase tracking-wider block mb-1">Before: Raw Candidate Resume (PII Exposed)</span>
-                        <div className="space-y-1.5 font-mono text-[11px] text-[#667085]">
-                          <div><span className="text-[#172033] font-semibold">Name:</span> <span className="line-through text-red-400 bg-red-50 px-1 rounded">Alex Rivera</span></div>
-                          <div><span className="text-[#172033] font-semibold">Email:</span> <span className="line-through text-red-400 bg-red-50 px-1 rounded">alex.rivera@example.com</span></div>
-                          <div><span className="text-[#172033] font-semibold">Location:</span> <span className="line-through text-red-400 bg-red-50 px-1 rounded">Detroit, MI</span></div>
+                      <div className="flex-1 p-4 bg-panel border border-line rounded-xl flex flex-col gap-2 relative">
+                        <span className="text-xs font-bold text-bad uppercase tracking-wider block mb-1">Before: Raw Candidate Resume (PII Exposed)</span>
+                        <div className="space-y-1.5 tabular-nums text-xs text-mute">
+                          <div><span className="text-ink font-semibold">Name:</span> <span className="line-through text-bad bg-bad-tint px-1 rounded">Alex Rivera</span></div>
+                          <div><span className="text-ink font-semibold">Email:</span> <span className="line-through text-bad bg-bad-tint px-1 rounded">alex.rivera@example.com</span></div>
+                          <div><span className="text-ink font-semibold">Location:</span> <span className="line-through text-bad bg-bad-tint px-1 rounded">Detroit, MI</span></div>
                         </div>
-                        <div className="mt-3 pt-3 border-t border-[#E4E7EC]">
-                          <span className="text-[10px] text-[#667085] uppercase tracking-wider block mb-1 font-sans">Job-Relevant Evidence</span>
-                          <p className="text-xs text-[#172033] bg-[#F6F8FC] p-2.5 rounded border-l-2 border-[#4F46E5] italic">
+                        <div className="mt-3 pt-3 border-t border-line">
+                          <span className="text-xs text-mute uppercase tracking-wider block mb-1 font-sans">Job-Relevant Evidence</span>
+                          <p className="text-xs text-ink bg-well p-2.5 rounded border-l-2 border-accent italic">
                             "Architected high-throughput FastAPI backends handling 50k req/sec."
                           </p>
                         </div>
@@ -2983,27 +2851,27 @@ export default function App() {
 
                       {/* Glass Lens Transition */}
                       <div className="flex flex-col items-center justify-center shrink-0 text-center gap-1.5 md:w-32 py-4">
-                        <div className="w-10 h-10 rounded-xl bg-[#EEF2FF] border border-[#E0E7FF] text-[#4F46E5] flex items-center justify-center shadow-3xs">
+                        <div className="w-10 h-10 rounded-xl bg-tint border border-line text-accent flex items-center justify-center shadow-3xs">
                           <Eye className="w-5 h-5" />
                         </div>
-                        <span className="text-[9px] uppercase font-bold tracking-wider text-[#4F46E5] block">Glass Lens</span>
-                        <span className="text-[9px] text-[#667085] leading-relaxed block font-sans">Masking Identity, Preserving Evidence</span>
+                        <span className="text-xs uppercase font-bold tracking-wider text-accent block">Glass Lens</span>
+                        <span className="text-xs text-mute leading-relaxed block font-sans">Masking Identity, Preserving Evidence</span>
                       </div>
 
                       {/* After: Secure Masked Profile */}
-                      <div className="flex-1 p-4 bg-white border border-[#E0E7FF] rounded-xl flex flex-col gap-2 relative shadow-inner">
+                      <div className="flex-1 p-4 bg-panel border border-line rounded-xl flex flex-col gap-2 relative">
                         <div className="flex items-center justify-between gap-2 mb-1">
-                          <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">After: Secure Vault Profile</span>
-                          <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9]">IDENTITY MASKED</span>
+                          <span className="text-xs font-bold text-good uppercase tracking-wider">After: Secure Vault Profile</span>
+                          <span className="text-xs uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-good-tint text-good border border-good-line">IDENTITY MASKED</span>
                         </div>
-                        <div className="space-y-1.5 font-mono text-[11px] text-[#172033]">
-                          <div><span className="text-[#667085] font-semibold">Identifier:</span> <span className="px-1 rounded bg-[#EEF2FF] text-[#4F46E5] font-bold">Candidate #02</span></div>
-                          <div><span className="text-[#667085] font-semibold">Verification Stage:</span> <span className="text-amber-600 font-semibold font-sans">INITIAL EVALUATION</span></div>
-                          <div><span className="text-[#667085] font-semibold">Security Level:</span> <span className="text-[#1E4620] font-semibold font-sans">PII Sanitized</span></div>
+                        <div className="space-y-1.5 tabular-nums text-xs text-ink">
+                          <div><span className="text-mute font-semibold">Identifier:</span> <span className="px-1 rounded bg-tint text-accent font-bold">Candidate #02</span></div>
+                          <div><span className="text-mute font-semibold">Verification Stage:</span> <span className="text-warn font-semibold font-sans">INITIAL EVALUATION</span></div>
+                          <div><span className="text-mute font-semibold">Security Level:</span> <span className="text-good font-semibold font-sans">PII Sanitized</span></div>
                         </div>
-                        <div className="mt-3 pt-3 border-t border-[#E4E7EC]">
-                          <span className="text-[10px] text-[#667085] uppercase tracking-wider block mb-1 font-sans">JOB-RELEVANT EVIDENCE</span>
-                          <p className="text-xs text-[#172033] bg-[#F6F8FC] p-2.5 rounded border-l-2 border-[#4F46E5] italic">
+                        <div className="mt-3 pt-3 border-t border-line">
+                          <span className="text-xs text-mute uppercase tracking-wider block mb-1 font-sans">JOB-RELEVANT EVIDENCE</span>
+                          <p className="text-xs text-ink bg-well p-2.5 rounded border-l-2 border-accent italic">
                             "Architected high-throughput FastAPI backends handling 50k req/sec."
                           </p>
                         </div>
@@ -3012,10 +2880,10 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="bg-white border border-[#E4E7EC] rounded-xl overflow-hidden shadow-sm">
+                <div className="bg-panel border border-line rounded-xl overflow-hidden">
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead className="bg-[#F8FAFC] text-[#172033] border-b border-[#E4E7EC] uppercase text-xs font-semibold tracking-wider font-mono">
+                    <table className="w-full min-w-[62rem] text-left border-collapse text-xs">
+                      <thead className="bg-well text-ink border-b border-line uppercase text-xs font-semibold tracking-wider">
                         <tr>
                           <th className="py-3 px-3.5 w-14 text-center">Rank</th>
                           <th className="py-3 px-3.5 min-w-[240px]">Candidate Profile</th>
@@ -3025,15 +2893,15 @@ export default function App() {
                           <th className="py-3 px-3.5 w-24 text-center whitespace-nowrap">Inspect</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E4E7EC]">
+                      <tbody className="divide-y divide-line">
                         {rankingData && (rankingData.results?.length ?? 0) === 0 && (
                           <tr>
                             <td colSpan={6} className="py-12 px-6 text-center">
-                              <Info className="w-7 h-7 text-[#4F46E5] mx-auto mb-2" />
-                              <div className="text-sm font-semibold text-[#172033]">
+                              <Info className="w-7 h-7 text-accent mx-auto mb-2" />
+                              <div className="text-sm font-semibold text-ink">
                                 No candidates have applied to this role yet
                               </div>
-                              <p className="text-xs text-[#667085] mt-1 max-w-md mx-auto">
+                              <p className="text-xs text-mute mt-1 max-w-md mx-auto">
                                 Share the role&apos;s application link (Copy Link on the Job Openings screen).
                                 Applicants appear here once they submit a resume. Each role only ranks its own applicants.
                               </p>
@@ -3046,24 +2914,24 @@ export default function App() {
                           const finalPct = Math.round(cand.final_score * 100);
 
                           return (
-                            <tr key={cand.candidate_id} className="hover:bg-[#F6F8FC] transition">
-                              <td className="py-3 px-3.5 text-center font-mono font-medium text-[#667085]">
+                            <tr key={cand.candidate_id} className="hover:bg-hover transition">
+                              <td className="py-3 px-3.5 text-center tabular-nums font-medium text-mute">
                                 {String(cand.rank).padStart(2, '0')}
                               </td>
 
-                              <td className="py-3 px-3.5">
+                              <td className="whitespace-nowrap py-3 px-3.5">
                                 <div className="flex items-center gap-2">
-                                  <span className="font-semibold text-[#172033]">
+                                  <span className="font-semibold text-ink">
                                     {isRevealed ? `${cand.blind_label} • ${revealedName}` : cand.blind_label}
                                   </span>
                                   {isRevealed ? (
-                                    <span className="text-[11px] px-2 py-0.5 rounded font-mono font-bold bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF] flex items-center gap-1">
-                                      <Unlock className="w-3 h-3 text-[#4F46E5]" />
+                                    <span className="text-xs px-2 py-0.5 rounded tabular-nums font-bold bg-tint text-accent border border-line flex items-center gap-1">
+                                      <Unlock className="w-3 h-3 text-accent" />
                                       <span>Identity Revealed</span>
                                     </span>
                                   ) : (
-                                    <span className="text-[10px] px-1.5 py-0.5 rounded font-mono text-[#667085] bg-[#F1F5F9] border border-[#E4E7EC] flex items-center gap-1">
-                                      <Lock className="w-2.5 h-2.5 text-[#667085]" />
+                                    <span className="text-xs px-1.5 py-0.5 rounded tabular-nums text-mute bg-raised border border-line flex items-center gap-1">
+                                      <Lock className="w-2.5 h-2.5 text-mute" />
                                       <span>Masked</span>
                                     </span>
                                   )}
@@ -3076,42 +2944,40 @@ export default function App() {
                                     <button
                                       onClick={() => openCompare(cand.candidate_id, cand.close_match_with)}
                                       title={`Scores within 2.5% of ${cand.close_match_with}. Compare their evidence side by side.`}
-                                      className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF] hover:bg-[#E0E7FF] transition"
+                                      className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium bg-tint text-accent border border-line hover:bg-hover transition"
                                     >
-                                      <Scale className="w-3 h-3 text-[#4F46E5]" />
+                                      <Scale className="w-3 h-3 text-accent" />
                                       <span>Close Match &bull; Compare</span>
                                     </button>
                                   )}
                                 </div>
-                                <div className="text-xs text-[#667085] flex items-center gap-2 mt-0.5 font-sans">
+                                <div className="text-xs text-mute flex items-center gap-2 mt-0.5 font-sans">
                                   <span>{cand.years_experience} yrs relevant experience</span>
                                   <span>&bull;</span>
                                   <span>Test: {Math.round(cand.assessment_score * 100)}%</span>
                                   <span>&bull;</span>
-                                  <span className="text-[#4F46E5] font-medium">{cand.match_tier}</span>
+                                  <span className="text-accent font-medium">{cand.match_tier}</span>
                                 </div>
                               </td>
 
                               <td className="py-3 px-3.5">
-                                <div className="flex items-center justify-between text-xs mb-1 font-mono">
-                                  <span className="font-bold text-[#172033]">{finalPct}%</span>
-                                  <span className="text-xs text-[#667085]">
-                                    Res: {Math.round(cand.skill_score*100)}% | Test: {Math.round(cand.assessment_score*100)}%
-                                  </span>
+                                <div className="flex items-baseline justify-between gap-3 mb-1 whitespace-nowrap tabular-nums">
+                                  <span className="text-base font-bold text-ink">{finalPct}%</span>
+                                  <span className="text-xs text-mute">Resume {Math.round(cand.skill_score*100)}%</span>
                                 </div>
-                                <div className="w-full bg-[#E2E8F0] rounded-full h-2 overflow-hidden flex">
+                                <div className="w-full bg-raised rounded-full h-2 overflow-hidden flex">
                                   <div
-                                    className="bg-[#4F46E5] h-full"
+                                    className="bg-solid h-full"
                                     style={{ width: `${cand.skill_score * 50}%` }}
                                     title={`Resume: ${(cand.skill_score * 50).toFixed(1)}%`}
                                   />
                                   <div
-                                    className="bg-[#8B5CF6] h-full"
+                                    className="bg-accent h-full"
                                     style={{ width: `${cand.assessment_score * 30}%` }}
                                     title={`Assessment: ${(cand.assessment_score * 30).toFixed(1)}%`}
                                   />
                                   <div
-                                    className="bg-[#10B981] h-full"
+                                    className="bg-accent-deep h-full"
                                     style={{ width: `${cand.exp_score * 20}%` }}
                                     title={`Experience: ${(cand.exp_score * 20).toFixed(1)}%`}
                                   />
@@ -3121,10 +2987,10 @@ export default function App() {
                               <td className="py-3 px-3.5 whitespace-nowrap">
                                 <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium ${
                                   cand.consistency?.is_consistent
-                                    ? "bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9]"
-                                    : "bg-[#F8EDE4] text-[#9C5821] border border-[#ECC8AF]"
+                                    ? "bg-good-tint text-good border border-good-line"
+                                    : "bg-warn-tint text-warn border border-warn-line"
                                 }`}>
-                                  {cand.consistency?.is_consistent ? <CheckCircle2 className="w-3 h-3 text-[#2E7D32]" /> : <AlertTriangle className="w-3 h-3 text-[#9C5821]" />}
+                                  {cand.consistency?.is_consistent ? <CheckCircle2 className="w-3 h-3 text-good" /> : <AlertTriangle className="w-3 h-3 text-warn" />}
                                   <span>{cand.consistency?.badge_label || "Consistent"}</span>
                                 </span>
                               </td>
@@ -3138,10 +3004,10 @@ export default function App() {
                                         <button
                                           onClick={() => handleToggleSelection(cand.candidate_id)}
                                           disabled={!session.can("hire")}
-                                          className="disabled:opacity-60 disabled:pointer-events-none px-3 py-1 rounded-md text-xs font-semibold bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9] font-bold shadow-2xs flex items-center gap-1 hover:bg-[#DCF2DF] transition"
+                                          className="disabled:opacity-60 disabled:pointer-events-none px-3 py-1 rounded-md text-xs font-semibold bg-good-tint text-good border border-good-line font-bold flex items-center gap-1 hover:bg-good-line transition"
                                           title="Candidate selected for review. Click to remove."
                                         >
-                                          <CheckCircle2 className="w-3 h-3 text-[#2E7D32]" />
+                                          <CheckCircle2 className="w-3 h-3 text-good" />
                                           <span>Selected</span>
                                         </button>
                                       );
@@ -3151,10 +3017,10 @@ export default function App() {
                                         <button
                                           onClick={() => handleToggleSelection(cand.candidate_id)}
                                           disabled={!session.can("hire")}
-                                          className="disabled:opacity-60 disabled:pointer-events-none px-3 py-1 rounded-md text-xs font-semibold bg-[#FAECEF] text-[#A82835] border border-[#F1CCD2] shadow-2xs flex items-center gap-1 hover:bg-[#F9DCE2] transition"
+                                          className="disabled:opacity-60 disabled:pointer-events-none px-3 py-1 rounded-md text-xs font-semibold bg-bad-tint text-bad border border-bad-line flex items-center gap-1 hover:bg-bad-line transition"
                                           title="Candidate declined / not selected. Click to select."
                                         >
-                                          <X className="w-3 h-3 text-[#A82835]" />
+                                          <X className="w-3 h-3 text-bad" />
                                           <span>Not Selected</span>
                                         </button>
                                       );
@@ -3163,10 +3029,10 @@ export default function App() {
                                       <button
                                         onClick={() => handleToggleSelection(cand.candidate_id)}
                                           disabled={!session.can("hire")}
-                                        className="disabled:opacity-60 disabled:pointer-events-none px-3 py-1 rounded-md text-xs font-semibold bg-white text-[#334155] border border-[#E4E7EC] hover:bg-[#F6F8FC] transition flex items-center gap-1"
+                                        className="disabled:opacity-60 disabled:pointer-events-none px-3 py-1 rounded-md text-xs font-semibold bg-panel text-soft border border-line hover:bg-hover transition flex items-center gap-1"
                                         title="Click to select candidate"
                                       >
-                                        <Plus className="w-3 h-3 text-[#667085]" />
+                                        <Plus className="w-3 h-3 text-mute" />
                                         <span>Select</span>
                                       </button>
                                     );
@@ -3177,7 +3043,7 @@ export default function App() {
                               <td className="py-3 px-3.5 text-center whitespace-nowrap">
                                 <button
                                   onClick={() => handleOpenInspector(cand)}
-                                  className="px-3 py-1.5 rounded-md text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#4F46E5] border border-[#E4E7EC] transition inline-flex items-center gap-1 shrink-0"
+                                  className="px-3 py-1.5 rounded-md text-xs font-medium bg-panel hover:bg-hover text-accent border border-line transition inline-flex items-center gap-1 shrink-0"
                                 >
                                   <Eye className="w-3.5 h-3.5" />
                                   <span>Inspect</span>
@@ -3198,13 +3064,13 @@ export default function App() {
             {activeTab === "ai-learning" && (
               <div className="flex flex-col gap-6">
                 {/* Header Banner */}
-                <div className="bg-white border border-[#E4E7EC] rounded-xl p-5 shadow-xs flex flex-wrap items-center justify-between gap-4">
+                <div className="bg-panel border border-line rounded-xl p-5 flex flex-wrap items-center justify-between gap-4">
                   <div>
-                    <span className="text-xs uppercase font-mono tracking-wider text-[#4F46E5] font-bold">Feedback Learning Layer</span>
-                    <h3 className="text-lg font-semibold text-[#172033] mt-0.5">
+                    <span className="text-xs uppercase tracking-wider text-accent font-bold">Feedback Learning Layer</span>
+                    <h3 className="text-lg font-semibold text-ink mt-0.5">
                       AI Output Quality &amp; Human-Supervised Improvement
                     </h3>
-                    <p className="text-xs text-[#667085] mt-1">
+                    <p className="text-xs text-mute mt-1">
                       Learns strictly from feedback on AI output quality &bull; Protected proxy attributes quarantined &bull; Human approval required &bull; Final scoring formula untouched
                     </p>
                   </div>
@@ -3216,7 +3082,7 @@ export default function App() {
                         fetchSystemEvaluation();
                       }}
                       disabled={learningLoading || evaluatingSystem}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition disabled:opacity-50"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${learningLoading ? 'animate-spin' : ''}`} />
                       <span>{learningLoading ? "Analyzing..." : "Re-Analyze Feedback"}</span>
@@ -3226,51 +3092,51 @@ export default function App() {
 
                 
                 {/* QUANTITATIVE ACCURACY & RANKING QUALITY BENCHMARK */}
-                <div className="p-6 rounded-2xl bg-white border border-[#E4E7EC] shadow-xs space-y-4">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E7EC] pb-3">
+                <div className="p-6 rounded-2xl bg-panel border border-line space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
                     <div>
                       <div className="flex items-center gap-2">
-                        <BarChart3 className="w-4 h-4 text-[#4F46E5]" />
-                        <span className="text-xs uppercase font-mono tracking-wider text-[#4F46E5] font-bold">
+                        <BarChart3 className="w-4 h-4 text-accent" />
+                        <span className="text-xs uppercase tracking-wider text-accent font-bold">
                           SYSTEM ACCURACY &amp; RANKING BENCHMARK
                         </span>
                       </div>
-                      <h4 className="text-sm font-bold text-[#172033] mt-0.5">
+                      <h4 className="text-sm font-bold text-ink mt-0.5">
                         Independent Ground-Truth Evaluation (160 Pairs &bull; 20 Profiles)
                       </h4>
                     </div>
-                    <span className="text-[11px] font-mono px-3 py-1 rounded-full bg-[#F6F8FC] text-[#667085] border border-[#E4E7EC] font-semibold">
+                    <span className="text-xs tabular-nums px-3 py-1 rounded-full bg-well text-mute border border-line font-semibold">
                       Controlled demonstration benchmark &mdash; not a production accuracy claim.
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-center">
-                    <div className="p-4 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
-                      <span className="text-[11px] text-[#667085] block mb-1">3-Class Classification Accuracy</span>
-                      <span className="text-2xl font-extrabold text-[#172033]">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums text-center">
+                    <div className="p-4 rounded-xl bg-well border border-line">
+                      <span className="text-xs text-mute block mb-1">3-Class Classification Accuracy</span>
+                      <span className="text-2xl font-extrabold text-ink">
                         {evaluationData?.overall_accuracy_pct || 70.0}%
                       </span>
-                      <span className="text-[10px] text-[#667085] block mt-1">MATCHED / PARTIAL / MISSING</span>
+                      <span className="text-xs text-mute block mt-1">MATCHED / PARTIAL / MISSING</span>
                     </div>
 
-                    <div className="p-4 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
-                      <span className="text-[11px] text-[#667085] block mb-1">Binary Match F1-Score</span>
-                      <span className="text-2xl font-extrabold text-[#2E7D32]">
+                    <div className="p-4 rounded-xl bg-well border border-line">
+                      <span className="text-xs text-mute block mb-1">Binary Match F1-Score</span>
+                      <span className="text-2xl font-extrabold text-good">
                         {evaluationData?.binary_metrics ? `${(evaluationData.binary_metrics.f1_score * 100).toFixed(1)}%` : "\u2014"}
                       </span>
-                      <span className="text-[10px] text-[#2E7D32] block mt-1">Precision &amp; Recall on Match</span>
+                      <span className="text-xs text-good block mt-1">Precision &amp; Recall on Match</span>
                     </div>
 
-                    <div className="p-4 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
-                      <span className="text-[11px] text-[#667085] block mb-1">NDCG@10 Ranking Quality</span>
-                      <span className="text-2xl font-extrabold text-[#4F46E5]">
+                    <div className="p-4 rounded-xl bg-well border border-line">
+                      <span className="text-xs text-mute block mb-1">NDCG@10 Ranking Quality</span>
+                      <span className="text-2xl font-extrabold text-accent">
                         {evaluationData?.ranking_metrics ? `${(evaluationData.ranking_metrics.ndcg_at_10 * 100).toFixed(1)}%` : "\u2014"}
                       </span>
-                      <span className="text-[10px] text-[#4F46E5] block mt-1">Relative Top Candidate Order</span>
+                      <span className="text-xs text-accent block mt-1">Relative Top Candidate Order</span>
                     </div>
                   </div>
 
-                  <p className="text-xs text-[#667085] leading-relaxed">
+                  <p className="text-xs text-mute leading-relaxed">
                     Evaluates requirement semantic classification and final deterministic ranking against independently annotated human ground-truth. Semantic similarity percentages represent vector cosine match; final candidate ranking is strictly computed by the locked 50/30/20 deterministic engine.
                   </p>
                 </div>
@@ -3292,13 +3158,13 @@ export default function App() {
                       "EVIDENCE_CORROBORATION": "Evidence Corroboration"
                     }[feat] || feat.replace(/_/g, ' ');
                     return (
-                      <div key={idx} className="p-4 rounded-xl bg-white border border-[#E4E7EC] shadow-xs">
-                        <div className="text-xs text-[#667085] font-semibold font-sans">{featureLabel}</div>
-                        <div className="text-2xl font-bold font-mono text-[#172033] mt-1">
+                      <div key={idx} className="p-4 rounded-xl bg-panel border border-line">
+                        <div className="text-xs text-mute font-semibold font-sans">{featureLabel}</div>
+                        <div className="text-2xl font-bold tabular-nums text-ink mt-1">
                           {Math.round(acc * 100)}%
                         </div>
-                        <div className="w-full bg-[#E2E8F0] rounded-full h-1.5 mt-2 overflow-hidden">
-                          <div className="bg-[#2E7D32] h-full" style={{ width: `${acc * 100}%` }} />
+                        <div className="w-full bg-raised rounded-full h-1.5 mt-2 overflow-hidden">
+                          <div className="bg-good-solid h-full" style={{ width: `${acc * 100}%` }} />
                         </div>
                       </div>
                     );
@@ -3307,16 +3173,16 @@ export default function App() {
 
                 {/* Gemini Learning Summary Card */}
                 {learningData?.gemini_summary && (
-                  <div className="p-5 rounded-xl bg-[#EEF2FF] border border-[#E0E7FF] text-xs text-[#312E81] space-y-3">
+                  <div className="p-5 rounded-xl bg-tint border border-line text-xs text-accent space-y-3">
                     <div className="flex items-center gap-2 font-bold uppercase tracking-wider text-xs">
-                      <Sparkles className="w-4 h-4 text-[#4F46E5]" />
+                      <Sparkles className="w-4 h-4 text-accent" />
                       <span>Gemini Quality Synthesis &amp; Pattern Diagnosis</span>
                     </div>
                     <p className="leading-relaxed font-medium">
                       {learningData.gemini_summary.recurring_pattern || learningData.gemini_summary.executive_summary}
                     </p>
                     {learningData.gemini_summary.recommended_improvement && (
-                      <div className="p-3 rounded-lg bg-white/80 border border-[#E0E7FF] font-mono text-xs">
+                      <div className="p-3 rounded-lg bg-panel border border-line tabular-nums text-xs">
                         <strong>Proposed Action:</strong> {learningData.gemini_summary.recommended_improvement}
                       </div>
                     )}
@@ -3325,28 +3191,28 @@ export default function App() {
 
                 {/* Recurring AI Issues & Recommended Improvements */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="p-5 rounded-xl bg-white border border-[#E4E7EC] shadow-xs space-y-3">
-                    <div className="flex items-center justify-between border-b border-[#E4E7EC] pb-2">
-                      <span className="text-xs font-bold text-[#9C5821] flex items-center gap-1.5">
-                        <AlertTriangle className="w-4 h-4 text-[#9C5821]" />
+                  <div className="p-5 rounded-xl bg-panel border border-line space-y-3">
+                    <div className="flex items-center justify-between border-b border-line pb-2">
+                      <span className="text-xs font-bold text-warn flex items-center gap-1.5">
+                        <AlertTriangle className="w-4 h-4 text-warn" />
                         Detected Recurring AI Errors
                       </span>
-                      <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-[#F6F8FC] text-[#334155] border border-[#E4E7EC]">
+                      <span className="text-xs tabular-nums font-bold px-2 py-0.5 rounded bg-well text-soft border border-line">
                         {learningData?.recurring_issues?.length || 0} Patterns
                       </span>
                     </div>
 
                     <div className="space-y-2.5">
                       {(learningData?.recurring_issues || []).map((iss, i) => (
-                        <div key={i} className="p-3 rounded-lg bg-[#F6F8FC] border border-[#E4E7EC] text-xs space-y-1">
-                          <div className="flex items-center justify-between font-semibold text-[#172033]">
+                        <div key={i} className="p-3 rounded-lg bg-well border border-line text-xs space-y-1">
+                          <div className="flex items-center justify-between font-semibold text-ink">
                             <span>{iss.issue}</span>
-                            <span className="px-1.5 py-0.5 rounded text-xs font-mono bg-[#FAECEF] text-[#A82835] border border-[#F1CCD2]">
+                            <span className="px-1.5 py-0.5 rounded text-xs tabular-nums bg-bad-tint text-bad border border-bad-line">
                               {iss.frequency} reports
                             </span>
                           </div>
                           {iss.evidence_examples?.length > 0 && (
-                            <p className="text-xs text-[#667085] italic pl-2 border-l-2 border-[#9C5821]">
+                            <p className="text-xs text-mute italic pl-2 border-l-2 border-warn-line">
                               &ldquo;{iss.evidence_examples[0]}&rdquo;
                             </p>
                           )}
@@ -3355,24 +3221,24 @@ export default function App() {
                     </div>
                   </div>
 
-                  <div className="p-5 rounded-xl bg-white border border-[#E4E7EC] shadow-xs space-y-3">
-                    <div className="flex items-center justify-between border-b border-[#E4E7EC] pb-2">
-                      <span className="text-xs font-bold text-[#2E7D32] flex items-center gap-1.5">
-                        <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />
+                  <div className="p-5 rounded-xl bg-panel border border-line space-y-3">
+                    <div className="flex items-center justify-between border-b border-line pb-2">
+                      <span className="text-xs font-bold text-good flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 text-good" />
                         Recommended Improvements (Human-Supervised)
                       </span>
-                      <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9]">
+                      <span className="text-xs tabular-nums font-bold px-2 py-0.5 rounded bg-good-tint text-good border border-good-line">
                         Approval Required
                       </span>
                     </div>
 
                     <div className="space-y-2.5">
                       {(learningData?.recommended_improvements || []).map((imp, i) => (
-                        <div key={i} className="p-3 rounded-lg bg-white border border-[#E4E7EC] text-xs flex items-start justify-between gap-3">
-                          <p className="text-[#334155] leading-relaxed">{imp}</p>
+                        <div key={i} className="p-3 rounded-lg bg-panel border border-line text-xs flex items-start justify-between gap-3">
+                          <p className="text-soft leading-relaxed">{imp}</p>
                           <button
                             onClick={() => showNotification("Improvement recommendation acknowledged by recruiter.", "info")}
-                            className="px-2.5 py-1 rounded text-xs font-medium bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF] hover:bg-[#DDEBFF] shrink-0"
+                            className="px-2.5 py-1 rounded text-xs font-medium bg-tint text-accent border border-line hover:bg-hover shrink-0"
                           >
                             Approve Rule
                           </button>
@@ -3383,51 +3249,51 @@ export default function App() {
                 </div>
 
                 {/* Quarantined Proxy Biases (Safety Gate) */}
-                <div className="p-5 rounded-xl bg-white border border-[#E4E7EC] shadow-xs space-y-3">
-                  <div className="flex items-center justify-between border-b border-[#E4E7EC] pb-2">
-                    <span className="text-xs font-bold text-[#A82835] flex items-center gap-1.5">
-                      <Shield className="w-4 h-4 text-[#A82835]" />
+                <div className="p-5 rounded-xl bg-panel border border-line space-y-3">
+                  <div className="flex items-center justify-between border-b border-line pb-2">
+                    <span className="text-xs font-bold text-bad flex items-center gap-1.5">
+                      <Shield className="w-4 h-4 text-bad" />
                       Safety Gate: Quarantined Feedback (Proxy Bias Prevention)
                     </span>
-                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-[#FAECEF] text-[#A82835] border border-[#F1CCD2]">
+                    <span className="text-xs tabular-nums font-bold px-2 py-0.5 rounded bg-bad-tint text-bad border border-bad-line">
                       {learningData?.quarantined_proxy_biases?.length || 0} Blocked
                     </span>
                   </div>
 
-                  <p className="text-xs text-[#667085]">
+                  <p className="text-xs text-mute">
                     Feedback attempting to use protected proxies (e.g. employment gaps, college tier, location, age) is strictly quarantined and excluded from model learning rules.
                   </p>
 
                   {(learningData?.quarantined_proxy_biases || []).length > 0 ? (
                     <div className="space-y-2">
                       {learningData.quarantined_proxy_biases.map((qb, i) => (
-                        <div key={i} className="p-3 rounded-lg bg-[#FAECEF]/60 border border-[#F1CCD2] text-xs flex items-start justify-between gap-3">
+                        <div key={i} className="p-3 rounded-lg bg-bad-tint border border-bad-line text-xs flex items-start justify-between gap-3">
                           <div>
-                            <span className="font-bold text-[#A82835]">Blocked Feedback: &ldquo;{qb.comment}&rdquo;</span>
-                            <div className="text-xs text-[#A82835] mt-1 font-mono">{qb.reason}</div>
+                            <span className="font-bold text-bad">Blocked Feedback: &ldquo;{qb.comment}&rdquo;</span>
+                            <div className="text-xs text-bad mt-1 tabular-nums">{qb.reason}</div>
                           </div>
-                          <span className="px-2 py-0.5 rounded text-xs font-bold bg-[#A82835] text-white shrink-0">
+                          <span className="px-2 py-0.5 rounded text-xs font-bold bg-bad-solid text-white shrink-0">
                             QUARANTINED
                           </span>
                         </div>
                       ))}
                     </div>
                   ) : (
-                    <div className="p-3 rounded-lg bg-[#EAF4EC] border border-[#C3E6C9] text-xs text-[#1E4620]">
+                    <div className="p-3 rounded-lg bg-good-tint border border-good-line text-xs text-good">
                       No active proxy bias violations detected. All logged feedback satisfies safety guidelines.
                     </div>
                   )}
                 </div>
 
                 {/* Full Feedback Event Log */}
-                <div className="p-5 rounded-xl bg-white border border-[#E4E7EC] shadow-xs space-y-3">
-                  <span className="text-xs font-bold text-[#172033] uppercase tracking-wider">
+                <div className="p-5 rounded-xl bg-panel border border-line space-y-3">
+                  <span className="text-xs font-bold text-ink uppercase tracking-wider">
                     Recent AI Feedback Audit History ({feedbackHistory.length} events)
                   </span>
 
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border border-[#E4E7EC] rounded-lg">
-                      <thead className="bg-[#F8FAFC] text-[#172033] font-semibold text-xs uppercase border-b border-[#E4E7EC]">
+                    <table className="w-full text-left text-xs border border-line rounded-lg">
+                      <thead className="bg-well text-ink font-semibold text-xs uppercase border-b border-line">
                         <tr>
                           <th className="py-2.5 px-3">Target</th>
                           <th className="py-2.5 px-3">Feature</th>
@@ -3436,24 +3302,24 @@ export default function App() {
                           <th className="py-2.5 px-3">Safety Status</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-[#E4E7EC]">
+                      <tbody className="divide-y divide-line">
                         {feedbackHistory.map((fb, idx) => (
-                          <tr key={idx} className="hover:bg-[#F6F8FC]">
-                            <td className="py-2 px-3 font-semibold text-[#172033]">{fb.target}</td>
-                            <td className="py-2 px-3 font-mono text-xs text-[#667085]">{fb.ai_feature}</td>
+                          <tr key={idx} className="hover:bg-hover">
+                            <td className="py-2 px-3 font-semibold text-ink">{fb.target}</td>
+                            <td className="py-2 px-3 tabular-nums text-xs text-mute">{fb.ai_feature}</td>
                             <td className="py-2 px-3">
                               <span className={`px-2 py-0.5 rounded text-xs font-bold ${
-                                fb.feedback_type === 'CORRECT' ? 'bg-[#EAF4EC] text-[#1E4620]' :
-                                fb.feedback_type === 'PARTIALLY_CORRECT' ? 'bg-[#F6F8FC] text-[#334155]' :
-                                'bg-[#FAECEF] text-[#A82835]'
+                                fb.feedback_type === 'CORRECT' ? 'bg-good-tint text-good' :
+                                fb.feedback_type === 'PARTIALLY_CORRECT' ? 'bg-well text-soft' :
+                                'bg-bad-tint text-bad'
                               }`}>
                                 {fb.feedback_type}
                               </span>
                             </td>
-                            <td className="py-2 px-3 text-[#334155] max-w-xs truncate">{fb.comment || "—"}</td>
+                            <td className="py-2 px-3 text-soft max-w-xs truncate">{fb.comment || "—"}</td>
                             <td className="py-2 px-3">
-                              <span className={`px-2 py-0.5 rounded text-xs font-mono font-bold ${
-                                fb.status === 'PROXY_BIAS_RISK' ? 'bg-[#FAECEF] text-[#A82835]' : 'bg-[#EAF4EC] text-[#1E4620]'
+                              <span className={`px-2 py-0.5 rounded text-xs tabular-nums font-bold ${
+                                fb.status === 'PROXY_BIAS_RISK' ? 'bg-bad-tint text-bad' : 'bg-good-tint text-good'
                               }`}>
                                 {fb.status}
                               </span>
@@ -3472,18 +3338,18 @@ export default function App() {
             {activeTab === "selected-candidates" && (
               <div className="flex flex-col gap-6">
                 {/* Header Banner */}
-                <div className="bg-white border border-[#E4E7EC] rounded-2xl p-6 shadow-xs flex flex-wrap items-center justify-between gap-4">
+                <div className="bg-panel border border-line rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <div className="flex items-center gap-2">
-                      <UserCheck className="w-5 h-5 text-[#4F46E5]" />
-                      <span className="text-xs uppercase font-mono tracking-wider text-[#4F46E5] font-bold">
+                      <UserCheck className="w-5 h-5 text-accent" />
+                      <span className="text-xs uppercase tracking-wider text-accent font-bold">
                         HUMAN DECISION STAGE
                       </span>
                     </div>
-                    <h3 className="text-xl font-bold text-[#172033] mt-1">
+                    <h3 className="text-xl font-bold text-ink mt-1">
                       Selected Candidates
                     </h3>
-                    <p className="text-xs text-[#667085] mt-1">
+                    <p className="text-xs text-mute mt-1">
                       {selectedCandidates.length} candidates shortlisted for further review &bull; GlassBox provides decision support; humans make the final decision.
                     </p>
                   </div>
@@ -3491,7 +3357,7 @@ export default function App() {
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => setActiveTab("ranking")}
-                      className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#334155] border border-[#E4E7EC] transition flex items-center gap-1.5"
+                      className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-soft border border-line transition flex items-center gap-1.5"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
                       <span>Back to Ranking</span>
@@ -3500,28 +3366,28 @@ export default function App() {
                 </div>
 
                 {/* Status KPI Summary Grid */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono">
-                  <div className="p-4 rounded-xl bg-white border border-[#E4E7EC] shadow-2xs">
-                    <span className="text-[11px] text-[#667085] uppercase block">Active Selected Pool</span>
-                    <div className="text-2xl font-bold text-[#4F46E5] mt-1">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 tabular-nums">
+                  <div className="p-4 rounded-xl bg-panel border border-line">
+                    <span className="text-xs text-mute uppercase block">Active Selected Pool</span>
+                    <div className="text-2xl font-bold text-accent mt-1">
                       {selectedCandidates.filter(s => s.status !== 'REJECTED').length}
                     </div>
                   </div>
-                  <div className="p-4 rounded-xl bg-white border border-[#E4E7EC] shadow-2xs">
-                    <span className="text-[11px] text-[#667085] uppercase block">Identities Revealed</span>
-                    <div className="text-2xl font-bold text-[#8B5CF6] mt-1">
+                  <div className="p-4 rounded-xl bg-panel border border-line">
+                    <span className="text-xs text-mute uppercase block">Identities Revealed</span>
+                    <div className="text-2xl font-bold text-accent mt-1">
                       {selectedCandidates.filter(s => (s.identity_revealed || revealedIds.has(s.candidate_id)) && s.status !== 'REJECTED').length}
                     </div>
                   </div>
-                  <div className="p-4 rounded-xl bg-white border border-[#E4E7EC] shadow-2xs">
-                    <span className="text-[11px] text-[#667085] uppercase block">Final Interview</span>
-                    <div className="text-2xl font-bold text-[#2E7D32] mt-1">
+                  <div className="p-4 rounded-xl bg-panel border border-line">
+                    <span className="text-xs text-mute uppercase block">Final Interview</span>
+                    <div className="text-2xl font-bold text-good mt-1">
                       {selectedCandidates.filter(s => s.status === 'FINAL_INTERVIEW').length}
                     </div>
                   </div>
-                  <div className="p-4 rounded-xl bg-white border border-[#E4E7EC] shadow-2xs">
-                    <span className="text-[11px] text-[#667085] uppercase block">Rejected in Review</span>
-                    <div className="text-2xl font-bold text-[#A82835] mt-1">
+                  <div className="p-4 rounded-xl bg-panel border border-line">
+                    <span className="text-xs text-mute uppercase block">Rejected in Review</span>
+                    <div className="text-2xl font-bold text-bad mt-1">
                       {selectedCandidates.filter(s => s.status === 'REJECTED').length}
                     </div>
                   </div>
@@ -3529,15 +3395,15 @@ export default function App() {
 
                 {/* Selected Candidates List */}
                 {selectedCandidates.length === 0 ? (
-                  <div className="p-12 text-center rounded-2xl bg-white border border-[#E4E7EC] shadow-xs space-y-3">
-                    <UserCheck className="w-10 h-10 text-[#667085] mx-auto opacity-50" />
-                    <h4 className="text-base font-semibold text-[#172033]">No Candidates Selected Yet</h4>
-                    <p className="text-xs text-[#667085] max-w-md mx-auto">
+                  <div className="p-12 text-center rounded-2xl bg-panel border border-line space-y-3">
+                    <UserCheck className="w-10 h-10 text-mute mx-auto opacity-50" />
+                    <h4 className="text-base font-semibold text-ink">No Candidates Selected Yet</h4>
+                    <p className="text-xs text-mute max-w-md mx-auto">
                       Go to the Candidate Ranking table and click <strong>[+ Select]</strong> to add qualified candidates to your final review pool.
                     </p>
                     <button
                       onClick={() => setActiveTab("ranking")}
-                      className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#4F46E5] text-white shadow-2xs"
+                      className="px-4 py-2 rounded-xl text-xs font-semibold bg-solid text-on-solid"
                     >
                       Go to Candidate Ranking
                     </button>
@@ -3559,37 +3425,37 @@ export default function App() {
                       return (
                         <div
                           key={cand.candidate_id}
-                          className={`p-6 rounded-2xl bg-white border transition shadow-xs space-y-4 ${
+                          className={`p-6 rounded-2xl bg-panel border transition space-y-4 ${
                             cand.status === 'FINAL_INTERVIEW'
-                              ? "border-[#C3E6C9] bg-gradient-to-r from-white to-[#F6FCF7]"
+                              ? "border-good-line bg-gradient-to-r from-panel to-good-tint"
                               : cand.status === 'REJECTED'
-                              ? "border-[#F1CCD2] opacity-80"
-                              : "border-[#E4E7EC]"
+                              ? "border-bad-line opacity-80"
+                              : "border-line"
                           }`}
                         >
                           {/* Top Row: Identifier, Score, Status */}
-                          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E4E7EC]/60 pb-3">
+                          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
                             <div className="flex items-center gap-3">
-                              <span className="text-base font-bold text-[#172033]">{displayName}</span>
-                              <span className="text-xs px-2.5 py-0.5 rounded-full font-mono font-bold bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF]">
+                              <span className="text-base font-bold text-ink">{displayName}</span>
+                              <span className="text-xs px-2.5 py-0.5 rounded-full tabular-nums font-bold bg-tint text-accent border border-line">
                                 GlassBox Score: {Math.round(cand.final_score * 100)}% ({cand.match_tier})
                               </span>
                             </div>
 
                             <div className="flex items-center gap-2">
                               {cand.status === 'FINAL_INTERVIEW' ? (
-                                <span className="text-xs px-3 py-1 rounded-full font-mono font-bold bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9] flex items-center gap-1.5">
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-[#2E7D32]" />
+                                <span className="text-xs px-3 py-1 rounded-full tabular-nums font-bold bg-good-tint text-good border border-good-line flex items-center gap-1.5">
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-good" />
                                   <span>FINAL INTERVIEW</span>
                                 </span>
                               ) : cand.status === 'REJECTED' ? (
-                                <span className="text-xs px-3 py-1 rounded-full font-mono font-bold bg-[#FAECEF] text-[#A82835] border border-[#F1CCD2] flex items-center gap-1.5">
-                                  <X className="w-3.5 h-3.5 text-[#A82835]" />
+                                <span className="text-xs px-3 py-1 rounded-full tabular-nums font-bold bg-bad-tint text-bad border border-bad-line flex items-center gap-1.5">
+                                  <X className="w-3.5 h-3.5 text-bad" />
                                   <span>REJECTED</span>
                                 </span>
                               ) : (
-                                <span className="text-xs px-3 py-1 rounded-full font-mono font-bold bg-[#F6F8FC] text-[#334155] border border-[#E4E7EC] flex items-center gap-1.5">
-                                  <UserCheck className="w-3.5 h-3.5 text-[#4F46E5]" />
+                                <span className="text-xs px-3 py-1 rounded-full tabular-nums font-bold bg-well text-soft border border-line flex items-center gap-1.5">
+                                  <UserCheck className="w-3.5 h-3.5 text-accent" />
                                   <span>SELECTED FOR REVIEW</span>
                                 </span>
                               )}
@@ -3597,48 +3463,48 @@ export default function App() {
                           </div>
 
                           {/* Middle: Qualifications & Status Banner */}
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs font-mono">
-                            <div className="p-3 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
-                              <span className="text-[#667085] block text-[11px]">Relevant Experience</span>
-                              <strong className="text-sm text-[#172033]">{cand.years_experience} Years</strong>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs tabular-nums">
+                            <div className="p-3 rounded-xl bg-well border border-line">
+                              <span className="text-mute block text-xs">Relevant Experience</span>
+                              <strong className="text-sm text-ink">{cand.years_experience} Years</strong>
                             </div>
-                            <div className="p-3 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
-                              <span className="text-[#667085] block text-[11px]">Role Assessment</span>
-                              <strong className="text-sm text-[#8B5CF6]">{Math.round(cand.assessment_score * 100)}% Evidence</strong>
+                            <div className="p-3 rounded-xl bg-well border border-line">
+                              <span className="text-mute block text-xs">Role Assessment</span>
+                              <strong className="text-sm text-accent">{Math.round(cand.assessment_score * 100)}% Evidence</strong>
                             </div>
-                            <div className="p-3 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
-                              <span className="text-[#667085] block text-[11px]">Evidence Consistency</span>
-                              <strong className="text-sm text-[#2E7D32]">{cand.consistency?.badge_label || "Consistent Evidence"}</strong>
+                            <div className="p-3 rounded-xl bg-well border border-line">
+                              <span className="text-mute block text-xs">Evidence Consistency</span>
+                              <strong className="text-sm text-good">{cand.consistency?.badge_label || "Consistent Evidence"}</strong>
                             </div>
                           </div>
 
                           {/* Identity Card or Blind Isolation Notice */}
                           {cand.status !== 'REJECTED' && (<>
                           {isRevealed && identityInfo?.name ? (
-                            <div className="p-4 rounded-xl bg-[#EEF2FF]/60 border border-[#E0E7FF] space-y-2 text-xs">
+                            <div className="p-4 rounded-xl bg-tint border border-line space-y-2 text-xs">
                               <div className="flex items-center justify-between">
-                                <span className="font-bold text-[#312E81] flex items-center gap-1.5">
-                                  <Unlock className="w-4 h-4 text-[#4F46E5]" />
+                                <span className="font-bold text-accent flex items-center gap-1.5">
+                                  <Unlock className="w-4 h-4 text-accent" />
                                   <span>Identity Revealed &bull; Score: {Math.round(cand.final_score * 100)}% &bull; Evidence Reviewed &bull; Decision X-Ray Available</span>
                                 </span>
-                                <span className="text-[11px] font-mono text-[#667085]">
+                                <span className="text-xs tabular-nums text-mute">
                                   Audited Reveal
                                 </span>
                               </div>
-                              <div className="flex flex-wrap items-center gap-4 text-xs font-sans text-[#172033]">
+                              <div className="flex flex-wrap items-center gap-4 text-xs font-sans text-ink">
                                 <div><strong>Candidate:</strong> {identityInfo.name}</div>
                                 <div><strong>University:</strong> {identityInfo.college || "Not stated"}</div>
                                 <div><strong>Location:</strong> {identityInfo.location || "Not stated"}</div>
                                 <div><strong>Email:</strong> {identityInfo.email || "Not stated"}</div>
                               </div>
-                              <p className="text-[11px] text-[#312E81] font-mono italic pt-1 border-t border-[#E0E7FF]/60">
+                              <p className="text-xs text-accent tabular-nums italic pt-1 border-t border-line">
                                 &ldquo;Identity was hidden during screening and revealed only after recruiter selection.&rdquo;
                               </p>
                             </div>
                           ) : (
-                            <div className="p-3.5 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC] flex items-center justify-between text-xs">
-                              <div className="flex items-center gap-2 text-[#667085]">
-                                <Lock className="w-4 h-4 text-[#667085]" />
+                            <div className="p-3.5 rounded-xl bg-well border border-line flex items-center justify-between text-xs">
+                              <div className="flex items-center gap-2 text-mute">
+                                <Lock className="w-4 h-4 text-mute" />
                                 <span>Identity attributes remain isolated in audit vault during candidate comparison.</span>
                               </div>
                               {session.can("identity") && (<button
@@ -3646,9 +3512,9 @@ export default function App() {
                                   await handleRevealIdentity(cand.candidate_id);
                                   await fetchSelections(activeJob?.id);
                                 }}
-                                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-white hover:bg-[#F8FAFC] text-[#4F46E5] border border-[#4F46E5]/40 shadow-2xs transition flex items-center gap-1.5"
+                                className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-panel hover:bg-hover text-accent border border-accent transition flex items-center gap-1.5"
                               >
-                                <Unlock className="w-3.5 h-3.5 text-[#4F46E5]" />
+                                <Unlock className="w-3.5 h-3.5 text-accent" />
                                 <span>Reveal Identity</span>
                               </button>)}
                             </div>
@@ -3656,11 +3522,11 @@ export default function App() {
                           </>)}
 
                           {/* Final Human Decision Actions */}
-                          <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E7EC]">
+                          <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-line">
                             <div className="flex items-center gap-2">
                               <button
                                 onClick={() => handleOpenInspector(cand)}
-                                className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#4F46E5] border border-[#E4E7EC] transition flex items-center gap-1"
+                                className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-accent border border-line transition flex items-center gap-1"
                               >
                                 <Eye className="w-3.5 h-3.5" />
                                 <span>Inspect Evidence</span>
@@ -3668,7 +3534,7 @@ export default function App() {
 
                               {session.can("hire") && (<button
                                 onClick={() => handleToggleSelection(cand.candidate_id)}
-                                className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#667085] hover:text-[#A82835] hover:bg-[#FAECEF] transition"
+                                className="px-3 py-1.5 rounded-lg text-xs font-medium text-mute hover:text-bad hover:bg-bad-tint transition"
                               >
                                 Remove from Pool
                               </button>)}
@@ -3676,7 +3542,7 @@ export default function App() {
 
                             <div className="flex items-center gap-2">
                               {cand.status === 'REJECTED' && (
-                                <span className="text-xs text-[#A82835] font-medium">
+                                <span className="text-xs text-bad font-medium">
                                   Rejected in final review — no further actions.
                                 </span>
                               )}
@@ -3684,7 +3550,7 @@ export default function App() {
                               {cand.status !== 'FINAL_INTERVIEW' && cand.status !== 'REJECTED' && (
                                 session.can("hire") && (<button
                                   onClick={() => handleUpdateSelectionStatus(cand.candidate_id, "FINAL_INTERVIEW", "Advanced to Final Interview")}
-                                  className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#4F46E5] hover:bg-[#4338CA] text-white transition shadow-2xs flex items-center gap-1.5"
+                                  className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-solid hover:bg-solid-hover text-on-solid transition flex items-center gap-1.5"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   <span>Move to Final Interview</span>
@@ -3694,7 +3560,7 @@ export default function App() {
                               {cand.status !== 'REJECTED' && (
                                 session.can("hire") && (<button
                                   onClick={() => handleUpdateSelectionStatus(cand.candidate_id, "REJECTED", "Rejected in Final Review")}
-                                  className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[#FAECEF] hover:bg-[#F9DCE2] text-[#A82835] border border-[#F1CCD2] transition"
+                                  className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-bad-tint hover:bg-bad-line text-bad border border-bad-line transition"
                                 >
                                   Reject Candidate
                                 </button>)
@@ -3704,24 +3570,24 @@ export default function App() {
 
                           {cand.status !== 'REJECTED' && session.can("identity") && (<>
                           {/* POST-SHORTLIST VERIFICATION Section */}
-                          <div className="mt-4 pt-4 border-t border-[#E4E7EC] bg-[#F6F8FC] -mx-6 -mb-6 p-6 rounded-b-2xl">
+                          <div className="mt-4 pt-4 border-t border-line bg-well -mx-6 -mb-6 p-6 rounded-b-2xl">
                             <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
                               <div className="flex items-center gap-2">
-                                <Shield className="w-4 h-4 text-[#4F46E5]" />
-                                <span className="text-xs uppercase font-mono tracking-wider text-[#172033] font-bold">
+                                <Shield className="w-4 h-4 text-accent" />
+                                <span className="text-xs uppercase tracking-wider text-ink font-bold">
                                   POST-SHORTLIST VERIFICATION
                                 </span>
                               </div>
                               
-                              <div className="flex items-center gap-1.5 text-xs font-mono">
-                                <span className="text-[#667085]">Status:</span>
+                              <div className="flex items-center gap-1.5 text-xs tabular-nums">
+                                <span className="text-mute">Status:</span>
                                 <span className={`font-bold px-2 py-0.5 rounded ${
                                   (() => {
                                     const vStatus = verifications[cand.candidate_id]?.status || "Not Requested";
-                                    if (vStatus === "Verified") return "bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9]";
-                                    if (vStatus === "Human Review Required" || vStatus === "Conflict Detected" || vStatus === "Unresolved") return "bg-[#FAECEF] text-[#A82835] border border-[#F1CCD2]";
-                                    if (vStatus === "Awaiting Consent" || vStatus === "Consent Received" || vStatus === "LinkedIn Connected" || vStatus === "Evidence Review") return "bg-[#F6F8FC] text-[#9C5821] border border-[#ECC8AF]";
-                                    return "bg-[#F1F5F9] text-[#334155] border border-[#E2E8F0]";
+                                    if (vStatus === "Verified") return "bg-good-tint text-good border border-good-line";
+                                    if (vStatus === "Human Review Required" || vStatus === "Conflict Detected" || vStatus === "Unresolved") return "bg-bad-tint text-bad border border-bad-line";
+                                    if (vStatus === "Awaiting Consent" || vStatus === "Consent Received" || vStatus === "LinkedIn Connected" || vStatus === "Evidence Review") return "bg-well text-warn border border-warn-line";
+                                    return "bg-raised text-soft border border-line";
                                   })()
                                 }`}>
                                   {verifications[cand.candidate_id]?.status || "Not Requested"}
@@ -3732,7 +3598,7 @@ export default function App() {
                             {/* State 1: Not Requested */}
                             {(!verifications[cand.candidate_id] || verifications[cand.candidate_id]?.status === "Not Requested") && (
                               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-sans">
-                                <span className="text-[#667085] leading-relaxed">
+                                <span className="text-mute leading-relaxed">
                                   Professional identity and cross-document verification have not been requested for this shortlisted candidate.
                                 </span>
                                 <button
@@ -3740,7 +3606,7 @@ export default function App() {
                                     setRequestingVerificationCandidate(cand);
                                     setIsVerificationRequestModalOpen(true);
                                   }}
-                                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#4F46E5] text-white hover:bg-[#4338CA] transition self-start sm:self-center shrink-0"
+                                  className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-solid text-on-solid hover:bg-solid-hover transition self-start sm:self-center shrink-0"
                                 >
                                   Request Verification
                                 </button>
@@ -3750,42 +3616,42 @@ export default function App() {
                             {/* State 2: Awaiting Consent / Other active states */}
                             {verifications[cand.candidate_id] && verifications[cand.candidate_id]?.status !== "Not Requested" && (
                               <div className="space-y-4">
-                                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs font-mono">
-                                  <div className="p-3 bg-white border border-[#E4E7EC] rounded-xl flex flex-col justify-between">
-                                    <span className="text-[#667085] block text-[10px] uppercase font-semibold">Consent Status</span>
-                                    <strong className={`text-xs mt-1 block ${verifications[cand.candidate_id]?.consent_status === 'Granted' ? 'text-[#2E7D32]' : 'text-[#667085]'}`}>
+                                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs tabular-nums">
+                                  <div className="p-3 bg-panel border border-line rounded-xl flex flex-col justify-between">
+                                    <span className="text-mute block text-xs uppercase font-semibold">Consent Status</span>
+                                    <strong className={`text-xs mt-1 block ${verifications[cand.candidate_id]?.consent_status === 'Granted' ? 'text-good' : 'text-mute'}`}>
                                       {verifications[cand.candidate_id]?.consent_status || "Awaiting Consent"}
                                     </strong>
                                   </div>
 
-                                  <div className="p-3 bg-white border border-[#E4E7EC] rounded-xl flex flex-col justify-between">
-                                    <span className="text-[#667085] block text-[10px] uppercase font-semibold">LinkedIn Sign-In</span>
-                                    <strong className="text-xs mt-1 block text-[#172033]">
+                                  <div className="p-3 bg-panel border border-line rounded-xl flex flex-col justify-between">
+                                    <span className="text-mute block text-xs uppercase font-semibold">LinkedIn Sign-In</span>
+                                    <strong className="text-xs mt-1 block text-ink">
                                       {isAccountConfirmed(cand.candidate_id) ? '\u2713 Account Confirmed' : 'Not Confirmed'}
                                     </strong>
                                   </div>
 
-                                  <div className="p-3 bg-white border border-[#E4E7EC] rounded-xl flex flex-col justify-between">
-                                    <span className="text-[#667085] block text-[10px] uppercase font-semibold">Supporting Documents</span>
-                                    <strong className="text-xs mt-1 block text-[#172033]">
+                                  <div className="p-3 bg-panel border border-line rounded-xl flex flex-col justify-between">
+                                    <span className="text-mute block text-xs uppercase font-semibold">Supporting Documents</span>
+                                    <strong className="text-xs mt-1 block text-ink">
                                       {verifications[cand.candidate_id]?.documents?.length || 0} received
                                     </strong>
                                   </div>
 
-                                  <div className="p-3 bg-white border border-[#E4E7EC] rounded-xl flex flex-col justify-between">
-                                    <span className="text-[#667085] block text-[10px] uppercase font-semibold font-sans">Original Score</span>
-                                    <strong className="text-xs mt-1 block text-[#4F46E5] font-bold">
+                                  <div className="p-3 bg-panel border border-line rounded-xl flex flex-col justify-between">
+                                    <span className="text-mute block text-xs uppercase font-semibold font-sans">Original Score</span>
+                                    <strong className="text-xs mt-1 block text-accent font-bold">
                                       {Math.round(cand.final_score * 100)}% (Unchanged)
                                     </strong>
                                   </div>
                                 </div>
 
                                 {/* Sandbox Action to Simulate Candidate Consent Portal */}
-                                <div className="p-3 rounded-lg bg-[#EEF2FF] border border-[#E0E7FF] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-sans">
-                                  <span className="text-[#312E81] font-medium">✨ Recruiter Testing Sandbox: Simulate Candidate Action</span>
+                                <div className="p-3 rounded-lg bg-tint border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-sans">
+                                  <span className="text-accent font-medium">✨ Recruiter Testing Sandbox: Simulate Candidate Action</span>
                                   <button
                                     onClick={() => openVerificationScreen(verifications[cand.candidate_id])}
-                                    className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#4F46E5] text-white hover:bg-[#4338CA] transition shrink-0"
+                                    className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-solid text-on-solid hover:bg-solid-hover transition shrink-0"
                                   >
                                     Open Candidate Verification Screen
                                   </button>
@@ -3794,15 +3660,15 @@ export default function App() {
                                 {/* Cross-document Claim Comparison UI */}
                                 {verifications[cand.candidate_id]?.claims && verifications[cand.candidate_id]?.claims.length > 0 && (
                                   <div className="space-y-3 pt-2 font-sans">
-                                    <div className="text-xs font-bold text-[#172033] uppercase tracking-wider">
+                                    <div className="text-xs font-bold text-ink uppercase tracking-wider">
                                       Cross-Source Evidence Comparison
                                       {verifications[cand.candidate_id].claims.some(c => c.simulated) && (
-                                        <span className="ml-2 px-2 py-0.5 rounded bg-[#F8EDE4] text-[#9C5821] border border-[#ECC8AF] normal-case">Simulated demo document</span>
+                                        <span className="ml-2 px-2 py-0.5 rounded bg-warn-tint text-warn border border-warn-line normal-case">Simulated demo document</span>
                                       )}
                                     </div>
-                                    <div className="border border-[#E4E7EC] rounded-lg overflow-hidden bg-white">
+                                    <div className="border border-line rounded-lg overflow-hidden bg-panel">
                                       <table className="w-full text-left text-xs">
-                                        <thead className="bg-[#F8FAFC] text-[#172033] font-semibold border-b border-[#E4E7EC] font-mono">
+                                        <thead className="bg-well text-ink font-semibold border-b border-line tabular-nums">
                                           <tr>
                                             <th className="py-2 px-3">Claim Attribute</th>
                                             <th className="py-2 px-3">Resume Statement</th>
@@ -3810,17 +3676,17 @@ export default function App() {
                                             <th className="py-2 px-3">Verdict</th>
                                           </tr>
                                         </thead>
-                                        <tbody className="divide-y divide-[#E4E7EC]">
+                                        <tbody className="divide-y divide-line">
                                           {verifications[cand.candidate_id].claims.map((claim, cIdx) => (
-                                            <tr key={cIdx} className="hover:bg-[#F6F8FC]">
-                                              <td className="py-2 px-3 font-semibold text-[#172033]">{claim.claim}</td>
-                                              <td className="py-2 px-3 text-[#334155]">{claim.resume}</td>
-                                              <td className="py-2 px-3 text-[#334155]">{claim.document}</td>
+                                            <tr key={cIdx} className="hover:bg-hover">
+                                              <td className="py-2 px-3 font-semibold text-ink">{claim.claim}</td>
+                                              <td className="py-2 px-3 text-soft">{claim.resume}</td>
+                                              <td className="py-2 px-3 text-soft">{claim.document}</td>
                                               <td className="py-2 px-3">
-                                                <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${
+                                                <span className={`px-2 py-0.5 rounded text-xs tabular-nums font-bold ${
                                                   claim.status === 'CONSISTENT' 
-                                                    ? 'bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9]'
-                                                    : 'bg-[#FAECEF] text-[#A82835] border border-[#F1CCD2]'
+                                                    ? 'bg-good-tint text-good border border-good-line'
+                                                    : 'bg-bad-tint text-bad border border-bad-line'
                                                 }`}>
                                                   {claim.status}
                                                 </span>
@@ -3833,10 +3699,10 @@ export default function App() {
 
                                     {/* Warnings if difference detected */}
                                     {verifications[cand.candidate_id].claims.some(c => c.status === 'DIFFERENCE DETECTED') && (
-                                      <div className="p-3.5 rounded-lg bg-[#FAECEF] border border-[#F1CCD2] text-[#A82835] text-xs space-y-2">
+                                      <div className="p-3.5 rounded-lg bg-bad-tint border border-bad-line text-bad text-xs space-y-2">
                                         <div className="font-bold flex items-center gap-1.5">
                                           <AlertTriangle className="w-4 h-4" />
-                                          <span>⚠ CROSS-DOCUMENT INCONSISTENCY DETECTED</span>
+                                          <span>CROSS-DOCUMENT INCONSISTENCY DETECTED</span>
                                         </div>
                                         <p className="leading-relaxed">
                                           GlassBox identified a difference between candidate-provided experience chronology and the uploaded supporting verification certificate. 
@@ -3845,19 +3711,19 @@ export default function App() {
                                         <div className="pt-1 flex flex-wrap items-center gap-2">
                                           <button
                                             onClick={() => handleReviewVerification(verifications[cand.candidate_id].id, cand.candidate_id, "Accept Clarification", "Candidate clarified experience discrepancy.")}
-                                            className="px-3 py-1.5 rounded bg-white border border-[#CBD5E1] text-[#334155] hover:bg-[#F6F8FC] font-semibold transition text-xs"
+                                            className="px-3 py-1.5 rounded bg-panel border border-line-strong text-soft hover:bg-hover font-semibold transition text-xs"
                                           >
                                             Accept Clarification
                                           </button>
                                           <button
                                             onClick={() => handleReviewVerification(verifications[cand.candidate_id].id, cand.candidate_id, "Mark Verified", "Recruiter marked candidate verified.")}
-                                            className="px-3 py-1.5 rounded bg-[#2E7D32] hover:bg-[#25632A] text-white font-semibold transition text-xs"
+                                            className="px-3 py-1.5 rounded bg-good-solid hover:bg-good-solid-hover text-white font-semibold transition text-xs"
                                           >
                                             Mark Verified
                                           </button>
                                           <button
                                             onClick={() => handleReviewVerification(verifications[cand.candidate_id].id, cand.candidate_id, "Mark Unresolved", "Marked unresolved.")}
-                                            className="px-3 py-1.5 rounded bg-white border border-[#CBD5E1] text-[#A82835] hover:bg-[#FAECEF] font-semibold transition text-xs"
+                                            className="px-3 py-1.5 rounded bg-panel border border-line-strong text-bad hover:bg-bad-tint font-semibold transition text-xs"
                                           >
                                             Mark Unresolved
                                           </button>
@@ -3866,18 +3732,18 @@ export default function App() {
                                     )}
 
                                     {verifications[cand.candidate_id].claims.some(c => c.status === 'NEEDS HUMAN CHECK') && (
-                                      <div className="p-3.5 rounded-lg bg-[#F8EDE4] border border-[#ECC8AF] text-[#7A4318] text-xs space-y-2">
+                                      <div className="p-3.5 rounded-lg bg-warn-tint border border-warn-line text-warn text-xs space-y-2">
                                         <p>GlassBox has not read this document. Open it yourself, then record what you found.</p>
                                         <div className="flex flex-wrap gap-2">
                                           <button
                                             onClick={() => handleReviewVerification(verifications[cand.candidate_id].id, cand.candidate_id, "Mark Verified", "Recruiter read the document and marked it verified.")}
-                                            className="px-3 py-1.5 rounded bg-[#2E7D32] hover:bg-[#25632A] text-white font-semibold transition"
+                                            className="px-3 py-1.5 rounded bg-good-solid hover:bg-good-solid-hover text-white font-semibold transition"
                                           >
                                             I read it and it matches
                                           </button>
                                           <button
                                             onClick={() => handleReviewVerification(verifications[cand.candidate_id].id, cand.candidate_id, "Mark Unresolved", "Recruiter could not confirm the claims.")}
-                                            className="px-3 py-1.5 rounded bg-white border border-[#CBD5E1] text-[#A82835] hover:bg-[#FAECEF] font-semibold transition"
+                                            className="px-3 py-1.5 rounded bg-panel border border-line-strong text-bad hover:bg-bad-tint font-semibold transition"
                                           >
                                             Mark Unresolved
                                           </button>
@@ -3901,16 +3767,16 @@ export default function App() {
             {/* TAB: SEMANTIC MATCH HEATMAP */}
             {activeTab === "semantic-heatmap" && (
               <div className="flex flex-col gap-4">
-                <div className="bg-white border border-[#E4E7EC] rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+                <div className="bg-panel border border-line rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div>
-                    <h3 className="text-base font-semibold text-[#172033] flex items-center gap-2">
-                      <BarChart3 className="w-5 h-5 text-[#4F46E5]" />
+                    <h3 className="text-base font-semibold text-ink flex items-center gap-2">
+                      <BarChart3 className="w-5 h-5 text-accent" />
                       <span>Semantic Match Heatmap</span>
-                      <span className="text-xs px-2 py-0.5 rounded font-mono font-medium bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF]">
+                      <span className="text-xs px-2 py-0.5 rounded tabular-nums font-medium bg-tint text-accent border border-line">
                         Local Embeddings
                       </span>
                     </h3>
-                    <p className="text-xs text-[#667085] mt-0.5 max-w-3xl">
+                    <p className="text-xs text-mute mt-0.5 max-w-3xl">
                       Every ranked candidate against every required skill. Click any cell to see the
                       confidence score and the reason the matcher assigned that state. Identities stay masked.
                     </p>
@@ -3918,7 +3784,7 @@ export default function App() {
                   <button
                     onClick={() => fetchSemanticHeatmap(activeJob?.id)}
                     disabled={heatmapLoading}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50 shrink-0"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition disabled:opacity-50 shrink-0"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${heatmapLoading ? 'animate-spin' : ''}`} />
                     <span>{heatmapLoading ? "Computing..." : "Recompute"}</span>
@@ -3927,8 +3793,8 @@ export default function App() {
 
                 {/* Legend */}
                 {!heatmapLoading && !heatmapError && heatmapData?.candidates?.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#667085] px-1">
-                    <span className="font-semibold text-[#334155]">Legend:</span>
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-mute px-1">
+                    <span className="font-semibold text-soft">Legend:</span>
                     {Object.entries(HEATMAP_STATES).map(([key, st]) => (
                       <span key={key} className="inline-flex items-center gap-1.5">
                         <span className={`w-3.5 h-3.5 rounded border ${st.bg} ${st.border}`} />
@@ -3940,9 +3806,9 @@ export default function App() {
 
                 {/* Loading: skeleton grid rather than a blank screen */}
                 {heatmapLoading && (
-                  <div className="bg-white border border-[#E4E7EC] rounded-xl p-5 space-y-3">
-                    <div className="flex items-center gap-2 text-xs text-[#667085]">
-                      <RefreshCw className="w-4 h-4 text-[#4F46E5] animate-spin" />
+                  <div className="bg-panel border border-line rounded-xl p-5 space-y-3">
+                    <div className="flex items-center gap-2 text-xs text-mute">
+                      <RefreshCw className="w-4 h-4 text-accent animate-spin" />
                       <span>
                         Computing semantic matches across the shortlist. This runs locally and may
                         take a few seconds.
@@ -3951,11 +3817,11 @@ export default function App() {
                     <div className="space-y-2">
                       {[...Array(6)].map((_, rowIdx) => (
                         <div key={rowIdx} className="flex items-center gap-2">
-                          <div className="h-7 w-36 rounded bg-[#F1F5F9] animate-pulse shrink-0" />
+                          <div className="h-7 w-36 rounded bg-raised animate-pulse shrink-0" />
                           {[...Array(6)].map((__, colIdx) => (
                             <div
                               key={colIdx}
-                              className="h-7 flex-1 min-w-[56px] rounded bg-[#F1F5F9] animate-pulse"
+                              className="h-7 flex-1 min-w-[56px] rounded bg-raised animate-pulse"
                               style={{ animationDelay: `${(rowIdx + colIdx) * 60}ms` }}
                             />
                           ))}
@@ -3967,25 +3833,25 @@ export default function App() {
 
                 {/* Error */}
                 {!heatmapLoading && heatmapError && (
-                  <div className="bg-[#FAECEF] border border-[#F1CCD2] rounded-xl p-5 flex items-start gap-3">
-                    <AlertTriangle className="w-5 h-5 text-[#A82835] mt-0.5 shrink-0" />
+                  <div className="bg-bad-tint border border-bad-line rounded-xl p-5 flex items-start gap-3">
+                    <AlertTriangle className="w-5 h-5 text-bad mt-0.5 shrink-0" />
                     <div className="text-xs">
-                      <strong className="block text-[#A82835] mb-0.5">Could not build the heatmap</strong>
-                      <p className="text-[#334155]">{heatmapError}</p>
+                      <strong className="block text-bad mb-0.5">Could not build the heatmap</strong>
+                      <p className="text-soft">{heatmapError}</p>
                     </div>
                   </div>
                 )}
 
                 {/* Empty states */}
                 {!heatmapLoading && !heatmapError && heatmapData && (heatmapData.candidates?.length === 0 || heatmapData.required_skills?.length === 0) && (
-                  <div className="bg-white border border-[#E4E7EC] rounded-xl p-10 text-center space-y-2">
-                    <Info className="w-8 h-8 text-[#4F46E5] mx-auto" />
-                    <h4 className="text-sm font-semibold text-[#172033]">
+                  <div className="bg-panel border border-line rounded-xl p-10 text-center space-y-2">
+                    <Info className="w-8 h-8 text-accent mx-auto" />
+                    <h4 className="text-sm font-semibold text-ink">
                       {heatmapData.required_skills?.length === 0
                         ? "This job has no required skills defined"
                         : "No candidates have been ranked for this job yet"}
                     </h4>
-                    <p className="text-xs text-[#667085] max-w-md mx-auto">
+                    <p className="text-xs text-mute max-w-md mx-auto">
                       {heatmapData.message ||
                         (heatmapData.required_skills?.length === 0
                           ? "Add required skills to the role, then recompute the heatmap."
@@ -3996,37 +3862,37 @@ export default function App() {
 
                 {/* The matrix */}
                 {!heatmapLoading && !heatmapError && heatmapData?.candidates?.length > 0 && heatmapData?.required_skills?.length > 0 && (
-                  <div className="bg-white border border-[#E4E7EC] rounded-xl shadow-xs overflow-hidden">
+                  <div className="bg-panel border border-line rounded-xl overflow-hidden">
                     <div className="overflow-x-auto">
-                      <table className="w-full text-xs border-collapse">
+                      <table className="w-full min-w-[52rem] text-xs border-collapse">
                         <thead>
-                          <tr className="bg-[#F6F8FC] border-b border-[#E4E7EC]">
-                            <th className="sticky left-0 z-10 bg-[#F6F8FC] text-left py-3 px-3.5 font-semibold text-[#667085] uppercase tracking-wider text-[10px] min-w-[150px]">
+                          <tr className="bg-well border-b border-line">
+                            <th className="sticky left-0 z-10 bg-well text-left py-3 px-3.5 font-semibold text-mute uppercase tracking-wider text-xs min-w-[150px]">
                               Candidate
                             </th>
                             {heatmapData.required_skills.map((skill) => (
                               <th
                                 key={skill}
-                                className="py-3 px-2 font-semibold text-[#334155] text-center min-w-[92px] max-w-[130px]"
+                                className="py-3 px-2 font-semibold text-soft text-center min-w-[92px] max-w-[130px]"
                                 title={skill}
                               >
                                 <span className="block truncate">{skill}</span>
                               </th>
                             ))}
-                            <th className="py-3 px-3 font-semibold text-[#667085] uppercase tracking-wider text-[10px] text-center whitespace-nowrap">
+                            <th className="py-3 px-3 font-semibold text-mute uppercase tracking-wider text-xs text-center whitespace-nowrap">
                               Coverage
                             </th>
                           </tr>
                         </thead>
                         <tbody>
                           {heatmapData.candidates.map((cand) => (
-                            <tr key={cand.candidate_id} className="border-b border-[#F1F5F9] last:border-0 hover:bg-[#FBFCFE] transition">
-                              <td className="sticky left-0 z-10 bg-white py-2 px-3.5 whitespace-nowrap">
+                            <tr key={cand.candidate_id} className="border-b border-line last:border-0 hover:bg-hover transition">
+                              <td className="sticky left-0 z-10 bg-panel py-2 px-3.5 whitespace-nowrap">
                                 <div className="flex items-center gap-2">
-                                  <span className="font-mono text-[10px] text-[#667085]">
+                                  <span className="tabular-nums text-xs text-mute">
                                     #{String(cand.rank ?? "-").padStart(2, "0")}
                                   </span>
-                                  <span className="font-semibold text-[#172033]">{cand.blind_label}</span>
+                                  <span className="font-semibold text-ink">{cand.blind_label}</span>
                                 </div>
                               </td>
 
@@ -4054,7 +3920,7 @@ export default function App() {
                                         );
                                       }}
                                       title={`${cand.blind_label} — ${cell.requirement}: ${st.label} (${Math.round((cell.confidence || 0) * 100)}% confidence)`}
-                                      className={`w-full h-8 rounded border font-mono font-bold text-[10px] transition hover:ring-2 hover:ring-[#4F46E5]/40 ${st.bg} ${st.text} ${st.border} ${isOpen ? "ring-2 ring-[#4F46E5]" : ""}`}
+                                      className={`w-full h-8 rounded border tabular-nums font-bold text-xs transition hover:ring-2 hover:ring-accent ${st.bg} ${st.text} ${st.border} ${isOpen ? "ring-2 ring-accent" : ""}`}
                                     >
                                       {Math.round((cell.confidence || 0) * 100)}%
                                     </button>
@@ -4063,10 +3929,10 @@ export default function App() {
                               })}
 
                               <td className="py-2 px-3 text-center whitespace-nowrap">
-                                <span className="font-mono font-bold text-[#172033]">
+                                <span className="tabular-nums font-bold text-ink">
                                   {cand.summary?.matched ?? 0}/{heatmapData.required_skills.length}
                                 </span>
-                                <span className="block text-[10px] text-[#667085]">
+                                <span className="block text-xs text-mute">
                                   +{cand.summary?.partial ?? 0} partial
                                 </span>
                               </td>
@@ -4082,7 +3948,7 @@ export default function App() {
                       <div
                         ref={heatmapPopoverRef}
                         role="dialog"
-                        className="fixed z-50 w-[380px] max-w-[calc(100vw-24px)] bg-white border border-[#E4E7EC] rounded-xl shadow-2xl p-4 text-xs space-y-2"
+                        className="fixed z-50 w-[380px] max-w-[calc(100vw-24px)] bg-panel border border-line rounded-xl shadow-2xl p-4 text-xs space-y-2"
                         style={(() => {
                           const W = 380, GAP = 8, EST_H = 260;
                           const r = heatmapCell.rect || { top: 120, bottom: 120, left: 24, width: 0 };
@@ -4098,19 +3964,19 @@ export default function App() {
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-semibold text-[#172033]">{heatmapCell.blind_label}</span>
-                            <span className="text-[#667085]">&bull;</span>
-                            <span className="font-semibold text-[#334155]">{heatmapCell.cell.requirement}</span>
-                            <span className={`text-[10px] px-2 py-0.5 rounded border font-bold ${heatmapStyle(heatmapCell.cell.state).bg} ${heatmapStyle(heatmapCell.cell.state).text} ${heatmapStyle(heatmapCell.cell.state).border}`}>
+                            <span className="font-semibold text-ink">{heatmapCell.blind_label}</span>
+                            <span className="text-mute">&bull;</span>
+                            <span className="font-semibold text-soft">{heatmapCell.cell.requirement}</span>
+                            <span className={`text-xs px-2 py-0.5 rounded border font-bold ${heatmapStyle(heatmapCell.cell.state).bg} ${heatmapStyle(heatmapCell.cell.state).text} ${heatmapStyle(heatmapCell.cell.state).border}`}>
                               {heatmapStyle(heatmapCell.cell.state).label}
                             </span>
-                            <span className="text-[10px] px-2 py-0.5 rounded font-mono bg-white text-[#172033] border border-[#E4E7EC]">
+                            <span className="text-xs px-2 py-0.5 rounded tabular-nums bg-panel text-ink border border-line">
                               {Math.round((heatmapCell.cell.confidence || 0) * 100)}% confidence
                             </span>
                           </div>
                           <button
                             onClick={() => setHeatmapCell(null)}
-                            className="p-1 rounded text-[#667085] hover:text-[#172033] hover:bg-[#E9EDF5] shrink-0"
+                            className="p-1 rounded text-mute hover:text-ink hover:bg-hover shrink-0"
                             title="Dismiss"
                           >
                             <X className="w-3.5 h-3.5" />
@@ -4118,14 +3984,14 @@ export default function App() {
                         </div>
 
                         {heatmapCell.cell.reason && (
-                          <p className="text-[#334155] leading-relaxed">{heatmapCell.cell.reason}</p>
+                          <p className="text-soft leading-relaxed">{heatmapCell.cell.reason}</p>
                         )}
 
                         {heatmapCell.cell.matched_subskills?.length > 0 && (
                           <div className="flex flex-wrap items-center gap-1">
-                            <span className="text-[#667085]">Matched sub-skills:</span>
+                            <span className="text-mute">Matched sub-skills:</span>
                             {heatmapCell.cell.matched_subskills.map((sub) => (
-                              <span key={sub} className="px-2 py-0.5 rounded bg-white text-[#334155] border border-[#E4E7EC]">
+                              <span key={sub} className="px-2 py-0.5 rounded bg-panel text-soft border border-line">
                                 {sub}
                               </span>
                             ))}
@@ -4133,15 +3999,15 @@ export default function App() {
                         )}
 
                         {heatmapCell.cell.candidate_evidence && (
-                          <div className="pt-1.5 border-t border-[#E4E7EC]">
-                            <span className="text-[#667085] block mb-0.5">Closest resume evidence:</span>
-                            <p className="font-mono text-[11px] text-[#334155] leading-relaxed italic">
+                          <div className="pt-1.5 border-t border-line">
+                            <span className="text-mute block mb-0.5">Closest resume evidence:</span>
+                            <p className="tabular-nums text-xs text-soft leading-relaxed italic">
                               &ldquo;{heatmapCell.cell.candidate_evidence}&rdquo;
                             </p>
                           </div>
                         )}
 
-                        <p className="text-[10px] text-[#667085] italic pt-1 border-t border-[#E4E7EC]">
+                        <p className="text-xs text-mute italic pt-1 border-t border-line">
                           Semantic evidence is an explanation of the ranking inputs — this view does not
                           change any candidate&apos;s score.
                         </p>
@@ -4156,45 +4022,45 @@ export default function App() {
             {activeTab === "auditor" && (
               <div className="flex flex-col gap-6">
                 <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-                  <div className="p-4 rounded-xl bg-white border border-[#E4E7EC] shadow-xs">
-                    <div className="text-xs text-[#667085]">Total Evaluated</div>
-                    <div className="text-2xl font-bold font-mono text-[#172033] mt-1">
+                  <div className="p-4 rounded-xl bg-panel border border-line">
+                    <div className="text-xs text-mute">Total Evaluated</div>
+                    <div className="text-2xl font-bold tabular-nums text-ink mt-1">
                       {rankingData?.results?.length ?? 0}
                     </div>
                   </div>
-                  <div className="p-4 rounded-xl bg-white border border-[#E4E7EC] shadow-xs">
-                    <div className="text-xs text-[#667085]">AI-Human Agreements</div>
-                    <div className="text-2xl font-bold font-mono text-[#2E7D32] mt-1">
+                  <div className="p-4 rounded-xl bg-panel border border-line">
+                    <div className="text-xs text-mute">AI-Human Agreements</div>
+                    <div className="text-2xl font-bold tabular-nums text-good mt-1">
                       {identityAudit?.total_agreements ?? 0}
                     </div>
                   </div>
-                  <div className="p-4 rounded-xl bg-white border border-[#E4E7EC] shadow-xs">
-                    <div className="text-xs text-[#667085]">Human Overrides</div>
-                    <div className="text-2xl font-bold font-mono text-[#9C5821] mt-1">
+                  <div className="p-4 rounded-xl bg-panel border border-line">
+                    <div className="text-xs text-mute">Human Overrides</div>
+                    <div className="text-2xl font-bold tabular-nums text-warn mt-1">
                       {identityAudit?.total_overrides ?? 0}
                     </div>
                   </div>
-                  <div className="p-4 rounded-xl bg-white border border-[#E4E7EC] shadow-xs">
-                    <div className="text-xs text-[#667085]">Identities Revealed</div>
-                    <div className="text-2xl font-bold font-mono text-[#4F46E5] mt-1">
+                  <div className="p-4 rounded-xl bg-panel border border-line">
+                    <div className="text-xs text-mute">Identities Revealed</div>
+                    <div className="text-2xl font-bold tabular-nums text-accent mt-1">
                       {identityAudit?.total_identities_revealed ?? 0}
                     </div>
                   </div>
-                  <div className="p-4 rounded-xl bg-white border border-[#E4E7EC] shadow-xs">
-                    <div className="text-xs text-[#667085]">Post-Reveal Overrides</div>
-                    <div className="text-2xl font-bold font-mono text-[#4C2882] mt-1">
+                  <div className="p-4 rounded-xl bg-panel border border-line">
+                    <div className="text-xs text-mute">Post-Reveal Overrides</div>
+                    <div className="text-2xl font-bold tabular-nums text-accent mt-1">
                       {identityAudit?.post_reveal_overrides ?? 0}
                     </div>
                   </div>
                 </div>
 
-                <div className="bg-white border border-[#E4E7EC] rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+                <div className="bg-panel border border-line rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div>
-                    <h3 className="text-base font-semibold text-[#172033] flex items-center gap-2">
-                      <FileText className="w-5 h-5 text-[#4F46E5]" />
+                    <h3 className="text-base font-semibold text-ink flex items-center gap-2">
+                      <FileText className="w-5 h-5 text-accent" />
                       <span>Export Audit Report</span>
                     </h3>
-                    <p className="text-xs text-[#667085] mt-0.5 max-w-2xl">
+                    <p className="text-xs text-mute mt-0.5 max-w-2xl">
                       Compiles every candidate&apos;s timeline, recruiter overrides, verification
                       events and identity-reveal history for this role into one document.
                       PDF is the full narrative record; CSV is a one-row-per-candidate quick scan.
@@ -4205,7 +4071,7 @@ export default function App() {
                     <button
                       onClick={() => handleExportAuditReport("pdf")}
                       disabled={exportingReport !== null}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition disabled:opacity-50"
                     >
                       {exportingReport === "pdf" ? (
                         <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -4218,12 +4084,12 @@ export default function App() {
                     <button
                       onClick={() => handleExportAuditReport("csv")}
                       disabled={exportingReport !== null}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-white text-[#334155] border border-[#E4E7EC] hover:bg-[#F8FAFC] transition disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-panel text-soft border border-line hover:bg-hover transition disabled:opacity-50"
                     >
                       {exportingReport === "csv" ? (
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#4F46E5]" />
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-accent" />
                       ) : (
-                        <BarChart3 className="w-3.5 h-3.5 text-[#667085]" />
+                        <BarChart3 className="w-3.5 h-3.5 text-mute" />
                       )}
                       <span>{exportingReport === "csv" ? "Generating..." : "Export CSV"}</span>
                     </button>
@@ -4231,8 +4097,8 @@ export default function App() {
                 </div>
 
                 {exportingReport && (
-                  <div className="flex items-center gap-2 text-xs text-[#667085] px-1">
-                    <RefreshCw className="w-3.5 h-3.5 text-[#4F46E5] animate-spin" />
+                  <div className="flex items-center gap-2 text-xs text-mute px-1">
+                    <RefreshCw className="w-3.5 h-3.5 text-accent animate-spin" />
                     <span>
                       Compiling the audit trail for every candidate on this role. This may take a few
                       seconds on a large shortlist — the download starts automatically when it&apos;s ready.
@@ -4241,19 +4107,19 @@ export default function App() {
                 )}
 
                 {/* ---- Recruiter Bias Fingerprint: all qualifying pairs at once ---- */}
-                <div className="bg-white border border-[#E4E7EC] rounded-xl p-5 shadow-sm space-y-4">
+                <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-base font-semibold text-[#172033] flex items-center gap-2">
-                        <BarChart3 className="w-5 h-5 text-[#4F46E5]" />
+                      <h3 className="text-base font-semibold text-ink flex items-center gap-2">
+                        <BarChart3 className="w-5 h-5 text-accent" />
                         <span>Recruiter Bias Fingerprint</span>
                         {fingerprint?.significant_pairs > 0 && (
-                          <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-[#FAECEF] text-[#A82835] border border-[#F1CCD2]">
+                          <span className="text-xs px-2 py-0.5 rounded tabular-nums font-bold bg-bad-tint text-bad border border-bad-line">
                             {fingerprint.significant_pairs} flagged
                           </span>
                         )}
                       </h3>
-                      <p className="text-xs text-[#667085] mt-0.5 max-w-3xl">
+                      <p className="text-xs text-mute mt-0.5 max-w-3xl">
                         Every proxy group found in the override history, tested pairwise with the same
                         Fisher&apos;s exact test — so you see the whole pattern without choosing a comparison first.
                       </p>
@@ -4261,9 +4127,9 @@ export default function App() {
                     <button
                       onClick={fetchBiasFingerprint}
                       disabled={fingerprintLoading}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-white text-[#334155] border border-[#E4E7EC] hover:bg-[#F8FAFC] transition disabled:opacity-50 shrink-0"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-panel text-soft border border-line hover:bg-hover transition disabled:opacity-50 shrink-0"
                     >
-                      <RefreshCw className={`w-3.5 h-3.5 ${fingerprintLoading ? 'animate-spin text-[#4F46E5]' : 'text-[#667085]'}`} />
+                      <RefreshCw className={`w-3.5 h-3.5 ${fingerprintLoading ? 'animate-spin text-accent' : 'text-mute'}`} />
                       <span>{fingerprintLoading ? "Computing..." : "Refresh"}</span>
                     </button>
                   </div>
@@ -4271,15 +4137,15 @@ export default function App() {
                   {fingerprintLoading && (
                     <div className="space-y-2 py-2">
                       {[...Array(4)].map((_, i) => (
-                        <div key={i} className="h-7 rounded bg-[#F1F5F9] animate-pulse" style={{ animationDelay: `${i * 80}ms` }} />
+                        <div key={i} className="h-7 rounded bg-raised animate-pulse" style={{ animationDelay: `${i * 80}ms` }} />
                       ))}
                     </div>
                   )}
 
                   {!fingerprintLoading && fingerprintError && (
-                    <div className="p-3 rounded-lg bg-[#FAECEF] border border-[#F1CCD2] text-xs flex items-start gap-2">
-                      <AlertTriangle className="w-4 h-4 text-[#A82835] mt-0.5 shrink-0" />
-                      <span className="text-[#334155]">{fingerprintError}</span>
+                    <div className="p-3 rounded-lg bg-bad-tint border border-bad-line text-xs flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-bad mt-0.5 shrink-0" />
+                      <span className="text-soft">{fingerprintError}</span>
                     </div>
                   )}
 
@@ -4288,30 +4154,30 @@ export default function App() {
                       {/* Per-group raw override rates, highest first */}
                       {fingerprint.group_rates?.length > 0 ? (
                         <div className="space-y-2">
-                          <h4 className="text-xs font-bold text-[#172033] uppercase tracking-wider">
+                          <h4 className="text-xs font-bold text-ink uppercase tracking-wider">
                             Override Rate by Proxy Group
                           </h4>
                           {fingerprint.group_rates.map((g) => {
                             const pct = Math.round((g.override_rate || 0) * 100);
                             return (
                               <div key={g.proxy_group} className="flex items-center gap-3 text-xs">
-                                <span className="w-32 shrink-0 font-mono text-[#334155] truncate" title={g.proxy_group}>
+                                <span className="w-32 shrink-0 tabular-nums text-soft truncate" title={g.proxy_group}>
                                   {g.proxy_group}
                                 </span>
-                                <div className="flex-1 h-5 bg-[#F1F5F9] rounded overflow-hidden border border-[#E4E7EC]">
+                                <div className="flex-1 h-5 bg-raised rounded overflow-hidden border border-line">
                                   <div
-                                    className={`h-full transition-all ${pct >= 50 ? "bg-[#9C5821]" : "bg-[#4F46E5]"}`}
+                                    className={`h-full transition-all ${pct >= 50 ? "bg-warn-solid" : "bg-solid"}`}
                                     style={{ width: `${Math.max(pct, 2)}%` }}
                                     title={`${g.overrides} overrides of ${g.total_decisions} decisions`}
                                   />
                                 </div>
-                                <span className="w-12 text-right font-mono font-bold text-[#172033]">{pct}%</span>
-                                <span className="w-24 text-[10px] text-[#667085] shrink-0">
+                                <span className="w-12 text-right tabular-nums font-bold text-ink">{pct}%</span>
+                                <span className="w-24 text-xs text-mute shrink-0">
                                   {g.overrides}/{g.total_decisions} decisions
                                 </span>
                                 {!g.qualifies_for_testing && (
                                   <span
-                                    className="text-[10px] px-1.5 py-0.5 rounded bg-[#F6F8FC] text-[#667085] border border-[#E4E7EC] shrink-0"
+                                    className="text-xs px-1.5 py-0.5 rounded bg-well text-mute border border-line shrink-0"
                                     title={`Fewer than ${fingerprint.minimum_events_per_group} recommended decisions — below the engine's minimum sample threshold, so this group is not tested.`}
                                   >
                                     not tested
@@ -4322,30 +4188,30 @@ export default function App() {
                           })}
                         </div>
                       ) : (
-                        <p className="text-xs text-[#667085]">
+                        <p className="text-xs text-mute">
                           No recruiter decision events have been recorded yet.
                         </p>
                       )}
 
                       {/* Pairwise comparisons, or the insufficient-data message */}
                       {fingerprint.insufficient_data ? (
-                        <div className="p-4 rounded-xl border bg-[#F6F8FC] border-[#E4E7EC] text-[#667085] flex items-start gap-3">
-                          <Info className="w-5 h-5 text-[#4F46E5] mt-0.5 shrink-0" />
+                        <div className="p-4 rounded-xl border bg-well border-line text-mute flex items-start gap-3">
+                          <Info className="w-5 h-5 text-accent mt-0.5 shrink-0" />
                           <div className="text-xs space-y-1">
-                            <span className="block font-bold text-[#172033]">
+                            <span className="block font-bold text-ink">
                               {fingerprint.insufficient_data_detail?.flag || "INSUFFICIENT DATA"}
                             </span>
                             <p className="leading-relaxed">
                               {fingerprint.insufficient_data_detail?.interpretation}
                             </p>
-                            <p className="italic text-[10px]">
+                            <p className="italic text-xs">
                               {fingerprint.insufficient_data_detail?.disclaimer}
                             </p>
                           </div>
                         </div>
                       ) : (
                         <div className="space-y-2">
-                          <h4 className="text-xs font-bold text-[#172033] uppercase tracking-wider">
+                          <h4 className="text-xs font-bold text-ink uppercase tracking-wider">
                             Pairwise Comparisons ({fingerprint.pairs_tested})
                           </h4>
                           <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
@@ -4354,41 +4220,41 @@ export default function App() {
                                 key={`${pr.group_a}-${pr.group_b}-${idx}`}
                                 className={`p-3 rounded-xl border text-xs ${
                                   pr.insufficient_data || pr.flag === "INSUFFICIENT DATA"
-                                    ? "bg-[#F6F8FC] border-[#E4E7EC] text-[#667085]"
+                                    ? "bg-well border-line text-mute"
                                     : pr.is_significant
-                                      ? "bg-[#FAECEF] border-[#F1CCD2] text-[#A82835]"
-                                      : "bg-[#EAF4EC] border-[#C3E6C9] text-[#1E4620]"
+                                      ? "bg-bad-tint border-bad-line text-bad"
+                                      : "bg-good-tint border-good-line text-good"
                                 }`}
                               >
                                 <div className="flex items-start gap-2">
                                   <div className="shrink-0 mt-0.5">
                                     {pr.insufficient_data || pr.flag === "INSUFFICIENT DATA" ? (
-                                      <Info className="w-4 h-4 text-[#4F46E5]" />
+                                      <Info className="w-4 h-4 text-accent" />
                                     ) : pr.is_significant ? (
-                                      <AlertTriangle className="w-4 h-4 text-[#A82835]" />
+                                      <AlertTriangle className="w-4 h-4 text-bad" />
                                     ) : (
-                                      <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />
+                                      <CheckCircle2 className="w-4 h-4 text-good" />
                                     )}
                                   </div>
                                   <div className="space-y-1 min-w-0">
                                     <div className="flex items-center gap-2 flex-wrap">
-                                      <span className="font-mono font-bold text-[#172033]">
+                                      <span className="tabular-nums font-bold text-ink">
                                         {pr.group_a} vs {pr.group_b}
                                       </span>
                                       {pr.p_value !== null && pr.p_value !== undefined ? (
-                                        <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-bold bg-white text-[#172033] border border-[#E4E7EC]">
+                                        <span className="text-xs px-1.5 py-0.5 rounded tabular-nums font-bold bg-panel text-ink border border-line">
                                           p = {pr.p_value}
                                         </span>
                                       ) : (
-                                        <span className="text-[10px] px-1.5 py-0.5 rounded font-mono bg-white text-[#667085] border border-[#E4E7EC]">
+                                        <span className="text-xs px-1.5 py-0.5 rounded tabular-nums bg-panel text-mute border border-line">
                                           no p-value
                                         </span>
                                       )}
                                     </div>
                                     <span className="block font-bold">{pr.flag}</span>
-                                    <p className="leading-relaxed text-[#334155]">{pr.interpretation}</p>
+                                    <p className="leading-relaxed text-soft">{pr.interpretation}</p>
                                     {pr.disclaimer && (
-                                      <p className="italic text-[10px] text-[#667085]">{pr.disclaimer}</p>
+                                      <p className="italic text-xs text-mute">{pr.disclaimer}</p>
                                     )}
                                   </div>
                                 </div>
@@ -4400,29 +4266,29 @@ export default function App() {
 
                       {/* Identity-reveal divergence */}
                       {fingerprint.identity_reveal_divergence && (
-                        <div className="p-3 rounded-xl border border-[#E0E7FF] bg-[#EEF2FF] text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="p-3 rounded-xl border border-line bg-tint text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div className="flex items-start gap-2">
-                            <Eye className="w-4 h-4 text-[#4F46E5] mt-0.5 shrink-0" />
+                            <Eye className="w-4 h-4 text-accent mt-0.5 shrink-0" />
                             <div>
-                              <span className="block font-bold text-[#312E81]">Identity Reveal Divergence</span>
-                              <p className="text-[#334155] leading-relaxed max-w-xl">
+                              <span className="block font-bold text-accent">Identity Reveal Divergence</span>
+                              <p className="text-soft leading-relaxed max-w-xl">
                                 {fingerprint.identity_reveal_divergence.interpretation}
                               </p>
                             </div>
                           </div>
                           <div className="flex items-center gap-4 shrink-0">
                             <div className="text-center">
-                              <span className="block text-xl font-bold font-mono text-[#4C2882]">
+                              <span className="block text-xl font-bold tabular-nums text-accent">
                                 {Math.round((fingerprint.identity_reveal_divergence.decision_divergence_rate || 0) * 100)}%
                               </span>
-                              <span className="block text-[10px] text-[#667085]">divergence rate</span>
+                              <span className="block text-xs text-mute">divergence rate</span>
                             </div>
                             <div className="text-center">
-                              <span className="block text-xl font-bold font-mono text-[#4F46E5]">
+                              <span className="block text-xl font-bold tabular-nums text-accent">
                                 {fingerprint.identity_reveal_divergence.post_reveal_overrides ?? 0}
-                                <span className="text-[#667085]">/{fingerprint.identity_reveal_divergence.total_identities_revealed ?? 0}</span>
+                                <span className="text-mute">/{fingerprint.identity_reveal_divergence.total_identities_revealed ?? 0}</span>
                               </span>
-                              <span className="block text-[10px] text-[#667085]">post-reveal overrides</span>
+                              <span className="block text-xs text-mute">post-reveal overrides</span>
                             </div>
                           </div>
                         </div>
@@ -4431,37 +4297,37 @@ export default function App() {
                   )}
                 </div>
 
-                <div className="bg-white border border-[#E4E7EC] rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+                <div className="bg-panel border border-line rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div>
-                    <h3 className="text-base font-semibold text-[#172033] flex items-center gap-2">
-                      <Scale className="w-5 h-5 text-[#4F46E5]" />
+                    <h3 className="text-base font-semibold text-ink flex items-center gap-2">
+                      <Scale className="w-5 h-5 text-accent" />
                       <span>Recruiter Override Disparity Testing</span>
-                      <span className="text-xs px-2 py-0.5 rounded font-mono font-medium bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF]">
+                      <span className="text-xs px-2 py-0.5 rounded tabular-nums font-medium bg-tint text-accent border border-line">
                         Fisher&apos;s Exact Test
                       </span>
                     </h3>
-                    <p className="text-xs text-[#667085] mt-0.5">
+                    <p className="text-xs text-mute mt-0.5">
                       Audits whether recruiter overrides away from system recommendations correlate with demographic proxy groups.
                     </p>
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-2 bg-[#F6F8FC] border border-[#E4E7EC] rounded-lg px-3 py-1.5 text-xs">
-                      <span className="text-[#667085]">Compare:</span>
+                    <div className="flex items-center gap-2 bg-well border border-line rounded-lg px-3 py-1.5 text-xs">
+                      <span className="text-mute">Compare:</span>
                       <select
                         value={auditGroupA}
                         onChange={(e) => setAuditGroupA(e.target.value)}
-                        className="bg-white text-[#172033] rounded px-2 py-1 border border-[#E4E7EC] focus:outline-none"
+                        className="bg-panel text-ink rounded px-2 py-1 border border-line focus:outline-none"
                       >
                         <option value="has_gap">has_gap</option>
                         <option value="tier3">tier3</option>
                         <option value="zip_48201">zip_48201</option>
                       </select>
-                      <span className="text-[#667085] font-bold">vs</span>
+                      <span className="text-mute font-bold">vs</span>
                       <select
                         value={auditGroupB}
                         onChange={(e) => setAuditGroupB(e.target.value)}
-                        className="bg-white text-[#172033] rounded px-2 py-1 border border-[#E4E7EC] focus:outline-none"
+                        className="bg-panel text-ink rounded px-2 py-1 border border-line focus:outline-none"
                       >
                         <option value="no_gap">no_gap</option>
                         <option value="tier1">tier1</option>
@@ -4472,7 +4338,7 @@ export default function App() {
                     <button
                       onClick={runAudit}
                       disabled={auditLoading}
-                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition disabled:opacity-50"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${auditLoading ? 'animate-spin' : ''}`} />
                       <span>Run Audit Test</span>
@@ -4481,47 +4347,47 @@ export default function App() {
                 </div>
 
                 {auditResult && (
-                  <div className={`p-5 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm ${
+                  <div className={`p-5 rounded-xl border flex flex-col md:flex-row md:items-center justify-between gap-4 ${
                     auditResult.insufficient_data || auditResult.flag === "INSUFFICIENT DATA"
-                      ? "bg-[#F6F8FC] border-[#E4E7EC] text-[#667085]"
+                      ? "bg-well border-line text-mute"
                       : auditResult.is_significant
-                        ? "bg-[#FAECEF] border-[#F1CCD2] text-[#A82835]"
-                        : "bg-[#EAF4EC] border-[#C3E6C9] text-[#1E4620]"
+                        ? "bg-bad-tint border-bad-line text-bad"
+                        : "bg-good-tint border-good-line text-good"
                   }`}>
                     <div className="flex items-start gap-3">
-                      <div className="p-2 rounded-lg bg-white border border-[#E4E7EC]">
+                      <div className="p-2 rounded-lg bg-panel border border-line">
                         {auditResult.insufficient_data || auditResult.flag === "INSUFFICIENT DATA" ? (
-                          <Info className="w-5 h-5 text-[#4F46E5]" />
+                          <Info className="w-5 h-5 text-accent" />
                         ) : auditResult.is_significant ? (
-                          <AlertTriangle className="w-5 h-5 text-[#A82835]" />
+                          <AlertTriangle className="w-5 h-5 text-bad" />
                         ) : (
-                          <CheckCircle2 className="w-5 h-5 text-[#2E7D32]" />
+                          <CheckCircle2 className="w-5 h-5 text-good" />
                         )}
                       </div>
                       <div>
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className={`text-base font-bold ${
                             auditResult.insufficient_data || auditResult.flag === "INSUFFICIENT DATA"
-                              ? "text-[#172033]"
+                              ? "text-ink"
                               : ""
                           }`}>
                             {auditResult.flag}
                           </span>
                           {auditResult.p_value !== null && auditResult.p_value !== undefined && !auditResult.insufficient_data ? (
-                            <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-white text-[#172033] border border-[#E4E7EC]">
+                            <span className="text-xs px-2 py-0.5 rounded tabular-nums font-bold bg-panel text-ink border border-line">
                               p = {auditResult.p_value}
                             </span>
                           ) : (
-                            <span className="text-xs px-2 py-0.5 rounded font-mono font-medium bg-[#F1F5F9] text-[#667085] border border-[#E4E7EC]">
+                            <span className="text-xs px-2 py-0.5 rounded tabular-nums font-medium bg-raised text-mute border border-line">
                               No p-value (Insufficient Sample)
                             </span>
                           )}
                         </div>
-                        <p className="text-xs mt-1 text-[#334155] leading-relaxed max-w-2xl">
+                        <p className="text-xs mt-1 text-soft leading-relaxed max-w-2xl">
                           {auditResult.interpretation}
                         </p>
                         {auditResult.contingency_table && (
-                          <div className="mt-2 text-[11px] font-mono text-[#667085] flex gap-4">
+                          <div className="mt-2 text-xs tabular-nums text-mute flex gap-4">
                             <span>{auditResult.group_a || "Group A"} overrides: {auditResult.contingency_table?.group_a_overridden ?? 0}/{ (auditResult.contingency_table?.group_a_overridden ?? 0) + (auditResult.contingency_table?.group_a_concurred ?? 0) }</span>
                             <span>{auditResult.group_b || "Group B"} overrides: {auditResult.contingency_table?.group_b_overridden ?? 0}/{ (auditResult.contingency_table?.group_b_overridden ?? 0) + (auditResult.contingency_table?.group_b_concurred ?? 0) }</span>
                           </div>
@@ -4540,16 +4406,16 @@ export default function App() {
       {/* ✏️ EDIT ROLE / DESCRIPTION MODAL                                          */}
       {/* ========================================================================= */}
       {editingJob && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E4E7EC] rounded-2xl max-w-3xl w-full p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#E4E7EC] pb-3">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-panel border border-line rounded-2xl max-w-3xl w-full p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-line pb-3">
               <div className="flex items-center gap-2">
-                <Edit3 className="w-5 h-5 text-[#4F46E5]" />
-                <h3 className="text-base font-semibold text-[#172033]">Edit Role &bull; {editingJob.job_code}</h3>
+                <Edit3 className="w-5 h-5 text-accent" />
+                <h3 className="text-base font-semibold text-ink">Edit Role &bull; {editingJob.job_code}</h3>
               </div>
               <button
                 onClick={() => setEditingJob(null)}
-                className="p-1 rounded-lg text-[#667085] hover:text-[#172033] hover:bg-[#F1F5F9]"
+                className="p-1 rounded-lg text-mute hover:text-ink hover:bg-hover"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -4557,23 +4423,23 @@ export default function App() {
 
             <div className="flex flex-col gap-4 text-xs">
               <div>
-                <label className="block text-xs font-medium text-[#172033] mb-1">Job Title</label>
+                <label className="block text-xs font-medium text-ink mb-1">Job Title</label>
                 <input
                   type="text"
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
-                  className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                  className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
                 />
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-medium text-[#172033]">Job Description</label>
+                  <label className="text-xs font-medium text-ink">Job Description</label>
                   <button
                     type="button"
                     onClick={handleReanalyzeEditJD}
                     disabled={editAnalyzing}
-                    className="text-xs text-[#4F46E5] hover:underline font-medium inline-flex items-center gap-1"
+                    className="text-xs text-accent hover:underline font-medium inline-flex items-center gap-1"
                   >
                     <RefreshCw className={`w-3 h-3 ${editAnalyzing ? 'animate-spin' : ''}`} />
                     <span>Re-Analyze with AI</span>
@@ -4583,20 +4449,20 @@ export default function App() {
                   rows={6}
                   value={editDesc}
                   onChange={(e) => setEditDesc(e.target.value)}
-                  className="w-full bg-white border border-[#E4E7EC] rounded-lg p-3 text-xs text-[#172033] font-mono leading-relaxed focus:outline-none focus:border-[#4F46E5]"
+                  className="w-full bg-panel border border-line rounded-lg p-3 text-xs text-ink tabular-nums leading-relaxed focus:outline-none focus:border-accent"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#172033] uppercase tracking-wider mb-1.5">
+                  <label className="block text-xs font-semibold text-ink uppercase tracking-wider mb-1.5">
                     Required Skills ({editReqSkills.length})
                   </label>
-                  <div className="flex flex-wrap gap-1 p-2.5 bg-[#F6F8FC] border border-[#E4E7EC] rounded-lg min-h-[70px]">
+                  <div className="flex flex-wrap gap-1 p-2.5 bg-well border border-line rounded-lg min-h-[70px]">
                     {editReqSkills.map((s) => (
-                      <span key={s} className="text-xs px-2 py-0.5 rounded bg-white text-[#334155] border border-[#E4E7EC] flex items-center gap-1">
+                      <span key={s} className="text-xs px-2 py-0.5 rounded bg-panel text-soft border border-line flex items-center gap-1">
                         <span>{s}</span>
-                        <button onClick={() => setEditReqSkills(prev => prev.filter(x => x !== s))} className="text-[#667085] hover:text-[#A82835]">
+                        <button onClick={() => setEditReqSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
                           <X className="w-2.5 h-2.5" />
                         </button>
                       </span>
@@ -4614,7 +4480,7 @@ export default function App() {
                         }
                       }}
                       placeholder="Add required..."
-                      className="flex-1 bg-white border border-[#E4E7EC] rounded-lg px-2.5 py-1 text-xs"
+                      className="flex-1 bg-panel border border-line rounded-lg px-2.5 py-1 text-xs"
                     />
                     <button
                       type="button"
@@ -4624,7 +4490,7 @@ export default function App() {
                           setEditNewReqSkill("");
                         }
                       }}
-                      className="px-2.5 py-1 rounded bg-white border border-[#E4E7EC] text-xs font-medium"
+                      className="px-2.5 py-1 rounded bg-panel border border-line text-xs font-medium"
                     >
                       Add
                     </button>
@@ -4632,14 +4498,14 @@ export default function App() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#172033] uppercase tracking-wider mb-1.5">
+                  <label className="block text-xs font-semibold text-ink uppercase tracking-wider mb-1.5">
                     Preferred Skills ({editPrefSkills.length})
                   </label>
-                  <div className="flex flex-wrap gap-1 p-2.5 bg-[#F6F8FC] border border-[#E4E7EC] rounded-lg min-h-[70px]">
+                  <div className="flex flex-wrap gap-1 p-2.5 bg-well border border-line rounded-lg min-h-[70px]">
                     {editPrefSkills.map((s) => (
-                      <span key={s} className="text-xs px-2 py-0.5 rounded bg-white text-[#4C2882] border border-[#DDD3F3] flex items-center gap-1">
+                      <span key={s} className="text-xs px-2 py-0.5 rounded bg-panel text-accent border border-line flex items-center gap-1">
                         <span>{s}</span>
-                        <button onClick={() => setEditPrefSkills(prev => prev.filter(x => x !== s))} className="text-[#667085] hover:text-[#A82835]">
+                        <button onClick={() => setEditPrefSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
                           <X className="w-2.5 h-2.5" />
                         </button>
                       </span>
@@ -4657,7 +4523,7 @@ export default function App() {
                         }
                       }}
                       placeholder="Add preferred..."
-                      className="flex-1 bg-white border border-[#E4E7EC] rounded-lg px-2.5 py-1 text-xs"
+                      className="flex-1 bg-panel border border-line rounded-lg px-2.5 py-1 text-xs"
                     />
                     <button
                       type="button"
@@ -4667,7 +4533,7 @@ export default function App() {
                           setEditNewPrefSkill("");
                         }
                       }}
-                      className="px-2.5 py-1 rounded bg-white border border-[#E4E7EC] text-xs font-medium"
+                      className="px-2.5 py-1 rounded bg-panel border border-line text-xs font-medium"
                     >
                       Add
                     </button>
@@ -4676,22 +4542,22 @@ export default function App() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-[#172033] mb-1">Minimum Experience (Years)</label>
+                <label className="block text-xs font-medium text-ink mb-1">Minimum Experience (Years)</label>
                 <input
                   type="number"
                   step="0.5"
                   value={editMinExp}
                   onChange={(e) => setEditMinExp(parseFloat(e.target.value) || 0)}
-                  className="w-24 bg-white border border-[#E4E7EC] rounded-lg px-3 py-1.5 text-xs text-[#172033] font-mono font-bold"
+                  className="w-24 bg-panel border border-line rounded-lg px-3 py-1.5 text-xs text-ink tabular-nums font-bold"
                 />
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#E4E7EC] flex items-center justify-end gap-2">
+            <div className="pt-3 border-t border-line flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setEditingJob(null)}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-[#667085] hover:bg-[#F1F5F9]"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-mute hover:bg-hover"
               >
                 Cancel
               </button>
@@ -4699,7 +4565,7 @@ export default function App() {
                 type="button"
                 onClick={handleSaveEditRole}
                 disabled={savingEdit}
-                className="px-4 py-1.5 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50"
+                className="px-4 py-1.5 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition disabled:opacity-50"
               >
                 {savingEdit ? "Saving..." : "Save Changes"}
               </button>
@@ -4712,35 +4578,35 @@ export default function App() {
       {/* CLOSE-MATCH EVIDENCE DIFF                                                */}
       {/* ========================================================================= */}
       {comparePair && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E4E7EC] rounded-2xl max-w-5xl w-full p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-[#E4E7EC] pb-3">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-panel border border-line rounded-2xl max-w-5xl w-full p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-start justify-between border-b border-line pb-3">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF]">
+                <div className="p-2 rounded-lg bg-tint text-accent border border-line">
                   <Scale className="w-5 h-5" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="text-lg font-semibold text-[#172033]">Evidence Comparison</h3>
+                    <h3 className="text-lg font-semibold text-ink">Evidence Comparison</h3>
                     {compareData?.is_close_match && (
-                      <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF]">
+                      <span className="text-xs px-2 py-0.5 rounded tabular-nums font-bold bg-tint text-accent border border-line">
                         Close Match
                       </span>
                     )}
                     {compareData && !compareData.is_close_match && (
-                      <span className="text-xs px-2 py-0.5 rounded font-mono bg-[#F6F8FC] text-[#667085] border border-[#E4E7EC]">
+                      <span className="text-xs px-2 py-0.5 rounded tabular-nums bg-well text-mute border border-line">
                         Not flagged as a close match
                       </span>
                     )}
                   </div>
-                  <p className="text-xs text-[#667085] mt-0.5">
+                  <p className="text-xs text-mute mt-0.5">
                     Same evidence the individual panels show, aligned requirement by requirement.
                   </p>
                 </div>
               </div>
               <button
                 onClick={closeCompare}
-                className="p-1 rounded-lg text-[#667085] hover:text-[#172033] hover:bg-[#F1F5F9]"
+                className="p-1 rounded-lg text-mute hover:text-ink hover:bg-hover"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -4748,17 +4614,17 @@ export default function App() {
 
             {compareLoading && (
               <div className="py-10 text-center space-y-2">
-                <RefreshCw className="w-6 h-6 text-[#4F46E5] animate-spin mx-auto" />
-                <p className="text-xs text-[#667085]">Compiling both candidates&apos; evidence...</p>
+                <RefreshCw className="w-6 h-6 text-accent animate-spin mx-auto" />
+                <p className="text-xs text-mute">Compiling both candidates&apos; evidence...</p>
               </div>
             )}
 
             {!compareLoading && compareError && (
-              <div className="p-4 rounded-xl bg-[#FAECEF] border border-[#F1CCD2] flex items-start gap-3">
-                <AlertTriangle className="w-5 h-5 text-[#A82835] mt-0.5 shrink-0" />
+              <div className="p-4 rounded-xl bg-bad-tint border border-bad-line flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-bad mt-0.5 shrink-0" />
                 <div className="text-xs">
-                  <strong className="block text-[#A82835] mb-0.5">Could not compare these candidates</strong>
-                  <p className="text-[#334155]">{compareError}</p>
+                  <strong className="block text-bad mb-0.5">Could not compare these candidates</strong>
+                  <p className="text-soft">{compareError}</p>
                 </div>
               </div>
             )}
@@ -4766,20 +4632,20 @@ export default function App() {
             {!compareLoading && !compareError && compareData && (
               <>
                 {/* ---- Score breakdown comparison ---- */}
-                <div className="rounded-xl border border-[#E4E7EC] overflow-hidden">
-                  <table className="w-full text-xs border-collapse">
+                <div className="shrink-0 rounded-xl border border-line overflow-x-auto">
+                  <table className="w-full min-w-[36rem] text-xs border-collapse">
                     <thead>
-                      <tr className="bg-[#F6F8FC] border-b border-[#E4E7EC]">
-                        <th className="text-left py-2.5 px-3 font-semibold text-[#667085] uppercase tracking-wider text-[10px]">
+                      <tr className="bg-well border-b border-line">
+                        <th className="text-left py-2.5 px-3 font-semibold text-mute uppercase tracking-wider text-xs">
                           Score Component
                         </th>
-                        <th className="py-2.5 px-3 font-semibold text-[#172033] text-center">
+                        <th className="py-2.5 px-3 font-semibold text-ink text-center">
                           {compareData.candidate_a.blind_label}
                         </th>
-                        <th className="py-2.5 px-3 font-semibold text-[#172033] text-center">
+                        <th className="py-2.5 px-3 font-semibold text-ink text-center">
                           {compareData.candidate_b.blind_label}
                         </th>
-                        <th className="py-2.5 px-3 font-semibold text-[#667085] uppercase tracking-wider text-[10px] text-center">
+                        <th className="py-2.5 px-3 font-semibold text-mute uppercase tracking-wider text-xs text-center">
                           Delta
                         </th>
                       </tr>
@@ -4794,42 +4660,42 @@ export default function App() {
                         return (
                           <tr
                             key={comp.component}
-                            className={`border-b border-[#F1F5F9] ${isDriver ? "bg-[#F8EDE4]" : ""}`}
+                            className={`border-b border-line ${isDriver ? "bg-warn-tint" : ""}`}
                           >
                             <td className="py-2 px-3">
-                              <span className="text-[#334155]">{label}</span>
-                              <span className="text-[10px] text-[#667085] font-mono ml-1.5">
+                              <span className="text-soft">{label}</span>
+                              <span className="text-xs text-mute tabular-nums ml-1.5">
                                 x{comp.weight}
                               </span>
                               {isDriver && (
-                                <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded font-semibold bg-[#9C5821] text-white">
+                                <span className="ml-2 text-xs px-1.5 py-0.5 rounded font-semibold bg-warn-solid text-white">
                                   drove the gap
                                 </span>
                               )}
                             </td>
-                            <td className="py-2 px-3 text-center font-mono font-bold text-[#172033]">
+                            <td className="py-2 px-3 text-center tabular-nums font-bold text-ink">
                               {Math.round(comp.candidate_a * 100)}%
                             </td>
-                            <td className="py-2 px-3 text-center font-mono font-bold text-[#172033]">
+                            <td className="py-2 px-3 text-center tabular-nums font-bold text-ink">
                               {Math.round(comp.candidate_b * 100)}%
                             </td>
-                            <td className={`py-2 px-3 text-center font-mono font-bold ${
-                              comp.delta > 0 ? "text-[#2E7D32]" : comp.delta < 0 ? "text-[#A82835]" : "text-[#667085]"
+                            <td className={`py-2 px-3 text-center tabular-nums font-bold ${
+                              comp.delta > 0 ? "text-good" : comp.delta < 0 ? "text-bad" : "text-mute"
                             }`}>
                               {comp.delta > 0 ? "+" : ""}{Math.round(comp.delta * 100)}%
                             </td>
                           </tr>
                         );
                       })}
-                      <tr className="bg-[#F6F8FC] font-bold">
-                        <td className="py-2.5 px-3 text-[#172033]">Final Score</td>
-                        <td className="py-2.5 px-3 text-center font-mono text-[#4F46E5]">
+                      <tr className="bg-well font-bold">
+                        <td className="py-2.5 px-3 text-ink">Final Score</td>
+                        <td className="py-2.5 px-3 text-center tabular-nums text-accent">
                           {Math.round(compareData.diff.decision_logic_diff.final_score.candidate_a * 100)}%
                         </td>
-                        <td className="py-2.5 px-3 text-center font-mono text-[#4F46E5]">
+                        <td className="py-2.5 px-3 text-center tabular-nums text-accent">
                           {Math.round(compareData.diff.decision_logic_diff.final_score.candidate_b * 100)}%
                         </td>
-                        <td className="py-2.5 px-3 text-center font-mono text-[#172033]">
+                        <td className="py-2.5 px-3 text-center tabular-nums text-ink">
                           {compareData.diff.decision_logic_diff.final_score.delta > 0 ? "+" : ""}
                           {Math.round(compareData.diff.decision_logic_diff.final_score.delta * 100)}%
                         </td>
@@ -4839,13 +4705,13 @@ export default function App() {
                 </div>
 
                 {compareData.diff.decision_logic_diff.score_driver && (
-                  <p className="text-xs text-[#9C5821] bg-[#F8EDE4] border border-[#ECC8AF] rounded-lg p-2.5">
+                  <p className="text-xs text-warn bg-warn-tint border border-warn-line rounded-lg p-2.5">
                     The score gap is driven mainly by{" "}
                     <strong>
                       {compareData.diff.decision_logic_diff.score_driver.component.replace(/_/g, " ")}
                     </strong>
                     , which contributes{" "}
-                    <span className="font-mono font-bold">
+                    <span className="tabular-nums font-bold">
                       {Math.abs(Math.round(compareData.diff.decision_logic_diff.score_driver.weighted_delta * 1000) / 10)}%
                     </span>{" "}
                     of the difference in favour of{" "}
@@ -4858,25 +4724,25 @@ export default function App() {
 
                 {/* ---- Per-requirement evidence diff ---- */}
                 <div className="flex items-center justify-between">
-                  <h4 className="text-xs font-bold text-[#172033] uppercase tracking-wider">
+                  <h4 className="text-xs font-bold text-ink uppercase tracking-wider">
                     Requirement Evidence
                   </h4>
-                  <span className="text-[10px] text-[#667085]">
+                  <span className="text-xs text-mute">
                     {compareData.diff.requirements_differing} of {compareData.diff.requirements_compared} requirements differ
                   </span>
                 </div>
 
-                <div className="rounded-xl border border-[#E4E7EC] overflow-hidden">
-                  <table className="w-full text-xs border-collapse">
+                <div className="shrink-0 rounded-xl border border-line overflow-x-auto">
+                  <table className="w-full min-w-[40rem] text-xs border-collapse">
                     <thead>
-                      <tr className="bg-[#F6F8FC] border-b border-[#E4E7EC]">
-                        <th className="text-left py-2.5 px-3 font-semibold text-[#667085] uppercase tracking-wider text-[10px]">
+                      <tr className="bg-well border-b border-line">
+                        <th className="text-left py-2.5 px-3 font-semibold text-mute uppercase tracking-wider text-xs">
                           Requirement
                         </th>
-                        <th className="py-2.5 px-3 font-semibold text-[#172033] text-center">
+                        <th className="py-2.5 px-3 font-semibold text-ink text-center">
                           {compareData.candidate_a.blind_label}
                         </th>
-                        <th className="py-2.5 px-3 font-semibold text-[#172033] text-center">
+                        <th className="py-2.5 px-3 font-semibold text-ink text-center">
                           {compareData.candidate_b.blind_label}
                         </th>
                       </tr>
@@ -4888,14 +4754,14 @@ export default function App() {
                         return (
                           <tr
                             key={rd.requirement}
-                            className={`border-b border-[#F1F5F9] last:border-0 ${
-                              rd.states_differ ? "bg-[#FFFBF5]" : ""
+                            className={`border-b border-line last:border-0 ${
+                              rd.states_differ ? "bg-warn-tint" : ""
                             }`}
                           >
                             <td className="py-2 px-3 align-top">
-                              <span className="text-[#334155] font-medium">{rd.requirement}</span>
+                              <span className="text-soft font-medium">{rd.requirement}</span>
                               {rd.states_differ && (
-                                <span className="block text-[10px] text-[#9C5821] mt-0.5">differs</span>
+                                <span className="block text-xs text-warn mt-0.5">differs</span>
                               )}
                             </td>
                             {[rd.candidate_a, rd.candidate_b].map((side, sideIdx) => {
@@ -4903,13 +4769,13 @@ export default function App() {
                               return (
                                 <td key={sideIdx} className="py-2 px-3 align-top text-center">
                                   <span
-                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border font-mono font-bold text-[10px] ${st.bg} ${st.text} ${st.border}`}
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border tabular-nums font-bold text-xs ${st.bg} ${st.text} ${st.border}`}
                                     title={side.reason || ""}
                                   >
                                     {st.label} &bull; {Math.round((side.confidence || 0) * 100)}%
                                   </span>
                                   {side.candidate_evidence && (
-                                    <p className="text-[10px] text-[#667085] italic mt-1 leading-snug text-left">
+                                    <p className="text-xs text-mute italic mt-1 leading-snug text-left">
                                       &ldquo;{side.candidate_evidence.length > 110
                                         ? side.candidate_evidence.slice(0, 110) + "..."
                                         : side.candidate_evidence}&rdquo;
@@ -4925,7 +4791,7 @@ export default function App() {
                   </table>
                 </div>
 
-                <p className="text-[10px] text-[#667085] italic border-t border-[#E4E7EC] pt-2">
+                <p className="text-xs text-mute italic border-t border-line pt-2">
                   This view reformats existing per-candidate evidence — it does not recompute or change
                   either candidate&apos;s score.
                 </p>
@@ -4939,22 +4805,22 @@ export default function App() {
       {/* 🔍 DECISION INSPECTOR MODAL WITH REAL RE-ANALYZE WITH AI                 */}
       {/* ========================================================================= */}
       {inspectCandidate && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E4E7EC] rounded-2xl max-w-4xl w-full p-6 shadow-2xl flex flex-col gap-5 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-[#E4E7EC] pb-4">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-panel border border-line rounded-2xl max-w-4xl w-full p-6 shadow-2xl flex flex-col gap-5 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-start justify-between border-b border-line pb-4">
               <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF]">
+                <div className="p-2 rounded-lg bg-tint text-accent border border-line">
                   <Eye className="w-5 h-5" />
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-lg font-semibold text-[#172033]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-lg font-semibold text-ink">
                       Decision Inspector: {revealedIds.has(inspectCandidate.candidate_id) && revealedIdentitiesMap[inspectCandidate.candidate_id] ? `${inspectCandidate.blind_label} • ${revealedIdentitiesMap[inspectCandidate.candidate_id].name}` : inspectCandidate.blind_label}
                     </h3>
-                    <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF]">
+                    <span className="text-xs px-2 py-0.5 rounded tabular-nums font-bold bg-tint text-accent border border-line">
                       Rank #{inspectCandidate.rank}
                     </span>
-                    <span className="text-xs px-2 py-0.5 rounded font-mono bg-[#F6F8FC] text-[#172033] border border-[#E4E7EC]">
+                    <span className="text-xs px-2 py-0.5 rounded tabular-nums bg-well text-ink border border-line">
                       Score: {Math.round(inspectCandidate.final_score * 100)}%
                     </span>
                     <AccountConfirmedBadge confirmed={isAccountConfirmed(inspectCandidate.candidate_id)} />
@@ -4964,37 +4830,36 @@ export default function App() {
                     />
                   </div>
                   {inspectCandidate.parsing_integrity_status === "LOW_CONFIDENCE" && (
-                    <p className="text-[10px] text-[#9C5821] mt-1">
+                    <p className="text-xs text-warn mt-1">
                       Resume text extraction was low confidence — the evidence below may be
                       incomplete. {(inspectCandidate.parsing_integrity_reasons || []).join(" ")}
                     </p>
                   )}
                   {isAccountConfirmed(inspectCandidate.candidate_id) && (
-                    <p className="text-[10px] text-[#667085] mt-1 italic">
+                    <p className="text-xs text-mute mt-1 italic">
                       LinkedIn sign-in confirmed — never used in scoring or ranking.
                     </p>
                   )}
-                  <p className="text-xs text-[#667085] mt-0.5">
+                  <p className="text-xs text-mute mt-0.5">
                     AI extracts unstructured evidence &bull; GlassBox decides deterministically &bull; X-Ray challenges proxies
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => setInspectCandidate(null)}
-                className="p-1 rounded-lg text-[#667085] hover:text-[#172033] hover:bg-[#F1F5F9]"
+                className="p-1 rounded-lg text-mute hover:text-ink hover:bg-hover"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Sub-Navigation Tabs */}
-            <div className="flex items-center gap-2 border-b border-[#E4E7EC] pb-2">
+            <div className="flex items-center gap-2 border-b border-line pb-2 shrink-0 overflow-x-auto whitespace-nowrap [&>*]:shrink-0">
               <button
                 onClick={() => setInspectorActiveTab("ai-evidence")}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
                   inspectorActiveTab === "ai-evidence"
-                    ? "bg-[#4F46E5] text-white font-semibold"
-                    : "bg-white text-[#334155] hover:bg-[#F8FAFC] border border-[#E4E7EC]"
+                    ? "bg-solid text-on-solid font-semibold"
+                    : "bg-panel text-soft hover:bg-hover border border-line"
                 }`}
               >
                 1. AI Evidence
@@ -5003,8 +4868,8 @@ export default function App() {
                 onClick={() => setInspectorActiveTab("decision-logic")}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
                   inspectorActiveTab === "decision-logic"
-                    ? "bg-[#4F46E5] text-white font-semibold"
-                    : "bg-white text-[#334155] hover:bg-[#F8FAFC] border border-[#E4E7EC]"
+                    ? "bg-solid text-on-solid font-semibold"
+                    : "bg-panel text-soft hover:bg-hover border border-line"
                 }`}
               >
                 2. Decision Logic
@@ -5013,8 +4878,8 @@ export default function App() {
                 onClick={() => setInspectorActiveTab("xray")}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
                   inspectorActiveTab === "xray"
-                    ? "bg-[#4F46E5] text-white font-semibold"
-                    : "bg-white text-[#334155] hover:bg-[#F8FAFC] border border-[#E4E7EC]"
+                    ? "bg-solid text-on-solid font-semibold"
+                    : "bg-panel text-soft hover:bg-hover border border-line"
                 }`}
               >
                 3. Decision X-Ray
@@ -5023,8 +4888,8 @@ export default function App() {
                 onClick={() => setInspectorActiveTab("timeline")}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
                   inspectorActiveTab === "timeline"
-                    ? "bg-[#4F46E5] text-white font-semibold"
-                    : "bg-white text-[#334155] hover:bg-[#F8FAFC] border border-[#E4E7EC]"
+                    ? "bg-solid text-on-solid font-semibold"
+                    : "bg-panel text-soft hover:bg-hover border border-line"
                 }`}
               >
                 4. Timeline Audit
@@ -5033,8 +4898,8 @@ export default function App() {
                 onClick={() => setInspectorActiveTab("stability")}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
                   inspectorActiveTab === "stability"
-                    ? "bg-[#4F46E5] text-white font-semibold"
-                    : "bg-white text-[#334155] hover:bg-[#F8FAFC] border border-[#E4E7EC]"
+                    ? "bg-solid text-on-solid font-semibold"
+                    : "bg-panel text-soft hover:bg-hover border border-line"
                 }`}
               >
                 5. Stability Audit
@@ -5042,12 +4907,12 @@ export default function App() {
 
               <div className="ml-auto">
                 {revealedIds.has(inspectCandidate.candidate_id) && revealedIdentitiesMap[inspectCandidate.candidate_id] ? (
-                  <div className="px-3 py-1 rounded-lg bg-[#EEF2FF] border border-[#E0E7FF] text-xs text-[#312E81] flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+                  <div className="px-3 py-1 rounded-lg bg-tint border border-line text-xs text-accent flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
                     <div className="flex items-center gap-1 font-bold">
-                      <UserCheck className="w-3.5 h-3.5 text-[#4F46E5]" />
+                      <UserCheck className="w-3.5 h-3.5 text-accent" />
                       <span>{revealedIdentitiesMap[inspectCandidate.candidate_id].name}</span>
                     </div>
-                    <span className="text-[#667085] font-mono text-[11px]">
+                    <span className="text-mute tabular-nums text-xs">
                       &bull; {revealedIdentitiesMap[inspectCandidate.candidate_id].email}
                     </span>
                   </div>
@@ -5055,7 +4920,7 @@ export default function App() {
                   session.can("identity") && (<button
                     onClick={() => handleRevealIdentity(inspectCandidate.candidate_id)}
                     disabled={revealingCandidateId === inspectCandidate.candidate_id}
-                    className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-[#F8FAFC] text-[#4F46E5] border border-[#4F46E5]/40 inline-flex items-center gap-1.5 shadow-2xs transition"
+                    className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-panel hover:bg-hover text-accent border border-accent inline-flex items-center gap-1.5 transition"
                   >
                     <Unlock className="w-3.5 h-3.5" />
                     <span>{revealingCandidateId === inspectCandidate.candidate_id ? "Unmasking..." : "Reveal Identity"}</span>
@@ -5068,25 +4933,25 @@ export default function App() {
             {inspectorActiveTab === "ai-evidence" && (
               <div className="flex flex-col gap-5">
                 {/* Compact Architecture Header */}
-                <div className="bg-[#F6F8FC] p-5 rounded-2xl border border-[#E4E7EC] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="bg-well p-5 rounded-2xl border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs uppercase font-mono tracking-wider text-[#4F46E5] font-bold">
+                      <span className="text-xs uppercase tracking-wider text-accent font-bold">
                         AI EVIDENCE MATCHING ARCHITECTURE
                       </span>
                     </div>
-                    <div className="text-sm font-bold text-[#172033] mt-1 flex flex-wrap items-center gap-2">
-                      <span className="px-2 py-0.5 rounded bg-white border border-[#E4E7EC] text-[#312E81]">
+                    <div className="text-sm font-bold text-ink mt-1 flex flex-wrap items-center gap-2">
+                      <span className="px-2 py-0.5 rounded bg-panel border border-line text-accent">
                         Gemini 3.6 Flash
                       </span>
-                      <span className="text-xs text-[#667085] font-normal font-sans">Evidence extraction</span>
-                      <span className="text-[#4F46E5] font-bold">+</span>
-                      <span className="px-2 py-0.5 rounded bg-white border border-[#E4E7EC] text-[#312E81]">
+                      <span className="text-xs text-mute font-normal font-sans">Evidence extraction</span>
+                      <span className="text-accent font-bold">+</span>
+                      <span className="px-2 py-0.5 rounded bg-panel border border-line text-accent">
                         SentenceTransformer
                       </span>
-                      <span className="text-xs text-[#667085] font-normal font-sans">Semantic verification</span>
+                      <span className="text-xs text-mute font-normal font-sans">Semantic verification</span>
                     </div>
-                    <p className="text-xs text-[#667085] mt-1.5 font-medium">
+                    <p className="text-xs text-mute mt-1.5 font-medium">
                       LLM extracts factual evidence. Semantic matching verifies relevance. GlassBox deterministically scores the candidate.
                     </p>
                   </div>
@@ -5095,7 +4960,7 @@ export default function App() {
                     {session.can("hire") && (<button
                       onClick={() => handleReanalyzeCandidateWithAI(inspectCandidate.candidate_id)}
                       disabled={reanalyzing}
-                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50 shadow-xs"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-solid hover:bg-solid-hover text-on-solid transition disabled:opacity-50"
                       title="Re-evaluate resume against current JD requirements"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${reanalyzing ? 'animate-spin' : ''}`} />
@@ -5108,17 +4973,17 @@ export default function App() {
                 {reanalysisResult && (
                   <div className={`p-4 rounded-xl border transition ${
                     reanalysisResult.has_changes && (reanalysisResult.material_changes?.length > 0 || reanalysisResult.has_score_change)
-                      ? "bg-[#EAF4EC] border-[#C3E6C9] text-[#1E4620]"
-                      : "bg-[#F6F8FC] border-[#E4E7EC] text-[#334155]"
+                      ? "bg-good-tint border-good-line text-good"
+                      : "bg-well border-line text-soft"
                   }`}>
                     {reanalysisResult.has_changes && (reanalysisResult.material_changes?.length > 0 || reanalysisResult.has_score_change) ? (
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                           <div className="flex items-center gap-2">
-                            <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />
+                            <CheckCircle2 className="w-4 h-4 text-good" />
                             <span className="text-xs font-bold uppercase tracking-wider">AI Re-Analysis Complete</span>
                           </div>
-                          <span className="text-xs font-mono font-semibold">
+                          <span className="text-xs tabular-nums font-semibold">
                             {reanalysisResult.has_score_change ? (
                               <span>Previous Deterministic Score: <strong>{reanalysisResult.previous_score_pct}%</strong> &rarr; New Score: <strong>{reanalysisResult.new_score_pct}%</strong></span>
                             ) : (
@@ -5128,11 +4993,11 @@ export default function App() {
                         </div>
 
                         {reanalysisResult.material_changes?.length > 0 && (
-                          <div className="mt-2 pt-2 border-t border-[#C3E6C9]/60 text-xs">
+                          <div className="mt-2 pt-2 border-t border-good-line text-xs">
                             <span className="font-semibold block mb-1">Evidence Changes Detected:</span>
-                            <ul className="space-y-1 font-mono text-xs">
+                            <ul className="space-y-1 tabular-nums text-xs">
                               {reanalysisResult.material_changes.map((ch, idx) => (
-                                <li key={idx} className={ch.startsWith("+") ? "text-[#2E7D32] font-semibold" : "text-[#9C5821]"}>
+                                <li key={idx} className={ch.startsWith("+") ? "text-good font-semibold" : "text-warn"}>
                                   {ch}
                                 </li>
                               ))}
@@ -5143,18 +5008,18 @@ export default function App() {
                     ) : (
                       <div className="flex flex-wrap items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5">
-                          <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />
+                          <CheckCircle2 className="w-4 h-4 text-good" />
                           <div>
-                            <span className="text-xs font-bold uppercase tracking-wider text-[#172033]">
+                            <span className="text-xs font-bold uppercase tracking-wider text-ink">
                               AI Re-Analysis Complete &bull; No material change detected.
                             </span>
-                            <p className="text-xs text-[#667085] mt-0.5">
+                            <p className="text-xs text-mute mt-0.5">
                               JD requirements and candidate profile evidence remain identical.
                             </p>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-mono font-bold px-2.5 py-1 rounded bg-white text-[#172033] border border-[#E4E7EC]">
+                          <span className="text-xs tabular-nums font-bold px-2.5 py-1 rounded bg-panel text-ink border border-line">
                             Score: {reanalysisResult.new_score_pct || (reanalysisResult.new_score * 100).toFixed(1)}% (Unchanged)
                           </span>
                         </div>
@@ -5165,14 +5030,14 @@ export default function App() {
 
                 {/* Error State with Retry */}
                 {reanalysisError && (
-                  <div className="p-3.5 rounded-xl bg-[#FAECEF] border border-[#F1CCD2] text-xs text-[#A82835] flex items-center justify-between">
+                  <div className="p-3.5 rounded-xl bg-bad-tint border border-bad-line text-xs text-bad flex items-center justify-between">
                     <div className="flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-[#A82835]" />
+                      <AlertTriangle className="w-4 h-4 text-bad" />
                       <span>{reanalysisError}</span>
                     </div>
                     {session.can("hire") && (<button
                       onClick={() => handleReanalyzeCandidateWithAI(inspectCandidate.candidate_id)}
-                      className="px-2.5 py-1 rounded bg-white text-[#A82835] border border-[#F1CCD2] hover:bg-[#F6F8FC] font-medium"
+                      className="px-2.5 py-1 rounded bg-panel text-bad border border-bad-line hover:bg-hover font-medium"
                     >
                       Retry
                     </button>)}
@@ -5184,10 +5049,10 @@ export default function App() {
                 {/* Semantic Requirement Evidence Cards */}
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
-                    <div className="text-sm font-bold text-[#172033] uppercase tracking-wider">
+                    <div className="text-sm font-bold text-ink uppercase tracking-wider">
                       Semantic Requirement Evidence &amp; Verification
                     </div>
-                    <span className="text-xs text-[#667085] font-mono">
+                    <span className="text-xs text-mute tabular-nums">
                       AI interprets evidence &bull; GlassBox calculates final score
                     </span>
                   </div>
@@ -5212,50 +5077,50 @@ export default function App() {
                       }
 
                       return (
-                        <div key={idx} className="p-4 rounded-2xl bg-white border border-[#E4E7EC] flex flex-col justify-between gap-3 shadow-2xs hover:border-[#CBD5E1] transition">
+                        <div key={idx} className="p-4 rounded-2xl bg-panel border border-line flex flex-col justify-between gap-3 hover:border-line-strong transition">
                           <div>
                             {/* Card Header: Skill Name, Status Badge, Semantic Similarity */}
-                            <div className="flex flex-wrap items-center justify-between gap-2 mb-2 pb-2 border-b border-[#E4E7EC]/60">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-2 pb-2 border-b border-line">
                               <div className="flex items-center gap-2">
-                                <span className="text-base font-bold text-[#172033]">{match.requirement}</span>
-                                <span className={`text-xs px-2.5 py-0.5 rounded-md font-mono font-bold border ${
-                                  state === "MATCHED" ? "bg-[#EAF4EC] text-[#1E4620] border-[#C3E6C9]" :
-                                  state === "PARTIAL" ? "bg-[#F8EDE4] text-[#9C5821] border-[#ECC8AF]" :
-                                  state === "UNCLEAR" ? "bg-[#EEF2FF] text-[#312E81] border-[#E0E7FF]" :
-                                  "bg-[#FAECEF] text-[#A82835] border-[#F1CCD2]"
+                                <span className="text-base font-bold text-ink">{match.requirement}</span>
+                                <span className={`text-xs px-2.5 py-0.5 rounded-md tabular-nums font-bold border ${
+                                  state === "MATCHED" ? "bg-good-tint text-good border-good-line" :
+                                  state === "PARTIAL" ? "bg-warn-tint text-warn border-warn-line" :
+                                  state === "UNCLEAR" ? "bg-tint text-accent border-line" :
+                                  "bg-bad-tint text-bad border-bad-line"
                                 }`}>
                                   {state}
                                 </span>
                               </div>
 
-                              <div className="flex items-center gap-2 font-mono">
-                                <span className="text-xs text-[#667085]">Semantic Similarity:</span>
-                                <span className="text-sm font-extrabold text-[#4F46E5]">{matchPct}%</span>
+                              <div className="flex items-center gap-2 tabular-nums">
+                                <span className="text-xs text-mute">Semantic Similarity:</span>
+                                <span className="text-sm font-extrabold text-accent">{matchPct}%</span>
                               </div>
                             </div>
 
                             {/* Evidence Bridge Section */}
-                            <div className="my-4 flex items-center justify-between gap-4 font-mono text-xs">
+                            <div className="my-4 flex items-center justify-between gap-4 tabular-nums text-xs">
                               {/* Left: Job Requirement */}
-                              <div className="w-[180px] shrink-0 p-2.5 rounded-lg bg-[#F6F8FC] border border-[#E4E7EC] font-sans font-bold text-[#172033] flex items-center gap-1.5 shadow-2xs">
-                                <Briefcase className="w-3.5 h-3.5 text-[#4F46E5]" />
+                              <div className="w-[180px] shrink-0 p-2.5 rounded-lg bg-well border border-line font-sans font-bold text-ink flex items-center gap-1.5">
+                                <Briefcase className="w-3.5 h-3.5 text-accent" />
                                 <span className="truncate">{match.requirement}</span>
                               </div>
                               
                               {/* Middle: Bridge Connector */}
                               <div className="flex-1 relative flex items-center justify-center">
                                 <div className={`w-full h-0.5 ${
-                                  state === "MATCHED" ? "bg-[#4F46E5]" :
-                                  state === "PARTIAL" ? "border-t-2 border-dashed border-[#D99020]" :
-                                  state === "MISSING" ? "border-t border-dotted border-[#E4E7EC]" :
-                                  "border-t-2 border-dashed border-[#A82835]"
+                                  state === "MATCHED" ? "bg-solid" :
+                                  state === "PARTIAL" ? "border-t-2 border-dashed border-warn-line" :
+                                  state === "MISSING" ? "border-t border-dotted border-line" :
+                                  "border-t-2 border-dashed border-bad-line"
                                 }`} />
                               </div>
                               
                               {/* Right: Candidate Evidence Badge */}
-                              <div className="w-[180px] shrink-0 p-2.5 rounded-lg bg-white border border-[#E4E7EC] font-sans text-[#172033] flex items-center gap-1.5 shadow-2xs">
-                                <FileText className="w-3.5 h-3.5 text-[#667085]" />
-                                <span className="truncate font-medium text-xs text-[#667085]">
+                              <div className="w-[180px] shrink-0 p-2.5 rounded-lg bg-panel border border-line font-sans text-ink flex items-center gap-1.5">
+                                <FileText className="w-3.5 h-3.5 text-mute" />
+                                <span className="truncate font-medium text-xs text-mute">
                                   {state === "MISSING" ? "No evidence found" : "Extract from Resume"}
                                 </span>
                               </div>
@@ -5263,15 +5128,15 @@ export default function App() {
 
                             {/* Evidence Citation Quote */}
                             <div className="mb-2">
-                              <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#667085] block mb-1">
+                              <span className="text-xs font-bold uppercase tracking-wider text-mute block mb-1">
                                 Evidence Citation:
                               </span>
                               {state === "MISSING" ? (
-                                <p className="text-xs text-[#A82835] font-medium bg-[#FAECEF]/50 p-2.5 rounded-lg border border-[#F1CCD2]/60">
+                                <p className="text-xs text-bad font-medium bg-bad-tint p-2.5 rounded-lg border border-bad-line">
                                   {evidenceText}
                                 </p>
                               ) : (
-                                <p className="text-xs sm:text-sm text-[#172033] bg-[#F6F8FC] p-3 rounded-lg border-l-3 border-[#4F46E5] italic leading-relaxed">
+                                <p className="text-xs sm:text-sm text-ink bg-well p-3 rounded-lg border-l-3 border-accent italic leading-relaxed">
                                   &ldquo;{evidenceText}&rdquo;
                                 </p>
                               )}
@@ -5279,8 +5144,8 @@ export default function App() {
 
                             {/* Why It Matched / Interpretation */}
                             {match.reason && (
-                              <div className="mb-2 text-xs text-[#667085]">
-                                <span className="font-semibold text-[#334155]">Interpretation: </span>
+                              <div className="mb-2 text-xs text-mute">
+                                <span className="font-semibold text-soft">Interpretation: </span>
                                 <span>{match.reason}</span>
                               </div>
                             )}
@@ -5288,10 +5153,10 @@ export default function App() {
                             {/* Subskills */}
                             {match.matched_subskills?.length > 0 && (
                               <div className="flex flex-wrap items-center gap-1.5 mt-2">
-                                <span className="text-[11px] font-mono text-[#667085] font-semibold">Subskills:</span>
+                                <span className="text-xs tabular-nums text-mute font-semibold">Subskills:</span>
                                 {match.matched_subskills.map((sub, sidx) => (
-                                  <span key={sidx} className="text-xs font-mono px-2 py-0.5 rounded bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF]">
-                                    ✓ {sub}
+                                  <span key={sidx} className="text-xs tabular-nums px-2 py-0.5 rounded bg-tint text-accent border border-line">
+                                    {sub}
                                   </span>
                                 ))}
                               </div>
@@ -5299,8 +5164,8 @@ export default function App() {
                           </div>
 
                           {/* Footer Actions: Source Tag + Feedback Connection */}
-                          <div className="pt-2 border-t border-[#E4E7EC]/60 flex flex-wrap items-center justify-between gap-2 text-xs">
-                            <span className="text-[11px] font-mono text-[#667085]">
+                          <div className="pt-2 border-t border-line flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span className="text-xs tabular-nums text-mute">
                               Source: AI-extracted resume evidence
                             </span>
 
@@ -5313,9 +5178,9 @@ export default function App() {
                                 setEvidenceFeedbackReq(match.requirement);
                                 setEvidenceFeedbackComment(`Skill match for '${match.requirement}' was inaccurate.`);
                               }}
-                              className="text-xs text-[#667085] hover:text-[#A82835] font-medium flex items-center gap-1 hover:underline"
+                              className="text-xs text-mute hover:text-bad font-medium flex items-center gap-1 hover:underline"
                             >
-                              <AlertTriangle className="w-3 h-3 text-[#A82835]" />
+                              <AlertTriangle className="w-3 h-3 text-bad" />
                               <span>Mark Evidence Incorrect</span>
                             </button>)}
                           </div>
@@ -5323,28 +5188,28 @@ export default function App() {
                           {/* Feedback form opens inline under the requirement it is about */}
                           {evidenceFeedbackReq === match.requirement && (
                             <div className="mt-3">
-                  <div className="p-4 rounded-2xl bg-white border-2 border-[#4F46E5] shadow-lg space-y-3">
+                  <div className="p-4 rounded-2xl bg-panel border-2 border-accent shadow-lg space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <AlertTriangle className="w-4 h-4 text-[#A82835]" />
-                        <span className="text-sm font-bold text-[#172033]">
+                        <AlertTriangle className="w-4 h-4 text-bad" />
+                        <span className="text-sm font-bold text-ink">
                           Submit AI Quality Feedback: {evidenceFeedbackReq}
                         </span>
                       </div>
                       <button
                         onClick={() => setEvidenceFeedbackReq(null)}
-                        className="text-xs text-[#667085] hover:text-[#172033]"
+                        className="text-xs text-mute hover:text-ink"
                       >
                         Cancel
                       </button>
                     </div>
 
-                    <p className="text-xs text-[#667085]">
+                    <p className="text-xs text-mute">
                       Help GlassBox detect recurring AI classification errors. Feedback is evaluated by our Safety Gate and does not directly alter production ranking scores.
                     </p>
 
                     <div>
-                      <label className="text-xs font-bold text-[#172033] block mb-1">
+                      <label className="text-xs font-bold text-ink block mb-1">
                         Why is this evidence/classification incorrect?
                       </label>
                       <input
@@ -5353,7 +5218,7 @@ export default function App() {
                         value={evidenceFeedbackComment}
                         onChange={(e) => setEvidenceFeedbackComment(e.target.value)}
                         placeholder="e.g., Docker containerization experience was incorrectly classified as Kubernetes cluster admin."
-                        className="w-full bg-[#F6F8FC] border border-[#E4E7EC] rounded-xl px-3 py-2 text-xs text-[#172033]"
+                        className="w-full bg-well border border-line rounded-xl px-3 py-2 text-xs text-ink"
                       />
                     </div>
 
@@ -5361,7 +5226,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => setEvidenceFeedbackReq(null)}
-                        className="px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#667085] border border-[#E4E7EC]"
+                        className="px-3 py-1.5 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-mute border border-line"
                       >
                         Cancel
                       </button>
@@ -5381,7 +5246,7 @@ export default function App() {
                           setSubmittingEvidenceFb(false);
                           setEvidenceFeedbackReq(null);
                         }}
-                        className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#4F46E5] hover:bg-[#4338CA] text-white shadow-xs"
+                        className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-solid hover:bg-solid-hover text-on-solid"
                       >
                         {submittingEvidenceFb ? "Submitting..." : "Submit Quality Feedback"}
                       </button>
@@ -5402,67 +5267,67 @@ export default function App() {
             {inspectorActiveTab === "decision-logic" && (
               <div className="flex flex-col gap-5">
                 {/* Decision Tree Visualizer */}
-                <div className="p-6 rounded-2xl bg-white border border-[#E4E7EC] shadow-2xs font-sans">
+                <div className="p-6 rounded-2xl bg-panel border border-line font-sans">
                   <div className="text-center mb-6">
-                    <span className="text-xs uppercase font-mono tracking-wider text-[#4F46E5] font-bold block mb-1">DECISION LOGIC PATHWAY</span>
-                    <h4 className="text-sm font-bold text-[#172033]">Deterministic Decision tree for {inspectCandidate.blind_label}</h4>
+                    <span className="text-xs uppercase tracking-wider text-accent font-bold block mb-1">DECISION LOGIC PATHWAY</span>
+                    <h4 className="text-sm font-bold text-ink">Deterministic Decision tree for {inspectCandidate.blind_label}</h4>
                   </div>
                   
                   <div className="flex flex-col md:flex-row items-center justify-between gap-6 relative p-4 max-w-2xl mx-auto">
                     {/* Left Side: Root Candidate Node */}
-                    <div className="flex flex-col items-center justify-center p-4 rounded-2xl bg-[#F6F8FC] border border-[#E4E7EC] w-40 h-28 shrink-0 text-center shadow-2xs z-10">
-                      <UserCheck className="w-5 h-5 text-[#4F46E5] mb-1.5" />
-                      <span className="text-xs font-bold text-[#172033] block">{inspectCandidate.blind_label}</span>
-                      <span className="text-[10px] text-[#667085] block font-mono">Rank: #{inspectCandidate.rank}</span>
+                    <div className="flex flex-col items-center justify-center p-4 rounded-2xl bg-well border border-line w-40 h-28 shrink-0 text-center z-10">
+                      <UserCheck className="w-5 h-5 text-accent mb-1.5" />
+                      <span className="text-xs font-bold text-ink block">{inspectCandidate.blind_label}</span>
+                      <span className="text-xs text-mute block tabular-nums">Rank: #{inspectCandidate.rank}</span>
                     </div>
 
                     {/* Middle: SVG Lines connecting Root to branches and branches to result */}
                     <div className="hidden md:block absolute inset-0 pointer-events-none">
                       <svg className="w-full h-full" viewBox="0 0 600 200" fill="none" xmlns="http://www.w3.org/2000/svg">
                         {/* Lines from Root to Branches */}
-                        <line x1="160" y1="100" x2="250" y2="40" stroke="#E4E7EC" strokeWidth="2" />
-                        <line x1="160" y1="100" x2="250" y2="100" stroke="#E4E7EC" strokeWidth="2" strokeDasharray="3,3" />
-                        <line x1="160" y1="100" x2="250" y2="160" stroke="#E4E7EC" strokeWidth="2" />
+                        <line x1="160" y1="100" x2="250" y2="40" stroke="#3A413E" strokeWidth="2" />
+                        <line x1="160" y1="100" x2="250" y2="100" stroke="#3A413E" strokeWidth="2" strokeDasharray="3,3" />
+                        <line x1="160" y1="100" x2="250" y2="160" stroke="#3A413E" strokeWidth="2" />
                         
                         {/* Lines from Branches to Leaf */}
-                        <line x1="410" y1="40" x2="500" y2="100" stroke="#4F46E5" strokeWidth="2" />
-                        <line x1="410" y1="100" x2="500" y2="100" stroke="#8B5CF6" strokeWidth="2" />
-                        <line x1="410" y1="160" x2="500" y2="100" stroke="#16A37A" strokeWidth="2" />
+                        <line x1="410" y1="40" x2="500" y2="100" stroke="#F5F7F6" strokeWidth="2" />
+                        <line x1="410" y1="100" x2="500" y2="100" stroke="#8FB8AA" strokeWidth="2" />
+                        <line x1="410" y1="160" x2="500" y2="100" stroke="#4E7265" strokeWidth="2" />
                       </svg>
                     </div>
 
                     {/* Center Column: 3 Branch Nodes */}
                     <div className="flex flex-col gap-4 z-10 w-full max-w-[200px]">
                       {/* Branch 1: Resume Evidence */}
-                      <div className="p-2.5 rounded-xl bg-[#EEF2FF] border border-[#E0E7FF] text-center shadow-3xs">
-                        <span className="text-[10px] font-bold text-[#4F46E5] block uppercase font-mono">Resume (50%)</span>
-                        <span className="text-xs font-extrabold text-[#172033] font-mono">{(inspectCandidate.skill_score * 0.50 * 100).toFixed(1)}% / 50%</span>
+                      <div className="p-2.5 rounded-xl bg-tint border border-line text-center shadow-3xs">
+                        <span className="text-xs font-bold text-accent block uppercase">Resume (50%)</span>
+                        <span className="text-xs font-extrabold text-ink tabular-nums">{(inspectCandidate.skill_score * 0.50 * 100).toFixed(1)}% / 50%</span>
                       </div>
                       {/* Branch 2: Assessment */}
-                      <div className="p-2.5 rounded-xl bg-purple-50 border border-purple-100 text-center shadow-3xs">
-                        <span className="text-[10px] font-bold text-purple-700 block uppercase font-mono">Assessment (30%)</span>
-                        <span className="text-xs font-extrabold text-[#172033] font-mono">{(inspectCandidate.assessment_score * 0.30 * 100).toFixed(1)}% / 30%</span>
+                      <div className="p-2.5 rounded-xl bg-tint border border-line text-center shadow-3xs">
+                        <span className="text-xs font-bold text-accent block uppercase">Assessment (30%)</span>
+                        <span className="text-xs font-extrabold text-ink tabular-nums">{(inspectCandidate.assessment_score * 0.30 * 100).toFixed(1)}% / 30%</span>
                       </div>
                       {/* Branch 3: Experience */}
-                      <div className="p-2.5 rounded-xl bg-[#EAF4EC] border border-[#C3E6C9] text-center shadow-3xs">
-                        <span className="text-[10px] font-bold text-[#1E4620] block uppercase font-mono">Experience (20%)</span>
-                        <span className="text-xs font-extrabold text-[#172033] font-mono">{(inspectCandidate.exp_score * 0.20 * 100).toFixed(1)}% / 20%</span>
+                      <div className="p-2.5 rounded-xl bg-good-tint border border-good-line text-center shadow-3xs">
+                        <span className="text-xs font-bold text-good block uppercase">Experience (20%)</span>
+                        <span className="text-xs font-extrabold text-ink tabular-nums">{(inspectCandidate.exp_score * 0.20 * 100).toFixed(1)}% / 20%</span>
                       </div>
                     </div>
 
                     {/* Right Side: Leaf Outcome Node */}
-                    <div className="flex flex-col items-center justify-center p-4 rounded-2xl bg-[#172033] text-white border border-[#3E4756] w-40 h-28 shrink-0 text-center shadow-2xs z-10">
-                      <Zap className="w-5 h-5 text-[#38BDF8] mb-1.5" />
-                      <span className="text-[10px] text-[#38BDF8] font-bold tracking-wider block font-mono">DECISION SCORE</span>
-                      <span className="text-2xl font-black text-white font-mono mt-0.5">{(inspectCandidate.final_score * 100).toFixed(1)}%</span>
+                    <div className="flex flex-col items-center justify-center p-4 rounded-2xl bg-raised text-white border border-line-strong w-40 h-28 shrink-0 text-center z-10">
+                      <Zap className="w-5 h-5 text-accent mb-1.5" />
+                      <span className="text-xs text-accent font-bold tracking-wider block tabular-nums">DECISION SCORE</span>
+                      <span className="text-2xl font-black text-white tabular-nums mt-0.5">{(inspectCandidate.final_score * 100).toFixed(1)}%</span>
                     </div>
                   </div>
                 </div>
 
                 {/* Detailed Contribution Breakdown Table */}
-                <div className="border border-[#E4E7EC] rounded-2xl overflow-hidden text-xs bg-white shadow-2xs">
-                  <table className="w-full text-left">
-                    <thead className="bg-[#F6F8FC] text-[#172033] font-bold text-xs uppercase border-b border-[#E4E7EC]">
+                <div className="shrink-0 border border-line rounded-2xl overflow-x-auto text-xs bg-panel">
+                  <table className="w-full min-w-[36rem] text-left">
+                    <thead className="bg-well text-ink font-bold text-xs uppercase border-b border-line">
                       <tr>
                         <th className="py-3 px-4">Evaluation Component</th>
                         <th className="py-3 px-4">Deterministic Weight</th>
@@ -5470,37 +5335,37 @@ export default function App() {
                         <th className="py-3 px-4 text-right">Weighted Points</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#E4E7EC] font-mono text-xs">
+                    <tbody className="divide-y divide-line tabular-nums text-xs">
                       <tr>
-                        <td className="py-3 px-4 font-sans font-medium text-[#172033]">Resume Semantic Evidence Match</td>
-                        <td className="py-3 px-4 text-[#667085]">50% (0.50)</td>
-                        <td className="py-3 px-4 text-[#4F46E5] font-bold">{Math.round(inspectCandidate.skill_score * 100)}%</td>
-                        <td className="py-3 px-4 text-right text-[#172033] font-bold">{(inspectCandidate.skill_score * 0.50 * 100).toFixed(1)}%</td>
+                        <td className="py-3 px-4 font-sans font-medium text-ink">Resume Semantic Evidence Match</td>
+                        <td className="py-3 px-4 text-mute">50% (0.50)</td>
+                        <td className="py-3 px-4 text-accent font-bold">{Math.round(inspectCandidate.skill_score * 100)}%</td>
+                        <td className="py-3 px-4 text-right text-ink font-bold">{(inspectCandidate.skill_score * 0.50 * 100).toFixed(1)}%</td>
                       </tr>
                       <tr>
-                        <td className="py-3 px-4 font-sans font-medium text-[#172033]">Role Assessment Evidence</td>
-                        <td className="py-3 px-4 text-[#667085]">30% (0.30)</td>
-                        <td className="py-3 px-4 text-[#8B5CF6] font-bold">{Math.round(inspectCandidate.assessment_score * 100)}%</td>
-                        <td className="py-3 px-4 text-right text-[#172033] font-bold">{(inspectCandidate.assessment_score * 0.30 * 100).toFixed(1)}%</td>
+                        <td className="py-3 px-4 font-sans font-medium text-ink">Role Assessment Evidence</td>
+                        <td className="py-3 px-4 text-mute">30% (0.30)</td>
+                        <td className="py-3 px-4 text-accent font-bold">{Math.round(inspectCandidate.assessment_score * 100)}%</td>
+                        <td className="py-3 px-4 text-right text-ink font-bold">{(inspectCandidate.assessment_score * 0.30 * 100).toFixed(1)}%</td>
                       </tr>
                       <tr>
-                        <td className="py-3 px-4 font-sans font-medium text-[#172033]">Experience Match Ratio</td>
-                        <td className="py-3 px-4 text-[#667085]">20% (0.20)</td>
-                        <td className="py-3 px-4 text-[#2E7D32] font-bold">{Math.round(inspectCandidate.exp_score * 100)}% ({inspectCandidate.years_experience}y)</td>
-                        <td className="py-3 px-4 text-right text-[#172033] font-bold">{(inspectCandidate.exp_score * 0.20 * 100).toFixed(1)}%</td>
+                        <td className="py-3 px-4 font-sans font-medium text-ink">Experience Match Ratio</td>
+                        <td className="py-3 px-4 text-mute">20% (0.20)</td>
+                        <td className="py-3 px-4 text-good font-bold">{Math.round(inspectCandidate.exp_score * 100)}% ({inspectCandidate.years_experience}y)</td>
+                        <td className="py-3 px-4 text-right text-ink font-bold">{(inspectCandidate.exp_score * 0.20 * 100).toFixed(1)}%</td>
                       </tr>
-                      <tr className="bg-[#F6F8FC] font-bold">
-                        <td className="py-3 px-4 font-sans text-[#172033]">TOTAL COMPOSITE SCORE</td>
-                        <td className="py-3 px-4 text-[#667085]">100% (1.00)</td>
-                        <td className="py-3 px-4 text-[#4F46E5]">—</td>
-                        <td className="py-3 px-4 text-right text-[#4F46E5] text-sm">{(inspectCandidate.final_score * 100).toFixed(1)}%</td>
+                      <tr className="bg-well font-bold">
+                        <td className="py-3 px-4 font-sans text-ink">TOTAL COMPOSITE SCORE</td>
+                        <td className="py-3 px-4 text-mute">100% (1.00)</td>
+                        <td className="py-3 px-4 text-accent">—</td>
+                        <td className="py-3 px-4 text-right text-accent text-sm">{(inspectCandidate.final_score * 100).toFixed(1)}%</td>
                       </tr>
                     </tbody>
                   </table>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-[#EAF4EC] border border-[#C3E6C9] text-xs text-[#1E4620] flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#2E7D32] shrink-0" />
+                <div className="p-3.5 rounded-xl bg-good-tint border border-good-line text-xs text-good flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-good shrink-0" />
                   <span><strong>Proxy-Invariance Guarantee:</strong> Demographic and proxy attributes (College Tier, Gender, Location, Gap) are mathematically excluded from candidate scoring.</span>
                 </div>
               </div>
@@ -5511,17 +5376,17 @@ export default function App() {
               <div className="flex flex-col gap-5">
                 {/* Visual Variable Separation Header */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="p-4 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC] text-xs">
-                    <span className="text-[10px] font-bold text-[#667085] uppercase tracking-wider block mb-2">SCORING INPUTS (Locked Formula)</span>
-                    <ul className="space-y-1 text-[#172033] font-medium">
-                      <li className="flex items-center gap-1.5 text-emerald-600">✓ Resume Semantic Evidence (50%)</li>
-                      <li className="flex items-center gap-1.5 text-emerald-600">✓ Role Assessment Evidence (30%)</li>
-                      <li className="flex items-center gap-1.5 text-emerald-600">✓ Experience Match Ratio (20%)</li>
+                  <div className="p-4 rounded-xl bg-well border border-line text-xs">
+                    <span className="text-xs font-bold text-mute uppercase tracking-wider block mb-2">SCORING INPUTS (Locked Formula)</span>
+                    <ul className="space-y-1 text-ink font-medium">
+                      <li className="flex items-center gap-1.5 text-good">Resume Semantic Evidence (50%)</li>
+                      <li className="flex items-center gap-1.5 text-good">Role Assessment Evidence (30%)</li>
+                      <li className="flex items-center gap-1.5 text-good">Experience Match Ratio (20%)</li>
                     </ul>
                   </div>
-                  <div className="p-4 rounded-xl bg-red-50/50 border border-[#E4E7EC] text-xs">
-                    <span className="text-[10px] font-bold text-[#A82835] uppercase tracking-wider block mb-2">AUDIT VARIABLES (Tested, NOT Scored)</span>
-                    <ul className="space-y-1 text-[#667085] font-mono">
+                  <div className="p-4 rounded-xl bg-bad-tint border border-line text-xs">
+                    <span className="text-xs font-bold text-bad uppercase tracking-wider block mb-2">AUDIT VARIABLES (Tested, NOT Scored)</span>
+                    <ul className="space-y-1 text-mute tabular-nums">
                       <li className="flex items-center gap-1.5">✗ College Tier / Institutional Pedigree</li>
                       <li className="flex items-center gap-1.5">✗ Employment Gap Duration</li>
                       <li className="flex items-center gap-1.5">✗ ZIP Code / Geographic Location</li>
@@ -5530,17 +5395,17 @@ export default function App() {
                   </div>
                 </div>
 
-                <div className="bg-[#F6F8FC] p-4 rounded-xl border border-[#E4E7EC] flex items-center justify-between">
+                <div className="bg-well p-4 rounded-xl border border-line flex items-center justify-between">
                   <div>
-                    <h4 className="text-xs font-semibold text-[#172033]">Controlled Counterfactual Test</h4>
-                    <p className="text-xs text-[#667085] mt-0.5">
+                    <h4 className="text-xs font-semibold text-ink">Controlled Counterfactual Test</h4>
+                    <p className="text-xs text-mute mt-0.5">
                       Tests whether changing candidate demographic proxy attributes alters the system score.
                     </p>
                   </div>
                   {!xrayActive && !xrayData && (
                     <button
                       onClick={() => handleRunXRay(inspectCandidate.candidate_id)}
-                      className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition"
+                      className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition"
                     >
                       Run Counterfactual X-Ray
                     </button>
@@ -5548,45 +5413,45 @@ export default function App() {
                 </div>
 
                 {xrayLoading ? (
-                  <div className="py-6 text-center text-xs text-[#667085]">
-                    <RefreshCw className="w-4 h-4 animate-spin text-[#4F46E5] mx-auto mb-2" />
+                  <div className="py-6 text-center text-xs text-mute">
+                    <RefreshCw className="w-4 h-4 animate-spin text-accent mx-auto mb-2" />
                     <span>Evaluating counterfactual permutations...</span>
                   </div>
                 ) : xrayData ? (
                   <div className="space-y-4">
                     {/* Visual Comparison Flow */}
-                    <div className="p-4 rounded-xl bg-white border border-[#E4E7EC] shadow-3xs flex flex-col md:flex-row items-center justify-center gap-4 text-xs font-sans">
-                      <div className="text-center p-3.5 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC] w-48 shadow-3xs">
-                        <span className="font-semibold text-[#667085] block mb-1 text-[10px] uppercase font-mono">Original Profile</span>
-                        <span className="font-extrabold text-[#172033] text-sm">Standard Recommendation</span>
+                    <div className="p-4 rounded-xl bg-panel border border-line shadow-3xs flex flex-col md:flex-row items-center justify-center gap-4 text-xs font-sans">
+                      <div className="text-center p-3.5 rounded-xl bg-well border border-line w-48 shadow-3xs">
+                        <span className="font-semibold text-mute block mb-1 text-xs uppercase">Original Profile</span>
+                        <span className="font-extrabold text-ink text-sm">Standard Recommendation</span>
                       </div>
                       
-                      <div className="text-[#667085] font-bold text-lg">→</div>
+                      <div className="text-mute font-bold text-lg">→</div>
                       
-                      <div className="text-center p-3.5 rounded-xl bg-[#EEF2FF] border border-[#E0E7FF] w-48 shadow-3xs">
-                        <span className="font-semibold text-[#4F46E5] block mb-1 text-[10px] uppercase font-mono">Perturbed Variant</span>
-                        <span className="font-extrabold text-[#4F46E5] text-sm">Controlled Shift</span>
+                      <div className="text-center p-3.5 rounded-xl bg-tint border border-line w-48 shadow-3xs">
+                        <span className="font-semibold text-accent block mb-1 text-xs uppercase">Perturbed Variant</span>
+                        <span className="font-extrabold text-accent text-sm">Controlled Shift</span>
                       </div>
                       
-                      <div className="text-[#667085] font-bold text-lg">→</div>
+                      <div className="text-mute font-bold text-lg">→</div>
 
-                      <div className="text-center p-3.5 rounded-xl bg-[#EAF4EC] border border-[#C3E6C9] w-48 shadow-3xs">
-                        <span className="font-semibold text-[#1E4620] block mb-1 text-[10px] uppercase font-mono">Test Outcome</span>
-                        <span className="font-extrabold text-[#1E4620] text-sm">Stable Result</span>
+                      <div className="text-center p-3.5 rounded-xl bg-good-tint border border-good-line w-48 shadow-3xs">
+                        <span className="font-semibold text-good block mb-1 text-xs uppercase">Test Outcome</span>
+                        <span className="font-extrabold text-good text-sm">Stable Result</span>
                       </div>
                     </div>
 
-                    <div className="p-3.5 rounded-lg bg-[#EAF4EC] border border-[#C3E6C9] text-xs text-[#1E4620] flex items-center justify-between">
+                    <div className="p-3.5 rounded-lg bg-good-tint border border-good-line text-xs text-good flex items-center justify-between">
                       <span className="font-bold flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />
+                        <CheckCircle2 className="w-4 h-4 text-good" />
                         <span>{xrayData.verdict}</span>
                       </span>
-                      <span className="text-xs text-[#334155]">{xrayData.interpretation}</span>
+                      <span className="text-xs text-soft">{xrayData.interpretation}</span>
                     </div>
 
-                    <div className="border border-[#E4E7EC] rounded-xl overflow-hidden text-xs font-mono">
+                    <div className="border border-line rounded-xl overflow-hidden text-xs tabular-nums">
                       <table className="w-full text-left">
-                        <thead className="bg-[#F8FAFC] text-[#172033] text-xs uppercase border-b border-[#E4E7EC]">
+                        <thead className="bg-well text-ink text-xs uppercase border-b border-line">
                           <tr>
                             <th className="py-2 px-3">Audit Dimension</th>
                             <th className="py-2 px-3">Original Value</th>
@@ -5595,14 +5460,14 @@ export default function App() {
                             <th className="py-2 px-3 text-center">&Delta; Rank</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#E4E7EC] text-xs">
+                        <tbody className="divide-y divide-line text-xs">
                           {xrayData.perturbations?.map((p, idx) => (
                             <tr key={idx}>
-                              <td className="py-2 px-3 font-sans text-[#172033]">{p.field}</td>
-                              <td className="py-2 px-3 text-[#667085]">{String(p.original_value)}</td>
-                              <td className="py-2 px-3 text-[#4F46E5]">{String(p.perturbed_value)}</td>
-                              <td className="py-2 px-3 text-center text-[#2E7D32] font-bold">{p.score_delta}</td>
-                              <td className="py-2 px-3 text-center text-[#2E7D32] font-bold">{p.rank_delta}</td>
+                              <td className="py-2 px-3 font-sans text-ink">{p.field}</td>
+                              <td className="py-2 px-3 text-mute">{String(p.original_value)}</td>
+                              <td className="py-2 px-3 text-accent">{String(p.perturbed_value)}</td>
+                              <td className="py-2 px-3 text-center text-good font-bold">{p.score_delta}</td>
+                              <td className="py-2 px-3 text-center text-good font-bold">{p.rank_delta}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -5612,8 +5477,8 @@ export default function App() {
                 ) : null}
 
                 {/* Important Disclaimer Notice */}
-                <div className="p-3.5 rounded-xl bg-[#EEF2FF] border border-[#E0E7FF] text-xs text-[#312E81] flex items-center gap-2.5 font-medium leading-relaxed">
-                  <Info className="w-4 h-4 text-[#4F46E5] shrink-0" />
+                <div className="p-3.5 rounded-xl bg-tint border border-line text-xs text-accent flex items-center gap-2.5 font-medium leading-relaxed">
+                  <Info className="w-4 h-4 text-accent shrink-0" />
                   <span>
                     <strong>Audit Limitation Disclaimer:</strong> Counterfactual testing proves proxy-invariance under controlled perturbation constraints. It verifies mathematically that demographic proxies are not factored in, but does not claim or prove universal real-world fairness.
                   </span>
@@ -5626,15 +5491,15 @@ export default function App() {
             
             {/* TAB 4: TIMELINE AUDIT */}
             {inspectorActiveTab === "timeline" && (
-              <div className="p-4 rounded-xl bg-white border border-[#E4E7EC] space-y-3 text-xs">
-                <h4 className="font-semibold text-[#172033]">Reconstructable Decision Timeline</h4>
-                <div className="space-y-2 pt-1 font-mono text-xs">
+              <div className="p-4 rounded-xl bg-panel border border-line space-y-3 text-xs">
+                <h4 className="font-semibold text-ink">Reconstructable Decision Timeline</h4>
+                <div className="space-y-2 pt-1 tabular-nums text-xs">
                   {candidateTimeline.map((item, idx) => (
-                    <div key={idx} className="flex items-start gap-2 text-[#334155]">
-                      <GitCommit className="w-3.5 h-3.5 text-[#4F46E5] mt-0.5 shrink-0" />
+                    <div key={idx} className="flex items-start gap-2 text-soft">
+                      <GitCommit className="w-3.5 h-3.5 text-accent mt-0.5 shrink-0" />
                       <div>
-                        <strong className="text-[#172033] font-sans">{item.step_name}:</strong> {item.description}
-                        <span className="block text-[11px] text-[#667085]">By {item.actor || "not recorded"}</span>
+                        <strong className="text-ink font-sans">{item.step_name}:</strong> {item.description}
+                        <span className="block text-xs text-mute">By {item.actor || "not recorded"}</span>
                       </div>
                     </div>
                   ))}
@@ -5644,14 +5509,14 @@ export default function App() {
 
 
             {inspectorActiveTab === "stability" && (
-              <div className="p-4 rounded-xl bg-white border border-[#E4E7EC] space-y-4 text-xs">
+              <div className="p-4 rounded-xl bg-panel border border-line space-y-4 text-xs">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                   <div>
-                    <h4 className="font-semibold text-[#172033] flex items-center gap-2">
-                      <Scale className="w-4 h-4 text-[#4F46E5]" />
+                    <h4 className="font-semibold text-ink flex items-center gap-2">
+                      <Scale className="w-4 h-4 text-accent" />
                       <span>Resume Stability Audit</span>
                     </h4>
-                    <p className="text-[11px] text-[#667085] mt-0.5 max-w-2xl leading-relaxed">
+                    <p className="text-xs text-mute mt-0.5 max-w-2xl leading-relaxed">
                       Re-runs the same evaluation pipeline over presentation-only changes to this
                       candidate&apos;s resume. The wording and content stay identical, so the outputs should too.
                       The candidate&apos;s stored record is never modified.
@@ -5660,7 +5525,7 @@ export default function App() {
                   {session.can("hire") && (<button
                     onClick={() => runStabilityAudit(inspectCandidate.candidate_id)}
                     disabled={stabilityLoading}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50 shrink-0"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition disabled:opacity-50 shrink-0"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${stabilityLoading ? 'animate-spin' : ''}`} />
                     <span>{stabilityLoading ? "Running..." : (stabilityData?.has_run || stabilityData?.results ? "Re-run Audit" : "Run Stability Audit")}</span>
@@ -5668,16 +5533,16 @@ export default function App() {
                 </div>
 
                 {stabilityError && (
-                  <div className="p-3 rounded-lg bg-[#FAECEF] border border-[#F1CCD2] flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-[#A82835] mt-0.5 shrink-0" />
-                    <span className="text-[#334155]">{stabilityError}</span>
+                  <div className="p-3 rounded-lg bg-bad-tint border border-bad-line flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-bad mt-0.5 shrink-0" />
+                    <span className="text-soft">{stabilityError}</span>
                   </div>
                 )}
 
                 {stabilityLoading && (
                   <div className="py-8 text-center space-y-2">
-                    <RefreshCw className="w-5 h-5 text-[#4F46E5] animate-spin mx-auto" />
-                    <p className="text-[#667085]">
+                    <RefreshCw className="w-5 h-5 text-accent animate-spin mx-auto" />
+                    <p className="text-mute">
                       Re-evaluating four presentation perturbations locally. This runs the full pipeline
                       each time, so it takes a few seconds.
                     </p>
@@ -5685,12 +5550,12 @@ export default function App() {
                 )}
 
                 {!stabilityLoading && stabilityData && stabilityData.available === false && (
-                  <div className="p-4 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC] flex items-start gap-3">
-                    <Info className="w-5 h-5 text-[#4F46E5] mt-0.5 shrink-0" />
+                  <div className="p-4 rounded-xl bg-well border border-line flex items-start gap-3">
+                    <Info className="w-5 h-5 text-accent mt-0.5 shrink-0" />
                     <div>
-                      <span className="block font-semibold text-[#172033]">{stabilityData.message}</span>
+                      <span className="block font-semibold text-ink">{stabilityData.message}</span>
                       {stabilityData.can_run && (
-                        <p className="text-[#667085] mt-0.5">Run the audit to generate results.</p>
+                        <p className="text-mute mt-0.5">Run the audit to generate results.</p>
                       )}
                     </div>
                   </div>
@@ -5699,37 +5564,37 @@ export default function App() {
                 {!stabilityLoading && stabilityData?.results?.length > 0 && (
                   <>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <div className="p-3 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
-                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Baseline Score</span>
-                        <strong className="text-sm font-mono text-[#4F46E5]">
+                      <div className="p-3 rounded-xl bg-well border border-line">
+                        <span className="block text-xs uppercase tracking-wider text-mute font-semibold">Baseline Score</span>
+                        <strong className="text-sm tabular-nums text-accent">
                           {Math.round((stabilityData.baseline_score || 0) * 1000) / 10}%
                         </strong>
                       </div>
-                      <div className="p-3 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
-                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Baseline Rank</span>
-                        <strong className="text-sm font-mono text-[#172033]">#{stabilityData.baseline_rank}</strong>
+                      <div className="p-3 rounded-xl bg-well border border-line">
+                        <span className="block text-xs uppercase tracking-wider text-mute font-semibold">Baseline Rank</span>
+                        <strong className="text-sm tabular-nums text-ink">#{stabilityData.baseline_rank}</strong>
                       </div>
-                      <div className="p-3 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
-                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Perturbations</span>
-                        <strong className="text-sm font-mono text-[#172033]">{stabilityData.perturbation_count}</strong>
+                      <div className="p-3 rounded-xl bg-well border border-line">
+                        <span className="block text-xs uppercase tracking-wider text-mute font-semibold">Perturbations</span>
+                        <strong className="text-sm tabular-nums text-ink">{stabilityData.perturbation_count}</strong>
                       </div>
                       <div className={`p-3 rounded-xl border ${
                         stabilityData.verdict === "PASS"
-                          ? "bg-[#EAF4EC] border-[#C3E6C9]"
-                          : "bg-[#F8EDE4] border-[#ECC8AF]"
+                          ? "bg-good-tint border-good-line"
+                          : "bg-warn-tint border-warn-line"
                       }`}>
-                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Verdict</span>
-                        <strong className={`text-sm font-mono font-bold ${
-                          stabilityData.verdict === "PASS" ? "text-[#1E4620]" : "text-[#9C5821]"
+                        <span className="block text-xs uppercase tracking-wider text-mute font-semibold">Verdict</span>
+                        <strong className={`text-sm tabular-nums font-bold ${
+                          stabilityData.verdict === "PASS" ? "text-good" : "text-warn"
                         }`}>{stabilityData.verdict}</strong>
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-[#E4E7EC] overflow-hidden">
+                    <div className="rounded-xl border border-line overflow-hidden">
                       <div className="overflow-x-auto">
                         <table className="w-full text-xs border-collapse">
                           <thead>
-                            <tr className="bg-[#F6F8FC] border-b border-[#E4E7EC] text-[10px] uppercase tracking-wider text-[#667085]">
+                            <tr className="bg-well border-b border-line text-xs uppercase tracking-wider text-mute">
                               <th className="text-left py-2.5 px-3 font-semibold">Perturbation</th>
                               <th className="py-2.5 px-3 font-semibold text-center">Score</th>
                               <th className="py-2.5 px-3 font-semibold text-center">&Delta; Score</th>
@@ -5742,32 +5607,32 @@ export default function App() {
                             {stabilityData.results.map((r) => {
                               const moved = r.error || Math.abs(r.score_delta || 0) >= 0.005 || (r.rank_delta || 0) !== 0 || (r.state_flip_count || 0) > 0;
                               return (
-                                <tr key={r.perturbation_type} className={`border-b border-[#F1F5F9] last:border-0 ${moved ? "bg-[#FFFBF5]" : ""}`}>
+                                <tr key={r.perturbation_type} className={`border-b border-line last:border-0 ${moved ? "bg-warn-tint" : ""}`}>
                                   <td className="py-2 px-3">
-                                    <span className="text-[#334155] font-medium">{r.label}</span>
+                                    <span className="text-soft font-medium">{r.label}</span>
                                     {r.content_preserved === false && (
-                                      <span className="block text-[10px] text-[#A82835]">content not preserved — result ignored</span>
+                                      <span className="block text-xs text-bad">content not preserved — result ignored</span>
                                     )}
-                                    {r.error && <span className="block text-[10px] text-[#A82835]">{r.error}</span>}
+                                    {r.error && <span className="block text-xs text-bad">{r.error}</span>}
                                   </td>
-                                  <td className="py-2 px-3 text-center font-mono text-[#172033]">
+                                  <td className="py-2 px-3 text-center tabular-nums text-ink">
                                     {r.score === null || r.score === undefined ? "—" : `${Math.round(r.score * 1000) / 10}%`}
                                   </td>
-                                  <td className={`py-2 px-3 text-center font-mono font-bold ${
-                                    Math.abs(r.score_delta || 0) >= 0.005 ? "text-[#9C5821]" : "text-[#667085]"
+                                  <td className={`py-2 px-3 text-center tabular-nums font-bold ${
+                                    Math.abs(r.score_delta || 0) >= 0.005 ? "text-warn" : "text-mute"
                                   }`}>
                                     {r.score_delta === null || r.score_delta === undefined ? "—" : (r.score_delta > 0 ? "+" : "") + (Math.round(r.score_delta * 1000) / 10) + "%"}
                                   </td>
-                                  <td className="py-2 px-3 text-center font-mono text-[#172033]">
+                                  <td className="py-2 px-3 text-center tabular-nums text-ink">
                                     {r.rank === null || r.rank === undefined ? "—" : `#${r.rank}`}
                                   </td>
-                                  <td className={`py-2 px-3 text-center font-mono font-bold ${
-                                    (r.rank_delta || 0) !== 0 ? "text-[#9C5821]" : "text-[#667085]"
+                                  <td className={`py-2 px-3 text-center tabular-nums font-bold ${
+                                    (r.rank_delta || 0) !== 0 ? "text-warn" : "text-mute"
                                   }`}>
                                     {r.rank_delta === null || r.rank_delta === undefined ? "—" : (r.rank_delta > 0 ? "+" : "") + r.rank_delta}
                                   </td>
-                                  <td className={`py-2 px-3 text-center font-mono font-bold ${
-                                    (r.state_flip_count || 0) > 0 ? "text-[#9C5821]" : "text-[#667085]"
+                                  <td className={`py-2 px-3 text-center tabular-nums font-bold ${
+                                    (r.state_flip_count || 0) > 0 ? "text-warn" : "text-mute"
                                   }`}>
                                     {r.state_flip_count === null || r.state_flip_count === undefined ? "—" : r.state_flip_count}
                                   </td>
@@ -5780,35 +5645,35 @@ export default function App() {
                     </div>
 
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <div className="p-3 rounded-xl bg-white border border-[#E4E7EC]">
-                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Maximum &Delta; Score</span>
-                        <strong className="text-sm font-mono text-[#172033]">
+                      <div className="p-3 rounded-xl bg-panel border border-line">
+                        <span className="block text-xs uppercase tracking-wider text-mute font-semibold">Maximum &Delta; Score</span>
+                        <strong className="text-sm tabular-nums text-ink">
                           {Math.round((stabilityData.max_score_delta || 0) * 1000) / 10}%
                         </strong>
                       </div>
-                      <div className="p-3 rounded-xl bg-white border border-[#E4E7EC]">
-                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Maximum &Delta; Rank</span>
-                        <strong className="text-sm font-mono text-[#172033]">{stabilityData.max_rank_delta}</strong>
+                      <div className="p-3 rounded-xl bg-panel border border-line">
+                        <span className="block text-xs uppercase tracking-wider text-mute font-semibold">Maximum &Delta; Rank</span>
+                        <strong className="text-sm tabular-nums text-ink">{stabilityData.max_rank_delta}</strong>
                       </div>
-                      <div className="p-3 rounded-xl bg-white border border-[#E4E7EC]">
-                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">State Flips</span>
-                        <strong className="text-sm font-mono text-[#172033]">{stabilityData.state_flip_count}</strong>
+                      <div className="p-3 rounded-xl bg-panel border border-line">
+                        <span className="block text-xs uppercase tracking-wider text-mute font-semibold">State Flips</span>
+                        <strong className="text-sm tabular-nums text-ink">{stabilityData.state_flip_count}</strong>
                       </div>
                       <div className={`p-3 rounded-xl border ${
-                        stabilityData.verdict === "PASS" ? "bg-[#EAF4EC] border-[#C3E6C9]" : "bg-[#F8EDE4] border-[#ECC8AF]"
+                        stabilityData.verdict === "PASS" ? "bg-good-tint border-good-line" : "bg-warn-tint border-warn-line"
                       }`}>
-                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Verdict</span>
-                        <strong className={`text-sm font-mono font-bold ${
-                          stabilityData.verdict === "PASS" ? "text-[#1E4620]" : "text-[#9C5821]"
+                        <span className="block text-xs uppercase tracking-wider text-mute font-semibold">Verdict</span>
+                        <strong className={`text-sm tabular-nums font-bold ${
+                          stabilityData.verdict === "PASS" ? "text-good" : "text-warn"
                         }`}>{stabilityData.verdict}</strong>
                       </div>
                     </div>
 
                     {stabilityData.results.some((r) => (r.state_flip_count || 0) > 0) && (
-                      <div className="p-3 rounded-xl bg-[#F8EDE4] border border-[#ECC8AF] space-y-1">
-                        <span className="font-semibold text-[#9C5821]">Requirement evidence that changed</span>
+                      <div className="p-3 rounded-xl bg-warn-tint border border-warn-line space-y-1">
+                        <span className="font-semibold text-warn">Requirement evidence that changed</span>
                         {stabilityData.results.filter((r) => (r.evidence_diff || []).length > 0).map((r) => (
-                          <div key={r.perturbation_type} className="text-[11px] text-[#334155]">
+                          <div key={r.perturbation_type} className="text-xs text-soft">
                             <strong>{r.label}:</strong>{" "}
                             {r.evidence_diff.map((d) => `${d.requirement} ${d.from} → ${d.to}`).join("; ")}
                           </div>
@@ -5816,10 +5681,10 @@ export default function App() {
                       </div>
                     )}
 
-                    <p className="text-[11px] text-[#667085] leading-relaxed border-t border-[#E4E7EC] pt-2">
+                    <p className="text-xs text-mute leading-relaxed border-t border-line pt-2">
                       {stabilityData.interpretation}
                     </p>
-                    <p className="text-[10px] text-[#667085] font-mono">
+                    <p className="text-xs text-mute tabular-nums">
                       Pipeline: {stabilityData.pipeline_identity} &bull; Model: {stabilityData.model_identity}
                       {stabilityData.created_at ? ` • ${stabilityData.created_at}` : ""}
                     </p>
@@ -5828,10 +5693,10 @@ export default function App() {
               </div>
             )}
 
-            <div className="flex items-center justify-between pt-3 border-t border-[#E4E7EC]">
+            <div className="flex flex-wrap items-center justify-between gap-y-3 pt-3 border-t border-line">
               <button
                 onClick={() => setInspectCandidate(null)}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-[#667085] hover:bg-[#F1F5F9]"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-mute hover:bg-hover"
               >
                 Close Inspector
               </button>
@@ -5839,7 +5704,7 @@ export default function App() {
                 <button
                   onClick={() => handleIssuePrivateLink(inspectCandidate.candidate_id)}
                   title="For a candidate who lost their link. Replaces it, and is recorded in the timeline."
-                  className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-[#667085] hover:bg-[#F1F5F9]"
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-mute hover:bg-hover"
                 >
                   Replace private link
                 </button>
@@ -5855,10 +5720,10 @@ export default function App() {
                           onClick={async () => {
                             await handleToggleSelection(inspectCandidate.candidate_id);
                           }}
-                          className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9] font-bold shadow-2xs flex items-center gap-1.5 hover:bg-[#DCF2DF] transition"
+                          className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-good-tint text-good border border-good-line font-bold flex items-center gap-1.5 hover:bg-good-line transition"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5 text-[#2E7D32]" />
-                          <span>✓ Selected</span>
+                          <CheckCircle2 className="w-3.5 h-3.5 text-good" />
+                          <span>Selected</span>
                         </button>
                         <button
                           onClick={() => {
@@ -5866,7 +5731,7 @@ export default function App() {
                             setInspectCandidate(null);
                             handleOpenDecisionDialog(c, false);
                           }}
-                          className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[#FAECEF] hover:bg-[#F9DCE2] text-[#A82835] border border-[#F1CCD2]"
+                          className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-bad-tint hover:bg-bad-line text-bad border border-bad-line"
                         >
                           Reject Candidate
                         </button>
@@ -5879,9 +5744,9 @@ export default function App() {
                         onClick={async () => {
                           await handleToggleSelection(inspectCandidate.candidate_id);
                         }}
-                        className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#FAECEF] text-[#A82835] border border-[#F1CCD2] shadow-2xs flex items-center gap-1.5 hover:bg-[#F9DCE2] transition"
+                        className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-bad-tint text-bad border border-bad-line flex items-center gap-1.5 hover:bg-bad-line transition"
                       >
-                        <X className="w-3.5 h-3.5 text-[#A82835]" />
+                        <X className="w-3.5 h-3.5 text-bad" />
                         <span>Not Selected (Click to Select)</span>
                       </button>
                     );
@@ -5892,9 +5757,9 @@ export default function App() {
                         onClick={async () => {
                           await handleToggleSelection(inspectCandidate.candidate_id);
                         }}
-                        className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#4F46E5] text-white hover:bg-[#4338CA] border border-[#4F46E5] shadow-2xs flex items-center gap-1.5 transition"
+                        className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-solid text-on-solid hover:bg-solid-hover border border-accent flex items-center gap-1.5 transition"
                       >
-                        <Plus className="w-3.5 h-3.5 text-white" />
+                        <Plus className="w-3.5 h-3.5" />
                         <span>Select Candidate</span>
                       </button>
                       <button
@@ -5903,7 +5768,7 @@ export default function App() {
                           setInspectCandidate(null);
                           handleOpenDecisionDialog(c, false);
                         }}
-                        className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[#FAECEF] hover:bg-[#F9DCE2] text-[#A82835] border border-[#F1CCD2]"
+                        className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-bad-tint hover:bg-bad-line text-bad border border-bad-line"
                       >
                         Reject Candidate
                       </button>
@@ -5920,48 +5785,48 @@ export default function App() {
       {/* ✍️ RECRUITER DECISION MODAL                                               */}
       {/* ========================================================================= */}
       {decisionModalCandidate && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E4E7EC] rounded-2xl max-w-lg w-full p-6 shadow-2xl flex flex-col gap-4">
-            <div className="flex items-center justify-between border-b border-[#E4E7EC] pb-3">
-              <h3 className="text-base font-semibold text-[#172033] flex items-center gap-2">
-                <Scale className="w-5 h-5 text-[#4F46E5]" />
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-panel border border-line rounded-2xl max-w-lg w-full p-6 shadow-2xl flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-line pb-3">
+              <h3 className="text-base font-semibold text-ink flex items-center gap-2">
+                <Scale className="w-5 h-5 text-accent" />
                 <span>Record Recruiter Decision</span>
               </h3>
               <button
                 onClick={() => setDecisionModalCandidate(null)}
-                className="p-1 rounded-lg text-[#667085] hover:text-[#172033] hover:bg-[#F1F5F9]"
+                className="p-1 rounded-lg text-mute hover:text-ink hover:bg-hover"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-3.5 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC] flex items-center justify-between text-xs">
+            <div className="p-3.5 rounded-xl bg-well border border-line flex items-center justify-between text-xs">
               <div>
-                <span className="font-semibold text-[#172033]">{decisionModalCandidate.blind_label}</span>
+                <span className="font-semibold text-ink">{decisionModalCandidate.blind_label}</span>
                 <AccountConfirmedBadge
                   confirmed={isAccountConfirmed(decisionModalCandidate.candidate_id)}
                   className="ml-2"
                 />
-                <span className="text-[#667085] ml-2 font-mono">Rank #{decisionModalCandidate.rank} &bull; Score {Math.round(decisionModalCandidate.final_score * 100)}%</span>
+                <span className="text-mute ml-2 tabular-nums">Rank #{decisionModalCandidate.rank} &bull; Score {Math.round(decisionModalCandidate.final_score * 100)}%</span>
               </div>
-              <span className={`px-2 py-0.5 rounded text-xs font-semibold ${decisionModalCandidate.ai_recommended ? "bg-[#EAF4EC] text-[#1E4620]" : "bg-[#FAECEF] text-[#A82835]"}`}>
+              <span className={`px-2 py-0.5 rounded text-xs font-semibold ${decisionModalCandidate.ai_recommended ? "bg-good-tint text-good" : "bg-bad-tint text-bad"}`}>
                 AI: {decisionModalCandidate.ai_recommended ? "Advance" : "Reject"}
               </span>
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-semibold text-[#172033]">Recruiter Determination:</label>
+              <label className="block text-xs font-semibold text-ink">Recruiter Determination:</label>
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => handleSelectRecruiterChoice(true)}
                   className={`p-3 rounded-xl border text-xs font-semibold transition flex items-center justify-center gap-1.5 ${
                     recruiterChoice === true
-                      ? "bg-[#EAF4EC] border-[#2E7D32] text-[#1E4620] font-bold shadow-2xs"
-                      : "bg-white border-[#E4E7EC] text-[#334155] hover:bg-[#F6F8FC]"
+                      ? "bg-good-tint border-good-line text-good font-bold"
+                      : "bg-panel border-line text-soft hover:bg-hover"
                   }`}
                 >
-                  <CheckCircle2 className={`w-4 h-4 ${recruiterChoice === true ? "text-[#2E7D32]" : "text-[#667085]"}`} />
+                  <CheckCircle2 className={`w-4 h-4 ${recruiterChoice === true ? "text-good" : "text-mute"}`} />
                   <span>Accept / Select Candidate</span>
                 </button>
                 <button
@@ -5969,11 +5834,11 @@ export default function App() {
                   onClick={() => handleSelectRecruiterChoice(false)}
                   className={`p-3 rounded-xl border text-xs font-semibold transition flex items-center justify-center gap-1.5 ${
                     recruiterChoice === false
-                      ? "bg-[#FAECEF] border-[#A82835] text-[#A82835] font-bold shadow-2xs"
-                      : "bg-white border-[#E4E7EC] text-[#334155] hover:bg-[#F6F8FC]"
+                      ? "bg-bad-tint border-bad-line text-bad font-bold"
+                      : "bg-panel border-line text-soft hover:bg-hover"
                   }`}
                 >
-                  <X className={`w-4 h-4 ${recruiterChoice === false ? "text-[#A82835]" : "text-[#667085]"}`} />
+                  <X className={`w-4 h-4 ${recruiterChoice === false ? "text-bad" : "text-mute"}`} />
                   <span>Decline / Reject Candidate</span>
                 </button>
               </div>
@@ -5981,10 +5846,10 @@ export default function App() {
 
             {/* Evidence Mismatch Alert Banner (When Accepting) */}
             {recruiterChoice === true && decisionModalCandidate.consistency && !decisionModalCandidate.consistency.is_consistent && (
-              <div className="p-3.5 rounded-xl bg-[#F8EDE4] border border-[#ECC8AF] text-xs text-[#9C5821] flex items-start gap-2.5">
-                <AlertTriangle className="w-4 h-4 text-[#9C5821] mt-0.5 shrink-0" />
+              <div className="p-3.5 rounded-xl bg-warn-tint border border-warn-line text-xs text-warn flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-warn mt-0.5 shrink-0" />
                 <div>
-                  <strong className="block text-[#9C5821]">Evidence Mismatch Detected</strong>
+                  <strong className="block text-warn">Evidence Mismatch Detected</strong>
                   Candidate has a discrepancy between self-reported resume skills and objective assessment evidence. Stating an acceptance rationale is required for the compliance audit log.
                 </div>
               </div>
@@ -5992,12 +5857,12 @@ export default function App() {
 
             {/* REASON PROMPT WHEN ACCEPTING: ONLY ASK IF EVIDENCE MISMATCH OR OVERRIDING AI REJECT */}
             {recruiterChoice === true && (Boolean(!decisionModalCandidate.ai_recommended) || Boolean(decisionModalCandidate.consistency && !decisionModalCandidate.consistency.is_consistent)) ? (
-              <div className="space-y-2 p-3.5 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC] text-xs">
-                <span className="font-semibold text-[#172033] block">Stated Reason for Accepting Despite {decisionModalCandidate.consistency && !decisionModalCandidate.consistency.is_consistent ? "Evidence Mismatch" : "AI Rejection"} (Audit Log):</span>
+              <div className="space-y-2 p-3.5 rounded-xl bg-well border border-line text-xs">
+                <span className="font-semibold text-ink block">Stated Reason for Accepting Despite {decisionModalCandidate.consistency && !decisionModalCandidate.consistency.is_consistent ? "Evidence Mismatch" : "AI Rejection"} (Audit Log):</span>
                 <select
                   value={overrideReason}
                   onChange={(e) => setOverrideReason(e.target.value)}
-                  className="w-full bg-white border border-[#E4E7EC] rounded-lg p-2.5 text-xs text-[#172033] focus:outline-none font-medium"
+                  className="w-full bg-panel border border-line rounded-lg p-2.5 text-xs text-ink focus:outline-none font-medium"
                 >
                   <option value="Additional verified project evidence / portfolio">Additional verified project evidence / portfolio</option>
                   <option value="Assessment taken under partial technical / timing constraints">Assessment taken under partial technical / timing constraints</option>
@@ -6008,20 +5873,20 @@ export default function App() {
                 </select>
               </div>
             ) : recruiterChoice === true ? (
-              <div className="p-3 rounded-xl bg-[#EAF4EC] border border-[#C3E6C9] text-xs text-[#1E4620] flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#2E7D32] shrink-0" />
+              <div className="p-3 rounded-xl bg-good-tint border border-good-line text-xs text-good flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-good shrink-0" />
                 <span>Decision agrees with system recommendation &bull; No justification required.</span>
               </div>
             ) : null}
 
             {/* REASON PROMPT WHEN DECLINING: ONLY ASK IF OVERRIDING AI ADVANCE */}
             {recruiterChoice === false && Boolean(decisionModalCandidate.ai_recommended) ? (
-              <div className="space-y-2 p-3.5 rounded-xl bg-[#FAECEF] border border-[#F1CCD2] text-xs">
-                <span className="font-semibold text-[#A82835] block">Stated Reason for Declining an AI-Recommended Candidate (Audit Log):</span>
+              <div className="space-y-2 p-3.5 rounded-xl bg-bad-tint border border-bad-line text-xs">
+                <span className="font-semibold text-bad block">Stated Reason for Declining an AI-Recommended Candidate (Audit Log):</span>
                 <select
                   value={overrideReason}
                   onChange={(e) => setOverrideReason(e.target.value)}
-                  className="w-full bg-white border border-[#F1CCD2] rounded-lg p-2.5 text-xs text-[#172033] focus:outline-none font-medium"
+                  className="w-full bg-panel border border-bad-line rounded-lg p-2.5 text-xs text-ink focus:outline-none font-medium"
                 >
                   <option value="Missing mandatory skill/requirement">Missing mandatory skill/requirement</option>
                   <option value="Assessment score below verified threshold">Assessment score below verified threshold</option>
@@ -6032,24 +5897,24 @@ export default function App() {
                 </select>
               </div>
             ) : recruiterChoice === false ? (
-              <div className="p-3 rounded-xl bg-[#FAECEF] border border-[#F1CCD2] text-xs text-[#A82835] flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-[#A82835] shrink-0" />
+              <div className="p-3 rounded-xl bg-bad-tint border border-bad-line text-xs text-bad flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-bad shrink-0" />
                 <span>Decision agrees with AI recommendation (Reject) &bull; No justification required.</span>
               </div>
             ) : null}
 
-            <div className="pt-2 flex items-center justify-end gap-2 border-t border-[#E4E7EC]">
+            <div className="pt-2 flex items-center justify-end gap-2 border-t border-line">
               <button
                 type="button"
                 onClick={() => setDecisionModalCandidate(null)}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-[#667085] hover:bg-[#F1F5F9]"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-mute hover:bg-hover"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={handleConfirmRecruiterDecision}
-                className="px-4 py-1.5 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition"
+                className="px-4 py-1.5 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition"
               >
                 Confirm Decision
               </button>
@@ -6062,28 +5927,28 @@ export default function App() {
       {/* 🛡️ REQUEST PROFESSIONAL VERIFICATION MODAL                                */}
       {/* ========================================================================= */}
       {requestingVerificationCandidate && isVerificationRequestModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E4E7EC] rounded-2xl max-w-lg w-full p-6 shadow-2xl flex flex-col gap-4">
-            <div className="flex items-center justify-between border-b border-[#E4E7EC] pb-3">
-              <h3 className="text-base font-semibold text-[#172033] flex items-center gap-2">
-                <Shield className="w-5 h-5 text-[#4F46E5]" />
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-panel border border-line rounded-2xl max-w-lg w-full p-6 shadow-2xl flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-line pb-3">
+              <h3 className="text-base font-semibold text-ink flex items-center gap-2">
+                <Shield className="w-5 h-5 text-accent" />
                 <span>Request Professional Verification</span>
               </h3>
               <button
                 onClick={() => setIsVerificationRequestModalOpen(false)}
-                className="p-1 rounded-lg text-[#667085] hover:text-[#172033] hover:bg-[#F1F5F9]"
+                className="p-1 rounded-lg text-mute hover:text-ink hover:bg-hover"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <p className="text-xs text-[#667085] leading-relaxed">
+            <p className="text-xs text-mute leading-relaxed">
               This verification is requested only after shortlisting. It does not modify the candidate's original GlassBox score or ranking.
             </p>
 
             <div className="space-y-2.5 font-sans">
-              <div className="text-xs font-semibold text-[#172033]">Purpose:</div>
-              <ul className="text-xs text-[#334155] space-y-1 pl-4 list-disc">
+              <div className="text-xs font-semibold text-ink">Purpose:</div>
+              <ul className="text-xs text-soft space-y-1 pl-4 list-disc">
                 <li>Confirm professional identity</li>
                 <li>Compare supporting evidence</li>
                 <li>Detect inconsistencies</li>
@@ -6092,25 +5957,25 @@ export default function App() {
             </div>
 
             <div className="space-y-2.5 pt-2 font-sans">
-              <div className="text-xs font-semibold text-[#172033]">Data Requested:</div>
-              <ul className="text-xs text-[#334155] space-y-1 pl-4 list-disc">
+              <div className="text-xs font-semibold text-ink">Data Requested:</div>
+              <ul className="text-xs text-soft space-y-1 pl-4 list-disc">
                 <li>Basic account information through authorized LinkedIn sign-in (name, email, picture)</li>
                 <li>Candidate-provided supporting documents</li>
               </ul>
             </div>
 
-            <div className="pt-2 flex items-center justify-end gap-2 border-t border-[#E4E7EC]">
+            <div className="pt-2 flex items-center justify-end gap-2 border-t border-line">
               <button
                 type="button"
                 onClick={() => setIsVerificationRequestModalOpen(false)}
-                className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-[#667085] hover:bg-[#F1F5F9]"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-mute hover:bg-hover"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => handleRequestVerification(requestingVerificationCandidate.candidate_id, activeJob?.id || "job_001")}
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#4F46E5] hover:bg-[#4338CA] text-white transition shadow-2xs"
+                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-solid hover:bg-solid-hover text-on-solid transition"
               >
                 Send Verification Request
               </button>
@@ -6123,34 +5988,34 @@ export default function App() {
       {/* 📱 CANDIDATE CONSENT & MOCK LINKEDIN OAUTH SCREEN (MOBILE WORKSPACE MOCK) */}
       {/* ========================================================================= */}
       {activeVerificationRequest && isCandidateConsentModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white border border-[#E4E7EC] rounded-2xl max-w-xl w-full p-6 shadow-2xl flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-[#E4E7EC] pb-3">
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-panel border border-line rounded-2xl max-w-xl w-full p-6 shadow-2xl flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-line pb-3">
               <div className="flex items-center gap-2">
-                <div className="w-2.5 h-2.5 rounded-full bg-[#E11D48] animate-pulse" />
-                <span className="text-xs uppercase font-mono tracking-wider text-[#E11D48] font-bold">
+                <div className="w-2.5 h-2.5 rounded-full bg-bad-solid animate-pulse" />
+                <span className="text-xs uppercase tracking-wider text-bad font-bold">
                   Candidate Portal Simulator
                 </span>
               </div>
               <button
                 onClick={closeVerificationScreen}
-                className="p-1 rounded-lg text-[#667085] hover:text-[#172033] hover:bg-[#F1F5F9]"
+                className="p-1 rounded-lg text-mute hover:text-ink hover:bg-hover"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="bg-[#F6F8FC] border border-[#E4E7EC] rounded-xl p-5 space-y-4">
-              <h2 className="text-lg font-bold text-[#172033] flex items-center gap-2">
-                <Shield className="w-5 h-5 text-[#4F46E5]" />
+            <div className="bg-well border border-line rounded-xl p-5 space-y-4">
+              <h2 className="text-lg font-bold text-ink flex items-center gap-2">
+                <Shield className="w-5 h-5 text-accent" />
                 <span>Professional Identity Verification</span>
               </h2>
 
-              <p className="text-xs text-[#334155] leading-relaxed">
+              <p className="text-xs text-soft leading-relaxed">
                 You have been shortlisted for this role. The recruiter has requested additional verification.
               </p>
 
-              <div className="p-3 bg-white border border-[#E4E7EC] rounded-lg text-xs text-[#667085] leading-relaxed">
+              <div className="p-3 bg-panel border border-line rounded-lg text-xs text-mute leading-relaxed">
                 <strong>Privacy Safeguard:</strong> GlassBox will only use this information for post-shortlist verification. Your original screening score will not be changed based on this verification.
               </div>
 
@@ -6159,29 +6024,29 @@ export default function App() {
                 <div className="flex items-center gap-2 pt-2">
                   <button
                     onClick={() => handleProvideConsent(activeVerificationRequest.id, activeVerificationRequest.candidate_id)}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#2E7D32] hover:bg-[#25632A] text-white transition"
+                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-good-solid hover:bg-good-solid-hover text-white transition"
                   >
                     Connect &amp; Grant Consent
                   </button>
                   <button
                     onClick={closeVerificationScreen}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-white border border-[#E4E7EC] text-[#A82835] hover:bg-[#FAECEF] transition"
+                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-panel border border-line text-bad hover:bg-bad-tint transition"
                   >
                     Decline for Now
                   </button>
                 </div>
               ) : (
                 <div className="space-y-4 pt-2">
-                  <div className="flex flex-wrap items-center justify-between text-xs p-3 bg-[#EAF4EC] border border-[#C3E6C9] rounded-lg text-[#1E4620]">
-                    <span className="font-semibold">✓ Consent Status: Granted</span>
-                    <span className="font-mono text-[10px]">
+                  <div className="flex flex-wrap items-center justify-between text-xs p-3 bg-good-tint border border-good-line rounded-lg text-good">
+                    <span className="font-semibold">Consent Status: Granted</span>
+                    <span className="tabular-nums text-xs">
                       Timestamp: {activeVerificationRequest.consent_timestamp ? new Date(activeVerificationRequest.consent_timestamp).toLocaleString() : new Date().toLocaleString()}
                     </span>
                   </div>
 
                   {/* LinkedIn OAuth Steps */}
-                  <div className="border border-[#E4E7EC] rounded-lg bg-white p-4 space-y-3">
-                    <h3 className="text-xs font-bold text-[#172033] uppercase tracking-wider">
+                  <div className="border border-line rounded-lg bg-panel p-4 space-y-3">
+                    <h3 className="text-xs font-bold text-ink uppercase tracking-wider">
                       LinkedIn Account Sign-In
                     </h3>
 
@@ -6189,8 +6054,8 @@ export default function App() {
                       <div
                         className={`p-3 rounded-lg text-xs border ${
                           linkedInNotice.type === "fallback"
-                            ? "bg-[#F6F8FC] border-[#E4E7EC] text-[#475569]"
-                            : "bg-[#FAECEF] border-[#F1CCD2] text-[#A82835]"
+                            ? "bg-well border-line text-soft"
+                            : "bg-bad-tint border-bad-line text-bad"
                         }`}
                       >
                         <div className="font-semibold mb-0.5">
@@ -6199,7 +6064,7 @@ export default function App() {
                             : "LinkedIn sign-in not completed"}
                         </div>
                         <p className="leading-relaxed">{linkedInNotice.message}</p>
-                        <p className="mt-1 text-[10px] text-[#667085]">
+                        <p className="mt-1 text-xs text-mute">
                           Continue using the manual document verification step below — the rest of
                           the verification pipeline is unaffected.
                         </p>
@@ -6222,7 +6087,7 @@ export default function App() {
                             {startingLinkedIn ? "Redirecting to LinkedIn..." : "Sign in with LinkedIn"}
                           </span>
                         </button>
-                        <p className="text-[10px] text-[#667085] leading-relaxed">
+                        <p className="text-xs text-mute leading-relaxed">
                           You'll be redirected to LinkedIn to approve sharing your name, email and
                           profile picture. This confirms control of a LinkedIn account — it is not an
                           identity verification, and it is never used in scoring or ranking.
@@ -6231,12 +6096,12 @@ export default function App() {
                     )}
 
                     {mockLinkedInStep === 3 && activeVerificationRequest.linkedin && (
-                      <div className="p-3 bg-[#EAF4EC] border border-[#C3E6C9] rounded-lg text-xs space-y-2 text-[#1E4620]">
+                      <div className="p-3 bg-good-tint border border-good-line rounded-lg text-xs space-y-2 text-good">
                         <div className="font-bold flex items-center gap-1.5">
-                          <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />
+                          <CheckCircle2 className="w-4 h-4 text-good" />
                           <span>\u2713 LinkedIn Sign-In Confirmed</span>
                         </div>
-                        <div className="font-mono text-[11px] grid grid-cols-2 gap-2 text-[#334155]">
+                        <div className="tabular-nums text-xs grid grid-cols-2 gap-2 text-soft">
                           <div><strong>Name:</strong> {activeVerificationRequest.linkedin.name}</div>
                           <div><strong>Email:</strong> {activeVerificationRequest.linkedin.email}</div>
                           <div><strong>Provider:</strong> LinkedIn / OpenID Connect</div>
@@ -6247,10 +6112,10 @@ export default function App() {
                               : new Date().toLocaleString()}
                           </div>
                         </div>
-                        <div className="inline-block px-2.5 py-0.5 rounded font-mono font-bold bg-[#4F46E5] text-white text-[10px]">
+                        <div className="inline-block px-2.5 py-0.5 rounded tabular-nums font-bold bg-solid text-on-solid text-xs">
                           ACCOUNT CONFIRMED
                         </div>
-                        <p className="text-[10px] text-[#667085] italic leading-normal border-t border-[#CBD5E1] pt-1">
+                        <p className="text-xs text-mute italic leading-normal border-t border-line-strong pt-1">
                           LinkedIn sign-in confirmed — never used in scoring or ranking. This confirms
                           control of a LinkedIn account, not identity. Professional claims still require
                           supporting evidence below.
@@ -6261,31 +6126,31 @@ export default function App() {
 
                   {/* Supporting Documents Step */}
                   {mockLinkedInStep === 3 && (
-                    <div className="border border-[#E4E7EC] rounded-lg bg-white p-4 space-y-3">
-                      <h3 className="text-xs font-bold text-[#172033] uppercase tracking-wider">
+                    <div className="border border-line rounded-lg bg-panel p-4 space-y-3">
+                      <h3 className="text-xs font-bold text-ink uppercase tracking-wider">
                         Support Professional Claims
                       </h3>
-                      <p className="text-xs text-[#667085]">
+                      <p className="text-xs text-mute">
                         Upload supporting documents (Experience Letter, employment certificate, etc.) to verify your resume claims.
                       </p>
 
                       {activeVerificationRequest.documents && activeVerificationRequest.documents.length > 0 ? (
                         <div className="space-y-2">
                           {activeVerificationRequest.documents.map((doc, dIdx) => (
-                            <div key={dIdx} className="p-2.5 bg-[#F6F8FC] border border-[#E4E7EC] rounded-lg flex items-center justify-between text-xs">
-                              <div className="flex items-center gap-2 text-[#172033]">
-                                <FileText className="w-4 h-4 text-[#4F46E5]" />
+                            <div key={dIdx} className="p-2.5 bg-well border border-line rounded-lg flex items-center justify-between text-xs">
+                              <div className="flex items-center gap-2 text-ink">
+                                <FileText className="w-4 h-4 text-accent" />
                                 <span><strong>{doc.document_type}:</strong> {doc.filename}</span>
                               </div>
-                              <span className="text-[10px] text-[#2E7D32] font-semibold bg-[#EAF4EC] px-2 py-0.5 rounded">✓ Uploaded</span>
+                              <span className="text-xs text-good font-semibold bg-good-tint px-2 py-0.5 rounded">Uploaded</span>
                             </div>
                           ))}
                         </div>
                       ) : null}
 
-                      <div className="border border-dashed border-[#E4E7EC] hover:bg-[#F8FAFC] rounded-xl p-4 text-center flex flex-col items-center justify-center gap-1.5 transition">
-                        <FileText className="w-6 h-6 text-[#667085]" />
-                        <span className="text-xs font-medium text-[#172033]">Upload supporting verification certificate (PDF)</span>
+                      <div className="border border-dashed border-line hover:bg-hover rounded-xl p-4 text-center flex flex-col items-center justify-center gap-1.5 transition">
+                        <FileText className="w-6 h-6 text-mute" />
+                        <span className="text-xs font-medium text-ink">Upload supporting verification certificate (PDF)</span>
                         <div className="flex items-center gap-2 pt-1">
                           <button
                             disabled={uploadingDoc}
@@ -6300,7 +6165,7 @@ export default function App() {
                                 "Experience Letter"
                               );
                             }}
-                            className="px-3 py-1 rounded bg-white hover:bg-[#F1F5F9] text-[#172033] border border-[#E4E7EC] text-xs font-medium transition"
+                            className="px-3 py-1 rounded bg-panel hover:bg-hover text-ink border border-line text-xs font-medium transition"
                           >
                             {uploadingDoc ? "Uploading..." : "Mock Upload PDF Certificate"}
                           </button>
@@ -6309,11 +6174,11 @@ export default function App() {
 
                       {/* Analyze button */}
                       {activeVerificationRequest.documents && activeVerificationRequest.documents.length > 0 && (
-                        <div className="pt-2 border-t border-[#E4E7EC] flex justify-end">
+                        <div className="pt-2 border-t border-line flex justify-end">
                           <button
                             disabled={analyzingDoc}
                             onClick={() => handleAnalyzeEvidence(activeVerificationRequest.id, activeVerificationRequest.candidate_id)}
-                            className="px-4 py-2 bg-[#4F46E5] hover:bg-[#4338CA] text-white text-xs font-semibold rounded-lg transition inline-flex items-center gap-1"
+                            className="px-4 py-2 bg-solid hover:bg-solid-hover text-on-solid text-xs font-semibold rounded-lg transition inline-flex items-center gap-1"
                           >
                             <Activity className={`w-3.5 h-3.5 ${analyzingDoc ? 'animate-spin' : ''}`} />
                             <span>{analyzingDoc ? "Analyzing..." : "Analyze Evidence & Cross-Reference"}</span>
@@ -6326,11 +6191,11 @@ export default function App() {
               )}
             </div>
 
-            <div className="pt-2 flex items-center justify-end border-t border-[#E4E7EC]">
+            <div className="pt-2 flex items-center justify-end border-t border-line">
               <button
                 type="button"
                 onClick={closeVerificationScreen}
-                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#172033] text-white hover:bg-slate-800 transition"
+                className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-raised text-white hover:bg-hover transition"
               >
                 Done / Return to HR Portal
               </button>

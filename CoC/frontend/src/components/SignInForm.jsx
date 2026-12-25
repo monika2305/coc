@@ -1,8 +1,7 @@
 import { useState } from 'react';
-import { Shield } from 'lucide-react';
 import { API_BASE, apiFetch, refusal } from '../api';
 
-const field = "mt-1 w-full px-3 py-2 rounded-lg border border-[#E4E7EC] bg-white text-sm text-[#172033]";
+const field = "mt-1 w-full px-3 py-2 rounded-lg border border-line bg-panel text-sm text-ink";
 
 /** Reloads on success, so nothing from a previous person stays in memory. */
 export default function SignInForm({ onCancel }) {
@@ -38,12 +37,12 @@ export default function SignInForm({ onCancel }) {
       <label className="block text-sm font-medium">Password
         <input name="password" type="password" required maxLength={256} autoComplete="current-password" className={field} />
       </label>
-      <p role="alert" className="text-sm text-[#A82835] empty:hidden">{error}</p>
+      <p role="alert" className="text-sm text-bad empty:hidden">{error}</p>
       <div className="flex justify-end gap-2">
         {onCancel && (
-          <button type="button" onClick={onCancel} className="px-4 py-2 rounded-lg text-sm font-medium border border-[#E4E7EC] hover:bg-[#F8FAFC]">Cancel</button>
+          <button type="button" onClick={onCancel} className="px-4 py-2 rounded-lg text-sm font-medium border border-line hover:bg-hover">Cancel</button>
         )}
-        <button disabled={busy} className="px-4 py-2 rounded-lg text-sm font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white disabled:opacity-60">
+        <button disabled={busy} className="px-4 py-2 rounded-lg text-sm font-medium bg-solid hover:bg-solid-hover text-on-solid disabled:opacity-60">
           {busy ? "Signing in" : "Sign in"}
         </button>
       </div>
@@ -82,20 +81,20 @@ function DemoRoles() {
   return (
     <div className="space-y-4">
       <h2 className="text-lg font-semibold">Who are you today?</h2>
-      <p className="text-sm text-[#667085]">Each role sees only what its job needs. You can switch at any time.</p>
+      <p className="text-sm text-mute">Each role sees only what its job needs. You can switch at any time.</p>
       <ul className="space-y-2">
         {DEMO_ROLES.map(([role, name, does]) => (
           <li key={role}>
             <button disabled={busy} onClick={() => enter(role)}
-              className="w-full text-left px-4 py-3 rounded-lg border border-[#E4E7EC] hover:border-[#4F46E5] hover:bg-[#F8FAFC] disabled:opacity-60">
+              className="w-full text-left px-4 py-3 rounded-lg border border-line hover:border-accent hover:bg-hover disabled:opacity-60">
               <span className="block text-sm font-semibold">{name}</span>
-              <span className="block text-sm text-[#667085]">{does}</span>
+              <span className="block text-sm text-mute">{does}</span>
             </button>
           </li>
         ))}
       </ul>
-      <p role="alert" className="text-sm text-[#A82835] empty:hidden">{error}</p>
-      <p className="text-xs text-[#667085]">This is a shared demo with invented candidates. Other visitors can see what you add, so keep real details out.</p>
+      <p role="alert" className="text-sm text-bad empty:hidden">{error}</p>
+      <p className="text-xs text-mute">This is a shared demo with invented candidates. Other visitors can see what you add, so keep real details out.</p>
     </div>
   );
 }
@@ -103,15 +102,12 @@ function DemoRoles() {
 /** Shown in place of the HR workspace when signing in is required. */
 export function SignInPage({ onHome, demo }) {
   return (
-    <main className="min-h-screen bg-[#F6F8FC] text-[#172033] flex flex-col items-center justify-center gap-6 p-4 font-sans">
-      <div className="flex items-center gap-3">
-        <Shield className="w-6 h-6 text-[#4F46E5]" aria-hidden="true" />
-        <h1 className="text-xl font-extrabold tracking-wider font-mono">GLASSBOX</h1>
-      </div>
-      <div className="w-full max-w-sm bg-white border border-[#E4E7EC] rounded-xl p-6 shadow-sm">
+    <main className="workspace min-h-screen bg-page text-ink flex flex-col items-center justify-center gap-6 p-4 font-sans">
+      <h1 className="display text-4xl">GlassBox</h1>
+      <div className="w-full max-w-sm bg-panel border border-line rounded-xl p-6">
         {demo ? <DemoRoles /> : <SignInForm />}
       </div>
-      <button onClick={onHome} className="text-sm text-[#4F46E5] hover:underline">Back to the landing page</button>
+      <button onClick={onHome} className="text-sm text-accent hover:underline">Back to the landing page</button>
     </main>
   );
 }

@@ -2,7 +2,7 @@
   "metadata": {
     "dataset_type": "Controlled Synthetic Demonstration Dataset",
     "purpose": "Evaluation and demonstration of Glass Box blind screening, fairness safeguards, and audit layer",
-    "disclaimer": "Demo dataset \u2014 synthetic controlled data. Real-world hiring decisions must be reviewed by qualified human auditors."
+    "disclaimer": "Demo dataset — synthetic controlled data. Real-world hiring decisions must be reviewed by qualified human auditors."
   },
   "jd": {
     "title": "Senior Full-Stack AI/Python Engineer",
@@ -56,7 +56,8 @@
         "System Design": 1.0,
         "Cloud/AWS": 1.0,
         "Communication": 1.0
-      }
+      },
+      "resume_text": "PROFESSIONAL SUMMARY\nSoftware engineer with 6.5 years of professional experience.\n\nSKILLS\nPython, React, SQL, FastAPI, Machine Learning, System Design, Cloud/AWS, Communication\n\nEXPERIENCE\n6.5 years of professional software engineering experience.\n\nPROJECTS\n- 6+ years architecting Python FastAPI backends handling 50k RPS\n- Built React & TypeScript data dashboards with responsive UI\n- Designed AWS microservices and orchestrated PostgreSQL read replicas\n- Integrated PyTorch NLP embedding models into production inference pipelines"
     },
     {
       "id": "C02",
@@ -93,7 +94,8 @@
         "Machine Learning": 1.0,
         "System Design": 1.0,
         "Cloud/AWS": 0.8
-      }
+      },
+      "resume_text": "PROFESSIONAL SUMMARY\nSoftware engineer with 5.0 years of professional experience.\n\nSKILLS\nPython, React, SQL, FastAPI, Machine Learning, System Design, Cloud/AWS\n\nEXPERIENCE\n5.0 years of professional software engineering experience.\n\nPROJECTS\n- 5 years building scalable Python REST services and FastAPI gateways\n- Refactored monolithic React web app into modular component libraries\n- Implemented distributed caching with Redis and PostgreSQL partitioning\n- Containerized applications with Docker and deployed to AWS ECS"
     },
     {
       "id": "C03",
@@ -195,7 +197,8 @@
         "System Design": 1.0,
         "Communication": 1.0,
         "Cloud/AWS": 1.0
-      }
+      },
+      "resume_text": "PROFESSIONAL SUMMARY\nSoftware engineer with 5.5 years of professional experience.\n\nSKILLS\nPython, React, SQL, System Design, Communication, Cloud/AWS\n\nEXPERIENCE\n5.5 years of professional software engineering experience.\n\nPROJECTS\n- 5.5 years full-stack engineering across Python and modern React\n- Led system design reviews for distributed microservice architectures\n- Active speaker and mentor on technical communication in engineering"
     },
     {
       "id": "C06",
@@ -483,7 +486,8 @@
         "React": 0.4,
         "SQL": 1.0,
         "FastAPI": 0.8
-      }
+      },
+      "resume_text": "PROFESSIONAL SUMMARY\nSoftware engineer with 2.5 years of professional experience.\n\nSKILLS\nPython, React, SQL, FastAPI\n\nEXPERIENCE\n2.5 years of professional software engineering experience.\n\nPROJECTS\n- 2.5 years full-stack development with Python, FastAPI, and React components"
     },
     {
       "id": "C15",
@@ -518,7 +522,7 @@
     },
     {
       "id": "C16",
-      "name": "Hassan Tour\u00e9",
+      "name": "Hassan Touré",
       "email": "hassan.toure@example.com",
       "phone": "+1 (972) 555-0132",
       "location": "Richardson, TX",

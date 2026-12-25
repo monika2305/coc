@@ -1,7 +1,6 @@
-import json
 import math
 import numpy as np
-from typing import Dict, List, Any, Tuple
+from typing import Dict, List, Any
 from nlp_matcher import compute_detailed_semantic_evidence_matches
 
 # =========================================================================

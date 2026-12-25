@@ -1,5 +1,12 @@
 import LandingPage from './components/LandingPage';
-import React, { useState, useEffect } from 'react';
+import GovernancePanel from './components/GovernancePanel';
+import CandidateExplanation from './components/CandidateExplanation';
+import PrivateLink from './components/PrivateLink';
+import AccountMenu from './components/AccountMenu';
+import { SignInPage } from './components/SignInForm';
+import { API_BASE, apiFetch, applicationLink, applicationToken, APPLICATION_PATH, DENIED, refusal } from './api';
+import { useSession } from './session';
+import { useState, useEffect, useRef } from 'react';
 import {
   Eye,
   Lock,
@@ -11,7 +18,6 @@ import {
   AlertTriangle,
   RefreshCw,
   Plus,
-  Trash2,
   ChevronRight,
   RotateCcw,
   UserCheck,
@@ -24,7 +30,6 @@ import {
   Scale,
   Edit3,
   Copy,
-  ExternalLink,
   CheckCheck,
   Sparkles,
   Info,
@@ -33,7 +38,81 @@ import {
   BarChart3
 } from 'lucide-react';
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
+/**
+ * Semantic Match Heatmap cell styling.
+ *
+ * Reuses the palette already carried by the Evidence Consistency / Close Match
+ * badges rather than introducing a new one:
+ *   MATCHED -> the green "consistent" tokens
+ *   PARTIAL -> the amber "mismatch" tokens
+ *   UNCLEAR -> the same amber, outlined on white (weaker signal)
+ *   MISSING -> the red-tinted "declined" tokens
+ */
+const HEATMAP_STATES = {
+  MATCHED: { bg: "bg-[#2E7D32]", text: "text-white", border: "border-[#1E4620]", label: "Matched" },
+  PARTIAL: { bg: "bg-[#F8EDE4]", text: "text-[#9C5821]", border: "border-[#ECC8AF]", label: "Partial" },
+  UNCLEAR: { bg: "bg-white", text: "text-[#9C5821]", border: "border-dashed border-[#ECC8AF]", label: "Unclear" },
+  MISSING: { bg: "bg-[#FAECEF]", text: "text-[#A82835]", border: "border-[#F1CCD2]", label: "Missing" }
+};
+
+const heatmapStyle = (state) => HEATMAP_STATES[state] || HEATMAP_STATES.UNCLEAR;
+
+// Render a stored weight as the percentage the console reports. `fallback` is the
+// shipped value, used only until /evaluation-criteria has answered, so the chips
+// never flash a figure that contradicts the formula actually in force.
+const formatWeight = (weight, fallback) => {
+  const value = typeof weight === "number" && isFinite(weight) ? weight : fallback;
+  const pct = value * 100;
+  return `${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
+};
+
+/**
+ * Parsing-integrity warning chip for a candidate whose resume text looks
+ * suspect. Styled to match the existing Evidence Consistency badge in the
+ * ranking table (same shape, same amber palette, same AlertTriangle icon)
+ * rather than introducing a new visual language.
+ *
+ * Amber, not red: low-confidence extraction is a prompt to look, not an error.
+ */
+function ParsingIntegrityBadge({ status, reasons = [], className = "" }) {
+  if (status !== "LOW_CONFIDENCE") return null;
+  const tip = reasons.length
+    ? `Parsing integrity: ${reasons.join(" ")}`
+    : "This resume may not have been extracted correctly.";
+  return (
+    <span
+      title={tip}
+      className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium bg-[#F8EDE4] text-[#9C5821] border border-[#ECC8AF] ${className}`}
+    >
+      <AlertTriangle className="w-3 h-3 text-[#9C5821]" />
+      <span>Check Parsing</span>
+    </span>
+  );
+}
+
+/**
+ * "Account Confirmed" badge for a candidate who completed LinkedIn sign-in.
+ *
+ * The DB value stays identity_status === 'Verified' for backwards compatibility;
+ * only the displayed label changes. LinkedIn's docs state that Sign In with
+ * LinkedIn using OpenID Connect "does not verify user identities and should not
+ * be marketed as such", so this must never read as identity verification.
+ *
+ * Styled deliberately unlike the score/rank chips so it can't be mistaken for
+ * a ranking signal.
+ */
+function AccountConfirmedBadge({ confirmed, className = "" }) {
+  if (!confirmed) return null;
+  return (
+    <span
+      title="LinkedIn sign-in confirmed — never used in scoring or ranking."
+      className={`text-[10px] px-2 py-0.5 rounded-full font-sans font-semibold bg-white text-[#0077B5] border border-dashed border-[#0077B5] inline-flex items-center gap-1 align-middle ${className}`}
+    >
+      <span aria-hidden="true">&#10003;</span>
+      <span>Account Confirmed</span>
+    </span>
+  );
+}
 
 const DEFAULT_SAMPLE_JD_TEXT = `Role: Senior Full-Stack AI/Python Engineer
 Company: CloudScale AI
@@ -52,6 +131,14 @@ export default function App() {
   // Navigation & Route State
   const [currentPath, setCurrentPath] = useState(window.location.pathname);
 
+  // Change the URL for an overlay (e.g. the verification modal) without scrolling.
+  const setRouteQuietly = (path) => {
+    if (window.location.pathname !== path) {
+      window.history.pushState({}, "", path);
+    }
+    setCurrentPath(path);
+  };
+
   const navigate = (path) => {
     window.history.pushState({}, "", path);
     setCurrentPath(path);
@@ -60,20 +147,31 @@ export default function App() {
   
   // Extract candidate apply route param if present: /apply/:jobId
   const isCandidateRoute = currentPath.startsWith("/apply");
+
+  // /hr/verification/:id — the candidate verification screen as a real route, so a
+  // refresh (or the LinkedIn OAuth redirect landing cold) restores the modal.
+  // Must live under /hr: any path outside /apply and /hr renders the landing page.
+  const verificationRouteMatch = currentPath.match(/^\/hr\/verification\/(\d+)\/?$/);
+  const verificationRouteId = verificationRouteMatch ? parseInt(verificationRouteMatch[1], 10) : null;
   const candidateJobIdParam = isCandidateRoute ? currentPath.replace("/apply/", "").replace("/apply", "").trim() : null;
   const isHrRoute = currentPath.startsWith("/hr");
   const isLandingRoute = !isCandidateRoute && !isHrRoute;
+
+  const session = useSession();
+  const hrOpen = session.ready && !session.locked;
 
   // ==========================================
   // HR WORKFLOW STATE
   // ==========================================
   const [stage, setStage] = useState("jobs-dashboard");
   const [activeTab, setActiveTab] = useState("ranking");
-  const [viewMode, setViewMode] = useState("blind");
-  const [allIdentitiesMap, setAllIdentitiesMap] = useState({}); // "blind" | "revealed"
 
   // Active Job & Criteria
   const [jobsList, setJobsList] = useState([]);
+  // The real, stored scoring formula. The weights and the lock badge used to be
+  // written into the markup by hand, so the console asserted "50/30/20, locked"
+  // even when the stored row said otherwise.
+  const [criteria, setCriteria] = useState(null);
   const [activeJob, setActiveJob] = useState(null);
   const [jobTitle, setJobTitle] = useState("Senior Full-Stack AI/Python Engineer");
   const [jobDescriptionText, setJobDescriptionText] = useState(DEFAULT_SAMPLE_JD_TEXT);
@@ -104,19 +202,20 @@ export default function App() {
   // Candidate Selection Workflow State
   const [selectedCandidates, setSelectedCandidates] = useState([]);
   const [selectedCandidateIds, setSelectedCandidateIds] = useState(new Set());
-  const [loadingSelections, setLoadingSelections] = useState(false);
 
   const [overrides, setOverrides] = useState([]);
   const [identityAudit, setIdentityAudit] = useState(null);
 
   // Decision Inspector Modal
   const [inspectCandidate, setInspectCandidate] = useState(null);
-  const [candidateConflicts, setCandidateConflicts] = useState([]);
-  const [conflictsLoading, setConflictsLoading] = useState(false);
-  const [reviewingConflictId, setReviewingConflictId] = useState(null);
-  const [conflictReviewNotes, setConflictReviewNotes] = useState("");
 
-  const [inspectorActiveTab, setInspectorActiveTab] = useState("ai-evidence"); // "ai-evidence" | "decision-logic" | "timeline" | "xray"
+  const [inspectorActiveTab, setInspectorActiveTab] = useState("ai-evidence");
+
+  // Resume Stability Audit (candidate-level). Read-only with respect to the
+  // candidate's production record: the backend evaluates perturbations in memory.
+  const [stabilityData, setStabilityData] = useState(null);
+  const [stabilityLoading, setStabilityLoading] = useState(false);
+  const [stabilityError, setStabilityError] = useState(null); // "ai-evidence" | "decision-logic" | "timeline" | "xray"
   const [candidateEvidenceData, setCandidateEvidenceData] = useState(null);
   const [xrayActive, setXrayActive] = useState(false);
   const [xrayData, setXrayData] = useState(null);
@@ -127,14 +226,11 @@ export default function App() {
   const [reanalyzing, setReanalyzing] = useState(false);
   const [reanalysisResult, setReanalysisResult] = useState(null);
   const [reanalysisError, setReanalysisError] = useState(null);
-  const [skillIntelData, setSkillIntelData] = useState(null);
-  const [skillIntelLoading, setSkillIntelLoading] = useState(false);
   const [learningData, setLearningData] = useState(null);
   const [learningLoading, setLearningLoading] = useState(false);
   const [evaluationData, setEvaluationData] = useState(null);
   const [evaluatingSystem, setEvaluatingSystem] = useState(false);
   const [feedbackHistory, setFeedbackHistory] = useState([]);
-  const [feedbackSuccessMsg, setFeedbackSuccessMsg] = useState(null);
   const [evidenceFeedbackReq, setEvidenceFeedbackReq] = useState(null);
   const [evidenceFeedbackComment, setEvidenceFeedbackComment] = useState('');
   const [submittingEvidenceFb, setSubmittingEvidenceFb] = useState(false);
@@ -167,6 +263,17 @@ export default function App() {
   const [candidateJobLoading, setCandidateJobLoading] = useState(false);
   const [candidateJobNotFound, setCandidateJobNotFound] = useState(false);
   const [candidateStage, setCandidateStage] = useState("apply-form");
+
+  // Reservation & Accommodation (protected attributes). Confidential and stored
+  // through a separate endpoint; never part of the merit/screening payload.
+  const [protCommunity, setProtCommunity] = useState("");
+  const [protCommunityRef, setProtCommunityRef] = useState("");
+  const [protDisabilityStatus, setProtDisabilityStatus] = useState("");
+  const [protDisabilityCategory, setProtDisabilityCategory] = useState("");
+  const [protDisabilityPct, setProtDisabilityPct] = useState("");
+  const [protUdidRef, setProtUdidRef] = useState("");
+  const [protAccommodation, setProtAccommodation] = useState("");
+  const [protConsent, setProtConsent] = useState(false);
   const [candidateName, setCandidateName] = useState("");
   const [candidateEmail, setCandidateEmail] = useState("");
   const [candidatePhone, setCandidatePhone] = useState("");
@@ -174,6 +281,7 @@ export default function App() {
   const [candidateResumeFile, setCandidateResumeFile] = useState(null);
   const [candidateUploading, setCandidateUploading] = useState(false);
   const [currentCandidateId, setCurrentCandidateId] = useState(null);
+  const [candidateLinkInvalid, setCandidateLinkInvalid] = useState(false);
 
 
   const [candidateExtractedData, setCandidateExtractedData] = useState(null);
@@ -181,20 +289,219 @@ export default function App() {
   const [candidateAnswers, setCandidateAnswers] = useState({});
   const [submittingAssessment, setSubmittingAssessment] = useState(false);
 
+  // Close-Match Evidence Diff (two candidates side by side)
+  const [comparePair, setComparePair] = useState(null);   // { a, b } candidate ids
+  const [compareData, setCompareData] = useState(null);
+  const [compareLoading, setCompareLoading] = useState(false);
+  const [compareError, setCompareError] = useState(null);
+
+  // Recruiter Bias Fingerprint (all proxy-group comparisons at once)
+  const [fingerprint, setFingerprint] = useState(null);
+  const [fingerprintLoading, setFingerprintLoading] = useState(false);
+  const [fingerprintError, setFingerprintError] = useState(null);
+
+  // Audit Report Export (PDF / CSV)
+  const [exportingReport, setExportingReport] = useState(null); // 'pdf' | 'csv' | null
+
+  // Semantic Match Heatmap (candidates x required skills)
+  const [heatmapData, setHeatmapData] = useState(null);
+  const [heatmapLoading, setHeatmapLoading] = useState(false);
+  const [heatmapError, setHeatmapError] = useState(null);
+  const [heatmapCell, setHeatmapCell] = useState(null); // { candidate_id, blind_label, cell, rect }
+  const heatmapPopoverRef = useRef(null);
+
+  // Close the cell popover on Escape, a click outside it, or any scroll
+  // (it is fixed-positioned against the cell's on-screen rect).
+  useEffect(() => {
+    if (!heatmapCell) return;
+    const onKey = (e) => { if (e.key === "Escape") setHeatmapCell(null); };
+    const onDown = (e) => {
+      if (heatmapPopoverRef.current?.contains(e.target)) return;
+      if (e.target.closest?.("[data-heatmap-cell]")) return;
+      setHeatmapCell(null);
+    };
+    const onScroll = (e) => {
+      if (heatmapPopoverRef.current?.contains(e.target)) return;
+      setHeatmapCell(null);
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", onScroll);
+    };
+  }, [heatmapCell]);
+
   // Consent-Based Verification State
   const [verifications, setVerifications] = useState({});
   const [requestingVerificationCandidate, setRequestingVerificationCandidate] = useState(null);
   const [activeVerificationRequest, setActiveVerificationRequest] = useState(null);
   const [isVerificationRequestModalOpen, setIsVerificationRequestModalOpen] = useState(false);
   const [isCandidateConsentModalOpen, setIsCandidateConsentModalOpen] = useState(false);
-  const [mockLinkedInStep, setMockLinkedInStep] = useState(0); 
+  const [mockLinkedInStep, setMockLinkedInStep] = useState(0);
+  // Notice shown inside the LinkedIn step: sign-in unconfigured, or a failed attempt.
+  const [linkedInNotice, setLinkedInNotice] = useState(null); // { type: 'fallback'|'error', message }
+  const [startingLinkedIn, setStartingLinkedIn] = useState(false);
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [analyzingDoc, setAnalyzingDoc] = useState(false);
   
+  // True once the candidate has completed LinkedIn sign-in. Reads the existing
+  // DB value ('Verified'); the displayed label is "Account Confirmed".
+  const isAccountConfirmed = (candidateId) =>
+    verifications[candidateId]?.linkedin?.identity_status === "Verified";
+
+  // Open the candidate verification screen AND push /verification/:id, so the
+  // screen survives a refresh and is a shareable/returnable URL.
+  const openVerificationScreen = (data, { push = true } = {}) => {
+    if (!data?.id) {
+      showNotification("No verification request exists for this candidate yet.", "error");
+      return;
+    }
+    setActiveVerificationRequest(data);
+    setMockLinkedInStep(data?.linkedin?.identity_status === "Verified" ? 3 : 0);
+    setIsCandidateConsentModalOpen(true);
+    if (push && currentPath !== `/hr/verification/${data.id}`) {
+      setRouteQuietly(`/hr/verification/${data.id}`);
+    }
+  };
+
+  // Close the screen and return to the HR portal, dropping the route.
+  const closeVerificationScreen = () => {
+    setIsCandidateConsentModalOpen(false);
+    setLinkedInNotice(null);
+    if (verificationRouteId !== null) {
+      setRouteQuietly("/hr");
+    }
+  };
+
+  // Open the side-by-side evidence diff for any two candidates. Close-matched
+  // pairs are the common case, but any pair is allowed -- the endpoint reports
+  // is_close_match for context rather than gating on it.
+  const openCompare = async (idA, idB) => {
+    if (!idA || !idB || idA === idB) return;
+    setComparePair({ a: idA, b: idB });
+    setCompareData(null);
+    setCompareError(null);
+    setCompareLoading(true);
+    try {
+      const res = await apiFetch(
+        `${API_BASE}/candidates/compare?candidate_a=${encodeURIComponent(idA)}&candidate_b=${encodeURIComponent(idB)}`
+      );
+      if (!res.ok) {
+        let detail = `Comparison failed (HTTP ${res.status})`;
+        try {
+          const body = await res.json();
+          if (body?.detail) detail = body.detail;
+        } catch (e) {
+          /* non-JSON error body */
+        }
+        throw new Error(detail);
+      }
+      setCompareData(await res.json());
+    } catch (e) {
+      setCompareError(e?.message || "Could not compare these candidates.");
+    } finally {
+      setCompareLoading(false);
+    }
+  };
+
+  const closeCompare = () => {
+    setComparePair(null);
+    setCompareData(null);
+    setCompareError(null);
+  };
+
+  // One request covers every qualifying proxy-group pair plus the identity-reveal
+  // divergence figures, replacing a manual pair-at-a-time call for each combination.
+  const fetchBiasFingerprint = async () => {
+    setFingerprintLoading(true);
+    setFingerprintError(null);
+    try {
+      const res = await apiFetch(`${API_BASE}/override-audit/summary`);
+      if (!res.ok) throw new Error(`Request failed (HTTP ${res.status})`);
+      setFingerprint(await res.json());
+    } catch (e) {
+      setFingerprintError(e?.message || "Could not load the bias fingerprint.");
+      setFingerprint(null);
+    } finally {
+      setFingerprintLoading(false);
+    }
+  };
+
+  // Download the compiled audit report. The endpoint streams the file with a
+  // Content-Disposition filename, so fetch it as a blob and click a temporary
+  // anchor -- that keeps it a real download rather than a navigation, and works
+  // even though the API lives on a different origin from the SPA.
+  const handleExportAuditReport = async (format) => {
+    const targetJob = activeJob?.id || activeJob?.job_code || rankingData?.job_code || "job_001";
+    setExportingReport(format);
+    try {
+      const res = await apiFetch(`${API_BASE}/job/${targetJob}/audit-report?format=${format}`);
+      if (!res.ok) {
+        let detail = `Report generation failed (HTTP ${res.status})`;
+        try {
+          const body = await res.json();
+          if (body?.detail) detail = body.detail;
+        } catch (e) {
+          /* non-JSON error body */
+        }
+        throw new Error(detail);
+      }
+
+      const blob = await res.blob();
+
+      // Prefer the filename the backend chose, falling back to a local one.
+      const disposition = res.headers.get("Content-Disposition") || "";
+      const match = disposition.match(/filename="?([^";]+)"?/i);
+      const stamp = new Date().toISOString().slice(0, 10);
+      const filename = match ? match[1] : `glassbox-audit-${targetJob}-${stamp}.${format}`;
+
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      // Release the object URL once the browser has taken the blob.
+      setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+
+      showNotification(`Audit report exported as ${format.toUpperCase()}.`, "success");
+    } catch (e) {
+      showNotification(e?.message || "Could not export the audit report.", "error");
+    } finally {
+      setExportingReport(null);
+    }
+  };
+
+  // N candidates x M requirements of embedding work, so this can take a few
+  // seconds on a large shortlist -- the view renders a skeleton grid meanwhile.
+  const fetchSemanticHeatmap = async (jobId = null) => {
+    const targetJob = jobId || activeJob?.id || activeJob?.job_code || rankingData?.job_code || "job_001";
+    setHeatmapLoading(true);
+    setHeatmapError(null);
+    setHeatmapCell(null);
+    try {
+      const res = await apiFetch(`${API_BASE}/job/${targetJob}/semantic-heatmap`);
+      if (!res.ok) throw new Error(`Request failed (HTTP ${res.status})`);
+      const data = await res.json();
+      setHeatmapData(data);
+    } catch (e) {
+      setHeatmapError(e?.message || "Could not load the semantic heatmap.");
+      setHeatmapData(null);
+    } finally {
+      setHeatmapLoading(false);
+    }
+  };
+
   const fetchVerificationStatus = async (candidateId) => {
     try {
       const targetJob = activeJob?.id || activeJob?.job_code || rankingData?.job_code || "job_001";
-      const res = await fetch(`${API_BASE}/verification/${candidateId}?job_id=${targetJob}`);
+      const res = await apiFetch(`${API_BASE}/verification/${candidateId}?job_id=${targetJob}`);
       if (res.ok) {
         const data = await res.json();
         setVerifications(prev => ({ ...prev, [candidateId]: data }));
@@ -211,7 +518,7 @@ export default function App() {
 
   const handleRequestVerification = async (candidateId, jobId) => {
     try {
-      const res = await fetch(`${API_BASE}/verification/request`, {
+      const res = await apiFetch(`${API_BASE}/verification/request`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ candidate_id: candidateId, job_id: jobId })
@@ -231,7 +538,7 @@ export default function App() {
 
   const handleProvideConsent = async (reqId, candidateId) => {
     try {
-      const res = await fetch(`${API_BASE}/verification/${reqId}/consent`, {
+      const res = await apiFetch(`${API_BASE}/verification/${reqId}/consent`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ consent: true })
@@ -245,29 +552,86 @@ export default function App() {
     }
   };
 
-  const handleConnectLinkedIn = async (reqId, candidateId, name, email) => {
-    setMockLinkedInStep(2); // Connecting...
-    setTimeout(async () => {
-      try {
-        const res = await fetch(`${API_BASE}/verification/${reqId}/linkedin/connect?name=${encodeURIComponent(name)}&email=${encodeURIComponent(email)}`, {
-          method: "POST"
-        });
-        if (res.ok) {
-          setMockLinkedInStep(3); // Successful
-          showNotification("LinkedIn identity confirmed.", "success");
-          await fetchVerificationStatus(candidateId);
-        }
-      } catch (e) {
-        console.error(e);
+  // Sign In with LinkedIn using OpenID Connect.
+  // NOTE: this flow confirms control of a LinkedIn account. Per LinkedIn's own
+  // documentation it "does not verify user identities and should not be marketed
+  // as such", so all copy below says "Sign-In Confirmed", never "Verified".
+  const handleConnectLinkedIn = async (reqId) => {
+    if (!reqId) return;
+    setLinkedInNotice(null);
+    setStartingLinkedIn(true);
+    try {
+      // Probe first: if credentials aren't configured the backend answers 200 JSON
+      // with configured:false instead of redirecting, so the demo never breaks.
+      // redirect:"manual" -- when LinkedIn is configured the backend answers with a
+      // 302 to linkedin.com. Following it inside apiFetch() is a cross-origin hop the
+      // browser blocks (CORS), which used to surface as "Could not reach the
+      // verification service". An unfollowed redirect comes back as an
+      // opaqueredirect response, which is our cue to hand the whole page over.
+      const res = await apiFetch(`${API_BASE}/auth/linkedin/login?req_id=${reqId}`, {
+        redirect: "manual"
+      });
+
+      if (res.type === "opaqueredirect" || res.status === 0 || (res.status >= 300 && res.status < 400)) {
+        window.location.href = `${API_BASE}/auth/linkedin/login?req_id=${reqId}`;
+        return;
       }
-    }, 1500);
+
+      let data = null;
+      try {
+        data = await res.json();
+      } catch (e) {
+        data = null;
+      }
+
+      if (data && data.configured === false) {
+        // Graceful fallback: stay on the manual document-verification path.
+        setLinkedInNotice({ type: "fallback", message: data.message });
+        setStartingLinkedIn(false);
+        return;
+      }
+
+      if (!res.ok) {
+        const detail = (data && data.detail) || "Unable to start LinkedIn sign-in.";
+        setLinkedInNotice({ type: "error", message: detail });
+        showNotification(detail, "error");
+        setStartingLinkedIn(false);
+        return;
+      }
+
+      // Configured and authorized: hand the browser to the backend redirect.
+      window.location.href = `${API_BASE}/auth/linkedin/login?req_id=${reqId}`;
+    } catch (e) {
+      setLinkedInNotice({
+        type: "error",
+        message: "Could not reach the verification service. Use manual document verification instead."
+      });
+      setStartingLinkedIn(false);
+    }
+  };
+
+  // Human-readable reasons for a failed OpenID Connect round trip.
+  const LINKEDIN_ERROR_REASONS = {
+    invalid_state: "The sign-in session expired or could not be validated. Please try again.",
+    missing_state: "The sign-in session was missing. Please try again.",
+    missing_code: "LinkedIn did not return an authorization code.",
+    user_cancelled_login: "LinkedIn sign-in was cancelled.",
+    user_cancelled_authorize: "Authorization was declined on the LinkedIn consent screen.",
+    invalid_grant: "LinkedIn rejected the authorization code. Please try again.",
+    consent_not_granted: "Candidate consent is required before LinkedIn sign-in.",
+    token_exchange_failed: "Could not complete the LinkedIn token exchange.",
+    token_request_failed: "Could not reach LinkedIn to complete sign-in.",
+    userinfo_failed: "Could not read the LinkedIn account details.",
+    userinfo_request_failed: "Could not reach LinkedIn to read account details.",
+    missing_subject: "LinkedIn did not return an account identifier.",
+    persist_failed: "The confirmation could not be saved. Please try again."
   };
 
   const handleUploadSupportingDoc = async (reqId, candidateId, filename, type) => {
     setUploadingDoc(true);
     setTimeout(async () => {
       try {
-        const res = await fetch(`${API_BASE}/verification/${reqId}/document?filename=${encodeURIComponent(filename)}&document_type=${encodeURIComponent(type)}`, {
+        const res = await apiFetch(`${API_BASE}/verification/${reqId}/document?filename=${encodeURIComponent(filename)}&document_type=${encodeURIComponent(type)}`, {
           method: "POST"
         });
         if (res.ok) {
@@ -285,14 +649,14 @@ export default function App() {
   const handleAnalyzeEvidence = async (reqId, candidateId) => {
     setAnalyzingDoc(true);
     try {
-      const res = await fetch(`${API_BASE}/verification/${reqId}/analyze`, {
+      const res = await apiFetch(`${API_BASE}/verification/${reqId}/analyze`, {
         method: "POST"
       });
       if (res.ok) {
         showNotification("Verification analysis complete.", "success");
         await fetchVerificationStatus(candidateId);
         // Refresh timeline
-        const timeRes = await fetch(`${API_BASE}/candidate/${candidateId}/timeline`);
+        const timeRes = await apiFetch(`${API_BASE}/candidate/${candidateId}/timeline`);
         if (timeRes.ok) {
           const timeData = await timeRes.json();
           setCandidateTimeline(timeData.timeline || []);
@@ -308,7 +672,7 @@ export default function App() {
 
   const handleReviewVerification = async (reqId, candidateId, action, notes) => {
     try {
-      const res = await fetch(`${API_BASE}/verification/${reqId}/review`, {
+      const res = await apiFetch(`${API_BASE}/verification/${reqId}/review`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, notes })
@@ -330,16 +694,99 @@ export default function App() {
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
+  // Hydrate the candidate verification screen from the /hr/verification/:id route.
+  //
+  // Runs on every route change, which covers three entry points:
+  //   1. A refresh while the screen is open  -> modal state is restored.
+  //   2. The LinkedIn OAuth callback redirect -> ?linkedin=success|error is read.
+  //   3. A pasted/bookmarked /verification/:id URL on a cold load.
+  //
+  // The verification row is re-read from the backend by request id, so the
+  // restored screen always reflects linkedin_verifications as it stands in the DB.
+  useEffect(() => {
+    if (verificationRouteId === null || !hrOpen) return;
+
+    let cancelled = false;
+
+    const hydrate = async () => {
+      const params = new URLSearchParams(window.location.search);
+      const outcome = params.get("linkedin");
+      const reason = params.get("reason");
+
+      // Strip the OAuth params immediately so a refresh can't replay the toast,
+      // while keeping the /verification/:id path itself intact.
+      if (outcome) {
+        window.history.replaceState({}, "", `/hr/verification/${verificationRouteId}`);
+      }
+
+      try {
+        const res = await apiFetch(`${API_BASE}/verification/by-request/${verificationRouteId}`);
+        if (!res.ok) {
+          if (!cancelled) {
+            showNotification("That verification request could not be found.", "error");
+            setRouteQuietly("/hr");
+          }
+          return;
+        }
+        const data = await res.json();
+        if (cancelled) return;
+
+        setVerifications((prev) => ({ ...prev, [data.candidate_id]: data }));
+        // push:false — we're already at this URL; pushing again would stack history.
+        openVerificationScreen(data, { push: false });
+
+        if (outcome === "success") {
+          setMockLinkedInStep(3);
+          setLinkedInNotice(null);
+          showNotification("LinkedIn Sign-In Confirmed.", "success");
+        } else if (outcome === "error") {
+          setMockLinkedInStep(data?.linkedin?.identity_status === "Verified" ? 3 : 0);
+          const message =
+            LINKEDIN_ERROR_REASONS[reason] ||
+            "LinkedIn sign-in could not be completed. You can continue with manual document verification.";
+          setLinkedInNotice({ type: "error", message });
+          showNotification(message, "error");
+        }
+      } catch (e) {
+        if (!cancelled) {
+          showNotification("Could not load the verification request.", "error");
+        }
+      }
+    };
+
+    hydrate();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [verificationRouteId, hrOpen]);
+
   useEffect(() => {
     if (isCandidateRoute) {
       fetchCandidateJobDetails(candidateJobIdParam);
-    } else {
+    } else if (hrOpen) {
+      // /verification/:id renders the HR portal behind the modal, so it loads
+      // the same dashboard data as the root route.
       fetchJobsList();
+      fetchCriteria();
       fetchRanking();
       fetchOverrides();
       fetchIdentityAudit();
     }
-  }, [currentPath]);
+  }, [isCandidateRoute ? `apply:${candidateJobIdParam}` : `hr:${hrOpen}`]);
+
+  // Pasting another private link changes only the "#" part, which does not reload.
+  useEffect(() => {
+    const changed = () => window.location.pathname === APPLICATION_PATH && window.location.reload();
+    window.addEventListener("hashchange", changed);
+    return () => window.removeEventListener("hashchange", changed);
+  }, []);
+
+  useEffect(() => {
+    const denied = (e) => showNotification(e.detail, "error");
+    window.addEventListener(DENIED, denied);
+    return () => window.removeEventListener(DENIED, denied);
+  }, []);
 
   const showNotification = (msg, type = "success") => {
     setStatusMessage({ text: msg, type });
@@ -351,8 +798,21 @@ export default function App() {
     setCandidateJobLoading(true);
     setCandidateJobNotFound(false);
     try {
-      const idToFetch = jobIdOrCode || "GH-2026-001";
-      const res = await fetch(`${API_BASE}/job/${idToFetch}`);
+      let idToFetch = jobIdOrCode || "GH-2026-001";
+      // A private link: reopen the application where it was left.
+      if (window.location.pathname === APPLICATION_PATH) {
+        const own = await apiFetch(`${API_BASE}/application`);
+        if (!own.ok) {
+          setCandidateLinkInvalid(own.status === 401);
+          setCandidateJobNotFound(true);
+          return;
+        }
+        const application = await own.json();
+        idToFetch = application.job_id;
+        setCurrentCandidateId(application.candidate_id);
+        setCandidateStage(application.stages.assessment_completed ? "submitted" : "assessment");
+      }
+      const res = await apiFetch(`${API_BASE}/job/${idToFetch}`);
       if (!res.ok) {
         setCandidateJobNotFound(true);
         return;
@@ -360,7 +820,7 @@ export default function App() {
       const data = await res.json();
       setCandidateJob(data);
       
-      const aRes = await fetch(`${API_BASE}/job/${data.job_code || data.id}/assessment`);
+      const aRes = await apiFetch(`${API_BASE}/job/${data.job_code || data.id}/assessment`);
       if (aRes.ok) {
         const aData = await aRes.json();
         setCandidateAssessmentQuestions(aData.questions || []);
@@ -383,9 +843,50 @@ export default function App() {
     }
   };
 
+  // Build a minimal but genuine single-page PDF with a real text layer.
+  // The sample profile used to wrap plain text in a Blob labelled
+  // application/pdf; pymupdf can't open that, so the upload fell into the
+  // "PDF parsing notice" path and was (correctly) flagged by the parsing
+  // integrity check, with junk skills extracted. A real PDF exercises the same
+  // extraction path as a genuine upload. ASCII-only, so string length == bytes.
+  const buildSamplePdf = (lines) => {
+    const esc = (t) => t.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+    const content = [
+      "BT", "/F1 11 Tf", "15 TL", "72 740 Td",
+      ...lines.map((l, i) => (i === 0 ? `(${esc(l)}) Tj` : `T* (${esc(l)}) Tj`)),
+      "ET"
+    ].join("\n");
+    const objects = [
+      "<< /Type /Catalog /Pages 2 0 R >>",
+      "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+      "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+      "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+    ];
+    let pdf = "%PDF-1.4\n";
+    const offsets = [];
+    objects.forEach((obj, i) => {
+      offsets.push(pdf.length);
+      pdf += `${i + 1} 0 obj\n${obj}\nendobj\n`;
+    });
+    const xrefAt = pdf.length;
+    pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    offsets.forEach((o) => { pdf += `${String(o).padStart(10, "0")} 00000 n \n`; });
+    pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF`;
+    return pdf;
+  };
+
   const handleLoadSampleCandidatePDF = () => {
     const sampleBlob = new Blob([
-      "Alex Rivera\nSenior Software Engineer\nEmail: alex.rivera@example.com\n5+ years of experience building Python, FastAPI, and React web applications. Designed distributed PostgreSQL architectures and AWS cloud microservices. Led team of 4 engineers building machine learning data pipelines."
+      buildSamplePdf([
+        "Alex Rivera",
+        "Senior Software Engineer",
+        "Email: alex.rivera@example.com",
+        "",
+        "5+ years of experience building Python, FastAPI, and React web applications.",
+        "Designed distributed PostgreSQL architectures and AWS cloud microservices.",
+        "Led a team of 4 engineers building machine learning data pipelines."
+      ])
     ], { type: "application/pdf" });
     const sampleFile = new File([sampleBlob], "alex_rivera_resume.pdf", { type: "application/pdf" });
     setCandidateName("Alex Rivera");
@@ -407,17 +908,31 @@ export default function App() {
       return;
     }
 
+    // A declaration is anything other than blank / "Prefer not to disclose".
+    const declaredProtected = [protCommunity, protDisabilityStatus].some(
+      (v) => v && v !== "Prefer not to disclose"
+    ) || [protCommunityRef, protDisabilityCategory, protUdidRef, protAccommodation, protDisabilityPct]
+      .some((v) => String(v || "").trim() !== "");
+
+    if (declaredProtected && !protConsent) {
+      showNotification(
+        "Please tick consent to store your reservation / accommodation details, or leave them blank.",
+        "error"
+      );
+      return;
+    }
+
     setCandidateUploading(true);
     const formData = new FormData();
     formData.append("name", candidateName);
     formData.append("email", candidateEmail);
-    formData.append("phone", candidatePhone || "+1 (555) 012-3456");
-    formData.append("location", candidateLocation || "Remote");
+    formData.append("phone", candidatePhone || "");
+    formData.append("location", candidateLocation || "");
     formData.append("job_id", candidateJob?.id || "job_001");
     formData.append("resume_file", candidateResumeFile);
 
     try {
-      const res = await fetch(`${API_BASE}/candidate/apply`, {
+      const res = await apiFetch(`${API_BASE}/candidate/apply`, {
         method: "POST",
         body: formData,
       });
@@ -425,12 +940,38 @@ export default function App() {
         const data = await res.json();
         setCurrentCandidateId(data.candidate_id);
         setCandidateExtractedData(data);
+        // The address becomes the private link, so a refresh or bookmark returns here.
+        window.history.replaceState({}, "", applicationLink(data.application_token));
         showNotification("Resume parsed. Review extracted skills below.", "success");
+
+        // Separate call to the separate compliance endpoint: these values are
+        // never part of the application payload used for screening.
+        if (declaredProtected || protConsent) {
+          try {
+            const saved = await apiFetch(`${API_BASE}/candidate/${data.candidate_id}/protected-attributes`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                community_category: protCommunity || null,
+                community_certificate_ref: protCommunityRef || null,
+                disability_status: protDisabilityStatus || null,
+                disability_category: protDisabilityCategory || null,
+                disability_percentage: protDisabilityPct === "" ? null : Number(protDisabilityPct),
+                udid_certificate_ref: protUdidRef || null,
+                accommodation_request: protAccommodation || null,
+                consent_given: protConsent
+              })
+            });
+            if (!saved.ok) throw new Error("Declaration refused");
+          } catch (e) {
+            showNotification("Your application was submitted, but the reservation details could not be saved.", "error");
+          }
+        }
       } else {
-        throw new Error("Failed to process resume");
+        throw new Error(await refusal(res, "Failed to process resume"));
       }
     } catch (err) {
-      showNotification("Error processing resume PDF: " + err.message, "error");
+      showNotification("Your application was not sent: " + err.message, "error");
     } finally {
       setCandidateUploading(false);
     }
@@ -447,7 +988,7 @@ export default function App() {
     if (!currentCandidateId) return;
     setSubmittingAssessment(true);
     try {
-      const res = await fetch(`${API_BASE}/candidate/assessment/submit`, {
+      const res = await apiFetch(`${API_BASE}/candidate/assessment/submit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -458,18 +999,31 @@ export default function App() {
       if (res.ok) {
         setCandidateStage("submitted");
         showNotification("Application submitted successfully.", "success");
+      } else {
+        throw new Error(await refusal(res, "Please try again."));
       }
     } catch (err) {
-      showNotification("Error submitting application", "error");
+      showNotification("Your assessment was not sent: " + err.message, "error");
     } finally {
       setSubmittingAssessment(false);
     }
   };
 
   // HR WORKSPACE HANDLERS
+  const fetchCriteria = async () => {
+    try {
+      const res = await apiFetch(`${API_BASE}/evaluation-criteria`);
+      if (res.ok) {
+        setCriteria(await res.json());
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
   const fetchJobsList = async () => {
     try {
-      const res = await fetch(`${API_BASE}/jobs`);
+      const res = await apiFetch(`${API_BASE}/jobs`);
       if (res.ok) {
         const data = await res.json();
         setJobsList(data.jobs || []);
@@ -486,7 +1040,7 @@ export default function App() {
     setLoading(true);
     try {
       const url = jobId ? `${API_BASE}/rank?job_id=${jobId}` : `${API_BASE}/rank`;
-      const res = await fetch(url);
+      const res = await apiFetch(url);
       if (!res.ok) throw new Error("Failed to fetch ranking");
       const data = await res.json();
       setRankingData(data);
@@ -508,11 +1062,12 @@ export default function App() {
         const missingRevealed = data.results?.filter(
           c => c.identity_revealed && !prevMap[c.candidate_id]
         ) || [];
-        if (missingRevealed.length === 0) return prevMap;
+        if (missingRevealed.length === 0 || !session.can("identity")) return prevMap;
         // Fetch in background and update map
         missingRevealed.forEach(async c => {
           try {
-            const iRes = await fetch(`${API_BASE}/candidate/${c.candidate_id}/reveal`, { method: "POST" });
+            // A read, not another reveal: revealing again would add a false audit event.
+            const iRes = await apiFetch(`${API_BASE}/candidate/${c.candidate_id}/identity`);
             if (iRes.ok) {
               const iData = await iRes.json();
               setRevealedIdentitiesMap(m => ({ ...m, [c.candidate_id]: iData }));
@@ -533,23 +1088,20 @@ export default function App() {
   // CANDIDATE SELECTION & FINAL DECISION APIS
   // ==========================================
   const fetchSelections = async (jobId = null) => {
-    setLoadingSelections(true);
     const targetJob = jobId || activeJob?.id || activeJob?.job_code || "job_001";
     try {
-      const res = await fetch(`${API_BASE}/job/${targetJob}/selections`);
+      const res = await apiFetch(`${API_BASE}/job/${targetJob}/selections`);
       if (res.ok) {
         const data = await res.json();
         const selections = data.selections || [];
         setSelectedCandidates(selections);
         setSelectedCandidateIds(new Set(selections.filter(s => s.status !== 'REJECTED').map(s => s.candidate_id)));
-        selections.forEach(c => {
+        if (session.can("identity")) selections.forEach(c => {
           fetchVerificationStatus(c.candidate_id);
         });
       }
     } catch (e) {
       console.error("Failed to fetch selections:", e);
-    } finally {
-      setLoadingSelections(false);
     }
   };
 
@@ -581,7 +1133,7 @@ export default function App() {
 
     const targetJob = activeJob?.id || activeJob?.job_code || rankingData?.job_code || "job_001";
     try {
-      const res = await fetch(`${API_BASE}/candidate/selection/toggle`, {
+      const res = await apiFetch(`${API_BASE}/candidate/selection/toggle`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -618,7 +1170,7 @@ export default function App() {
   const handleUpdateSelectionStatus = async (candidateId, status, decision = null) => {
     const targetJob = activeJob?.id || activeJob?.job_code || "job_001";
     try {
-      const res = await fetch(`${API_BASE}/candidate/selection/update-status`, {
+      const res = await apiFetch(`${API_BASE}/candidate/selection/update-status`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -641,7 +1193,7 @@ export default function App() {
 
   const fetchOverrides = async () => {
     try {
-      const res = await fetch(`${API_BASE}/overrides`);
+      const res = await apiFetch(`${API_BASE}/overrides`);
       if (res.ok) {
         const data = await res.json();
         setOverrides(data);
@@ -653,7 +1205,7 @@ export default function App() {
 
   const fetchIdentityAudit = async () => {
     try {
-      const res = await fetch(`${API_BASE}/identity-audit`);
+      const res = await apiFetch(`${API_BASE}/identity-audit`);
       if (res.ok) {
         const data = await res.json();
         setIdentityAudit(data);
@@ -679,7 +1231,7 @@ export default function App() {
     }
     setJdAnalyzing(true);
     try {
-      const res = await fetch(`${API_BASE}/ai/analyze-jd`, {
+      const res = await apiFetch(`${API_BASE}/ai/analyze-jd`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -723,7 +1275,7 @@ export default function App() {
       return;
     }
     try {
-      const res = await fetch(`${API_BASE}/job/create`, {
+      const res = await apiFetch(`${API_BASE}/job/create`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -772,7 +1324,7 @@ export default function App() {
     if (!editDesc.trim()) return;
     setEditAnalyzing(true);
     try {
-      const res = await fetch(`${API_BASE}/ai/analyze-jd`, {
+      const res = await apiFetch(`${API_BASE}/ai/analyze-jd`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -798,7 +1350,7 @@ export default function App() {
     if (!editingJob) return;
     setSavingEdit(true);
     try {
-      const res = await fetch(`${API_BASE}/job/${editingJob.id}/update`, {
+      const res = await apiFetch(`${API_BASE}/job/${editingJob.id}/update`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -860,7 +1412,8 @@ export default function App() {
 
   const handleResetDemoData = async () => {
     try {
-      await fetch(`${API_BASE}/reset`, { method: "POST" });
+      const res = await apiFetch(`${API_BASE}/reset`, { method: "POST" });
+      if (!res.ok) throw new Error("Reset refused");
       setRankingData(null);
       setOverrides([]);
       setIdentityAudit({
@@ -886,7 +1439,8 @@ export default function App() {
   const handleLoadDemoDataset = async () => {
     setLoading(true);
     try {
-      await fetch(`${API_BASE}/seed-sample`, { method: "POST" });
+      const res = await apiFetch(`${API_BASE}/seed-sample`, { method: "POST" });
+      if (!res.ok) throw new Error("Load refused");
       await fetchJobsList();
       await fetchRanking();
       await fetchOverrides();
@@ -895,7 +1449,6 @@ export default function App() {
       showNotification("Controlled demonstration dataset loaded (20 candidates).", "success");
       setStage("results");
       setActiveTab("ranking");
-      setViewMode("blind");
     } catch (err) {
       showNotification("Failed to load demo dataset", "error");
     } finally {
@@ -909,7 +1462,7 @@ export default function App() {
     const fetchSystemEvaluation = async () => {
     setEvaluatingSystem(true);
     try {
-      const res = await fetch(`${API_BASE}/ai/evaluate-system`, { method: "POST" });
+      const res = await apiFetch(`${API_BASE}/ai/evaluate-system`, { method: "POST" });
       if (res.ok) {
         const data = await res.json();
         setEvaluationData(data);
@@ -924,12 +1477,12 @@ export default function App() {
   const fetchLearningAnalysis = async () => {
     setLearningLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/ai/learning-analysis`, { method: "POST" });
+      const res = await apiFetch(`${API_BASE}/ai/learning-analysis`, { method: "POST" });
       if (res.ok) {
         const data = await res.json();
         setLearningData(data);
       }
-      const fbRes = await fetch(`${API_BASE}/ai/feedback`);
+      const fbRes = await apiFetch(`${API_BASE}/ai/feedback`);
       if (fbRes.ok) {
         const fbData = await fbRes.json();
         setFeedbackHistory(fbData.feedback || []);
@@ -943,7 +1496,7 @@ export default function App() {
 
   const handleQuickFeedback = async (feature, target, type, candId = null, comment = "", corrected = "") => {
     try {
-      const res = await fetch(`${API_BASE}/ai/feedback`, {
+      const res = await apiFetch(`${API_BASE}/ai/feedback`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -973,89 +1526,48 @@ export default function App() {
     }
   };
 
-  const handleFetchSkillIntelligence = async (candId) => {
-    setSkillIntelLoading(true);
+  const fetchStabilityAudit = async (candidateId) => {
+    setStabilityError(null);
     try {
-      const res = await fetch(`${API_BASE}/ai/skill-intelligence`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          candidate_id: candId,
-          job_title: jobTitle || "Senior Software Engineer"
-        })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setSkillIntelData(data);
-      }
+      const res = await apiFetch(`${API_BASE}/candidate/${candidateId}/stability-audit`);
+      if (res.ok) setStabilityData(await res.json());
     } catch (e) {
-      console.error("Skill Intelligence error:", e);
-    } finally {
-      setSkillIntelLoading(false);
+      /* a previous run simply may not exist yet */
     }
   };
 
-
-  const fetchCandidateConflicts = async (candidateId) => {
-    if (!candidateId) return;
-    setConflictsLoading(true);
+  const runStabilityAudit = async (candidateId) => {
+    setStabilityLoading(true);
+    setStabilityError(null);
     try {
-      const targetJob = activeJob?.id || activeJob?.job_code || "job_001";
-      const res = await fetch(`${API_BASE}/candidate/${candidateId}/conflicts?job_id=${targetJob}`);
-      if (res.ok) {
-        const data = await res.json();
-        setCandidateConflicts(data.conflicts || []);
+      const res = await apiFetch(`${API_BASE}/candidate/${candidateId}/stability-audit`, { method: "POST" });
+      if (!res.ok) {
+        let detail = `Audit failed (HTTP ${res.status})`;
+        try { const b = await res.json(); if (b?.detail) detail = b.detail; } catch (e) { /* non-JSON */ }
+        throw new Error(detail);
       }
+      setStabilityData(await res.json());
     } catch (e) {
-      console.error("Failed to load candidate conflicts:", e);
+      setStabilityError(e?.message || "Could not run the stability audit.");
     } finally {
-      setConflictsLoading(false);
-    }
-  };
-
-  const handleReviewConflict = async (conflictId, status, createFeedback = true) => {
-    try {
-      const res = await fetch(`${API_BASE}/conflict/${conflictId}/review`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          status: status,
-          reviewer_notes: conflictReviewNotes || `Human recruiter ${status.toLowerCase()} evidence conflict.`,
-          reviewer_id: "HR-Recruiter",
-          create_feedback: createFeedback
-        })
-      });
-      if (res.ok) {
-        showNotification(`Evidence conflict ${status.toLowerCase()} and recorded in audit log.`, "success");
-        if (inspectCandidate) {
-          await fetchCandidateConflicts(inspectCandidate.candidate_id);
-          // Refresh timeline
-          const timeRes = await fetch(`${API_BASE}/candidate/${inspectCandidate.candidate_id}/timeline`);
-          if (timeRes.ok) {
-            const timeData = await timeRes.json();
-            setCandidateTimeline(timeData.timeline || []);
-          }
-        }
-        await fetchRanking(activeJob?.id);
-        await fetchLearningAnalysis();
-      }
-    } catch (e) {
-      showNotification("Failed to record conflict review", "error");
+      setStabilityLoading(false);
     }
   };
 
   const handleOpenInspector = async (cand) => {
     setInspectCandidate(cand);
     setInspectorActiveTab("ai-evidence");
+    setStabilityData(null);
+    setStabilityError(null);
+    fetchStabilityAudit(cand.candidate_id);
     setXrayActive(false);
     setXrayData(null);
     setCandidateEvidenceData(null);
-    setSkillIntelData(null);
     setReanalysisResult(null);
     setReanalysisError(null);
 
     try {
-      const res = await fetch(`${API_BASE}/candidate/${cand.candidate_id}/evidence`);
+      const res = await apiFetch(`${API_BASE}/candidate/${cand.candidate_id}/evidence`);
       if (res.ok) {
         const data = await res.json();
         setCandidateEvidenceData(data);
@@ -1065,7 +1577,7 @@ export default function App() {
     }
 
     try {
-      const res = await fetch(`${API_BASE}/candidate/${cand.candidate_id}/timeline`);
+      const res = await apiFetch(`${API_BASE}/candidate/${cand.candidate_id}/timeline`);
       if (res.ok) {
         const data = await res.json();
         setCandidateTimeline(data.timeline || []);
@@ -1082,11 +1594,11 @@ export default function App() {
     setReanalysisResult(null);
 
     try {
-      const res = await fetch(`${API_BASE}/candidate/${candidateId}/reanalyze`, {
+      const res = await apiFetch(`${API_BASE}/candidate/${candidateId}/reanalyze`, {
         method: "POST",
       });
       if (!res.ok) {
-        throw new Error("AI re-analysis service returned an error");
+        throw new Error(await refusal(res, "AI re-analysis service returned an error"));
       }
       const data = await res.json();
       setReanalysisResult(data);
@@ -1102,14 +1614,14 @@ export default function App() {
       }));
 
       // Refresh candidate evidence
-      const evRes = await fetch(`${API_BASE}/candidate/${candidateId}/evidence`);
+      const evRes = await apiFetch(`${API_BASE}/candidate/${candidateId}/evidence`);
       if (evRes.ok) {
         const evData = await evRes.json();
         setCandidateEvidenceData(evData);
       }
 
       // Refresh timeline
-      const timeRes = await fetch(`${API_BASE}/candidate/${candidateId}/timeline`);
+      const timeRes = await apiFetch(`${API_BASE}/candidate/${candidateId}/timeline`);
       if (timeRes.ok) {
         const timeData = await timeRes.json();
         setCandidateTimeline(timeData.timeline || []);
@@ -1131,7 +1643,7 @@ export default function App() {
     setXrayLoading(true);
     setXrayActive(true);
     try {
-      const res = await fetch(`${API_BASE}/xray/${candidateId}`);
+      const res = await apiFetch(`${API_BASE}/xray/${candidateId}`);
       if (!res.ok) throw new Error("Failed to run Decision X-Ray");
       const data = await res.json();
       setXrayData(data);
@@ -1142,29 +1654,23 @@ export default function App() {
     }
   };
 
-    const handleToggleScreeningMode = async (mode) => {
-    setViewMode(mode);
-    if (mode === "revealed") {
-      try {
-        const res = await fetch(`${API_BASE}/candidates/identities`);
-        if (res.ok) {
-          const data = await res.json();
-          setAllIdentitiesMap(data.identities || {});
-          setRevealedIdentitiesMap(prev => ({ ...prev, ...(data.identities || {}) }));
-          showNotification("All candidate identities unmasked for review.", "info");
-        }
-      } catch (e) {
-        console.error("Failed to load unmasked identities:", e);
-      }
-    } else {
-      showNotification("Blind screening mode activated. Identities masked.", "info");
+  const handleIssuePrivateLink = async (candidateId) => {
+    if (!window.confirm("Create a new private link for this candidate? Their current link will stop working.")) return;
+    try {
+      const res = await apiFetch(`${API_BASE}/candidate/${candidateId}/private-link`, { method: "POST" });
+      if (!res.ok) return;
+      const link = applicationLink((await res.json()).application_token);
+      // Shown rather than only copied: it cannot be read again later.
+      window.prompt("Send this link to the candidate only. It will not be shown again.", link);
+    } catch {
+      showNotification("The link was not created. Check that the server is running.", "error");
     }
   };
 
   const handleRevealIdentity = async (candidateId) => {
     setRevealingCandidateId(candidateId);
     try {
-      const res = await fetch(`${API_BASE}/candidate/${candidateId}/reveal`, { method: "POST" });
+      const res = await apiFetch(`${API_BASE}/candidate/${candidateId}/reveal`, { method: "POST" });
       if (res.ok) {
         const data = await res.json();
         setRevealedIds(prev => new Set([...prev, candidateId]));
@@ -1226,7 +1732,7 @@ export default function App() {
     const isRevealed = revealedIds.has(decisionModalCandidate.candidate_id);
 
     try {
-      const res = await fetch(`${API_BASE}/override`, {
+      const res = await apiFetch(`${API_BASE}/override`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1243,7 +1749,7 @@ export default function App() {
         const targetJob = activeJob?.id || activeJob?.job_code || "job_001";
         // Synchronize with persistent candidate_selection status in SQLite
         try {
-          await fetch(`${API_BASE}/candidate/selection/update-status`, {
+          await apiFetch(`${API_BASE}/candidate/selection/update-status`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -1275,7 +1781,7 @@ export default function App() {
   const runAudit = async () => {
     setAuditLoading(true);
     try {
-      const res = await fetch(`${API_BASE}/override-audit`, {
+      const res = await apiFetch(`${API_BASE}/override-audit`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1296,6 +1802,22 @@ export default function App() {
       setAuditLoading(false);
     }
   };
+
+  // Shared by the HR console and the candidate pages.
+  const toast = statusMessage && (
+    <div role="status" className="fixed bottom-6 right-4 sm:right-8 max-w-[calc(100vw-2rem)] z-50">
+      <div className={`px-4 py-2.5 rounded-lg shadow-md text-xs font-medium border flex items-center gap-2 ${
+        statusMessage.type === "error"
+          ? "bg-[#FAECEF] text-[#A82835] border-[#F1CCD2]"
+          : statusMessage.type === "info"
+          ? "bg-[#EEF2FF] text-[#312E81] border-[#E0E7FF]"
+          : "bg-[#EAF4EC] text-[#1E4620] border-[#C3E6C9]"
+      }`}>
+        {statusMessage.type === "error" ? <AlertTriangle className="w-4 h-4 text-[#A82835]" /> : <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />}
+        <span>{statusMessage.text}</span>
+      </div>
+    </div>
+  );
 
   // =========================================================================
   // VIEW RENDER: CANDIDATE STANDALONE PORTAL ROUTE (/apply/:jobId)
@@ -1327,9 +1849,11 @@ export default function App() {
           ) : candidateJobNotFound ? (
             <div className="p-12 text-center bg-white border border-[#E4E7EC] rounded-xl space-y-3">
               <AlertTriangle className="w-8 h-8 text-[#9C5821] mx-auto" />
-              <h3 className="text-base font-semibold text-[#172033]">Job Opening Not Found</h3>
+              <h3 className="text-base font-semibold text-[#172033]">{candidateLinkInvalid ? "This link does not work" : "Job Opening Not Found"}</h3>
               <p className="text-xs text-[#667085] max-w-sm mx-auto">
-                Job opening not found or no longer available. Please check the application link and try again.
+                {candidateLinkInvalid
+                  ? "Check that you copied the whole link. If it was replaced, ask the hiring team for a new one."
+                  : "Job opening not found or no longer available. Please check the application link and try again."}
               </p>
             </div>
           ) : candidateStage === "submitted" ? (
@@ -1341,6 +1865,8 @@ export default function App() {
               <p className="text-xs text-[#667085] max-w-md mx-auto leading-relaxed">
                 Thank you for applying for <strong>{candidateJob?.title}</strong>. Your resume and assessment evidence have been securely compiled and queued for blind recruiter screening.
               </p>
+              {applicationToken() && <PrivateLink token={applicationToken()} />}
+              {currentCandidateId && <CandidateExplanation candidateId={currentCandidateId} />}
             </div>
           ) : (
             <div className="bg-white border border-[#E4E7EC] rounded-xl p-6 shadow-sm flex flex-col gap-6">
@@ -1419,6 +1945,121 @@ export default function App() {
                     </div>
                   </div>
 
+
+                  {/* Reservation & Accommodation: optional, confidential, and kept
+                      out of the merit pipeline entirely (separate endpoint + table). */}
+                  <div className="border border-[#E4E7EC] rounded-xl p-4 bg-[#F6F8FC] space-y-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <Lock className="w-4 h-4 text-[#4F46E5]" />
+                        <h3 className="text-sm font-bold text-[#172033]">Reservation &amp; Accommodation</h3>
+                      </div>
+                      <p className="text-[11px] text-[#667085] mt-1 leading-relaxed">
+                        Optional and confidential. This information is separated from merit evaluation
+                        and is not used to calculate your screening score.
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-[#172033] mb-1">Community Category</label>
+                        <select
+                          value={protCommunity}
+                          onChange={(e) => setProtCommunity(e.target.value)}
+                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        >
+                          <option value="">Select (optional)</option>
+                          <option value="BC">BC</option>
+                          <option value="BCM">BCM</option>
+                          <option value="MBC_DNC">MBC / DNC</option>
+                          <option value="SC">SC</option>
+                          <option value="ST">ST</option>
+                          <option value="Other">Other</option>
+                          <option value="Prefer not to disclose">Prefer not to disclose</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#172033] mb-1">Community Certificate Reference</label>
+                        <input
+                          type="text"
+                          value={protCommunityRef}
+                          onChange={(e) => setProtCommunityRef(e.target.value)}
+                          placeholder="Certificate number / reference"
+                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#172033] mb-1">Disability Status</label>
+                        <select
+                          value={protDisabilityStatus}
+                          onChange={(e) => setProtDisabilityStatus(e.target.value)}
+                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        >
+                          <option value="">Select (optional)</option>
+                          <option value="Yes">Yes</option>
+                          <option value="No">No</option>
+                          <option value="Prefer not to disclose">Prefer not to disclose</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#172033] mb-1">Disability Category</label>
+                        <input
+                          type="text"
+                          value={protDisabilityCategory}
+                          onChange={(e) => setProtDisabilityCategory(e.target.value)}
+                          placeholder="e.g. Locomotor"
+                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#172033] mb-1">Disability Percentage</label>
+                        <input
+                          type="number"
+                          min="0"
+                          max="100"
+                          value={protDisabilityPct}
+                          onChange={(e) => setProtDisabilityPct(e.target.value)}
+                          placeholder="0 - 100"
+                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-[#172033] mb-1">UDID Certificate Reference</label>
+                        <input
+                          type="text"
+                          value={protUdidRef}
+                          onChange={(e) => setProtUdidRef(e.target.value)}
+                          placeholder="UDID number / reference"
+                          className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-medium text-[#172033] mb-1">Accommodation Request</label>
+                      <textarea
+                        rows={2}
+                        value={protAccommodation}
+                        onChange={(e) => setProtAccommodation(e.target.value)}
+                        placeholder="e.g. Screen reader compatible materials"
+                        className="w-full bg-white border border-[#E4E7EC] rounded-lg px-3 py-2 text-xs text-[#172033] focus:outline-none focus:border-[#4F46E5]"
+                      />
+                    </div>
+
+                    <label className="flex items-start gap-2 text-[11px] text-[#334155]">
+                      <input
+                        type="checkbox"
+                        checked={protConsent}
+                        onChange={(e) => setProtConsent(e.target.checked)}
+                        className="mt-0.5"
+                      />
+                      <span>
+                        I consent to GlassBox storing this information for reservation and accommodation
+                        purposes only. It is never shared with the screening AI and never affects my score.
+                      </span>
+                    </label>
+                  </div>
+
                   <div>
                     <label className="block text-xs font-semibold text-[#172033] mb-1">Upload Resume (PDF)</label>
                     <div className="border border-dashed border-[#E4E7EC] bg-[#F6F8FC] hover:bg-[#F8FAFC] rounded-xl p-6 text-center flex flex-col items-center justify-center gap-2 transition">
@@ -1468,11 +2109,44 @@ export default function App() {
                     </div>
                   </div>
 
+                  {candidateExtractedData?.parsing_integrity?.status === "LOW_CONFIDENCE" && (
+                    <div className="p-4 rounded-xl bg-[#F8EDE4] border border-[#ECC8AF] text-xs space-y-2">
+                      <div className="flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 text-[#9C5821] mt-0.5 shrink-0" />
+                        <div className="space-y-1.5">
+                          <strong className="block text-[#9C5821]">
+                            This resume may not have been extracted correctly
+                          </strong>
+                          <p className="text-[#334155] leading-relaxed">
+                            The detected skills and experience below may be incomplete. Consider
+                            re-uploading a text-based PDF (not a scan or photo of one).
+                          </p>
+                          <ul className="list-disc list-inside text-[#9C5821] space-y-0.5">
+                            {candidateExtractedData.parsing_integrity.reasons?.map((r, i) => (
+                              <li key={i}>{r}</li>
+                            ))}
+                          </ul>
+                          <p className="text-[10px] text-[#667085] italic">
+                            Your submission was still accepted — review what was detected below.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {candidateExtractedData && (
                     <div className="p-4 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC] space-y-3 text-xs">
                       <div className="font-semibold text-[#172033] flex items-center gap-1.5">
-                        <CheckCheck className="w-4 h-4 text-[#2E7D32]" />
+                        {candidateExtractedData.parsing_integrity?.status === "LOW_CONFIDENCE" ? (
+                          <AlertTriangle className="w-4 h-4 text-[#9C5821]" />
+                        ) : (
+                          <CheckCheck className="w-4 h-4 text-[#2E7D32]" />
+                        )}
                         <span>Extracted Resume Evidence</span>
+                        <ParsingIntegrityBadge
+                          status={candidateExtractedData.parsing_integrity?.status}
+                          reasons={candidateExtractedData.parsing_integrity?.reasons}
+                        />
                       </div>
 
                       <div className="grid grid-cols-2 gap-3 text-xs">
@@ -1574,6 +2248,7 @@ export default function App() {
             </div>
           )}
         </main>
+        {toast}
       </div>
     );
   }
@@ -1584,6 +2259,9 @@ export default function App() {
   if (isLandingRoute) {
     return <LandingPage onNavigate={navigate} />;
   }
+
+  if (!session.ready) return <p className="p-8 text-sm text-[#667085]" role="status">Loading GlassBox</p>;
+  if (session.locked) return <SignInPage onHome={() => navigate("/")} />;
 
   // =========================================================================
   // VIEW RENDER 2: HR / RECRUITER WORKSPACE (/hr)
@@ -1612,7 +2290,7 @@ export default function App() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xl font-extrabold text-[#172033] tracking-wider uppercase font-mono">GLASSBOX</span>
-                <span className="text-[10px] px-2 py-0.5 rounded-md font-semibold bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF] font-sans">
+                <span className="hidden sm:inline text-[10px] px-2 py-0.5 rounded-md font-semibold bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF] font-sans">
                   HR Workspace
                 </span>
               </div>
@@ -1623,31 +2301,33 @@ export default function App() {
 
         {/* Global Controls */}
         <div className="flex items-center gap-2">
-          <button
+          <AccountMenu user={session.user} notify={showNotification} />
+
+          {session.can("admin") && (<button
             onClick={handleLoadDemoDataset}
             disabled={loading}
             className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#172033] border border-[#E4E7EC] transition disabled:opacity-50"
           >
             <Activity className="w-3.5 h-3.5 text-[#4F46E5]" />
             <span>Load Demo</span>
-          </button>
+          </button>)}
 
-          <button
+          {session.can("admin") && (<button
             onClick={handleResetDemoData}
             className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#667085] hover:text-[#A82835] border border-[#E4E7EC] transition"
             title="Clear all data"
           >
             <RotateCcw className="w-3.5 h-3.5" />
             <span>Reset</span>
-          </button>
+          </button>)}
 
-          <button
+          {session.can("hire") && (<button
             onClick={handleStartNewJobOpening}
             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition"
           >
             <Plus className="w-3.5 h-3.5" />
-            <span>New Job Opening</span>
-          </button>
+            <span>New<span className="sr-only sm:not-sr-only"> Job Opening</span></span>
+          </button>)}
         </div>
       </header>
 
@@ -1686,21 +2366,7 @@ export default function App() {
         </div>
       </nav>
 
-      {/* Toast Notification */}
-      {statusMessage && (
-        <div className="fixed bottom-6 right-8 z-50">
-          <div className={`px-4 py-2.5 rounded-lg shadow-md text-xs font-medium border flex items-center gap-2 ${
-            statusMessage.type === "error"
-              ? "bg-[#FAECEF] text-[#A82835] border-[#F1CCD2]"
-              : statusMessage.type === "info"
-              ? "bg-[#EEF2FF] text-[#312E81] border-[#E0E7FF]"
-              : "bg-[#EAF4EC] text-[#1E4620] border-[#C3E6C9]"
-          }`}>
-            {statusMessage.type === "error" ? <AlertTriangle className="w-4 h-4 text-[#A82835]" /> : <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />}
-            <span>{statusMessage.text}</span>
-          </div>
-        </div>
-      )}
+      {toast}
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-[1520px] w-full mx-auto px-8 py-6 flex flex-col gap-6">
@@ -1719,13 +2385,13 @@ export default function App() {
                 </p>
               </div>
 
-              <button
+              {session.can("hire") && (<button
                 onClick={handleStartNewJobOpening}
                 className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-[#4F46E5] hover:bg-[#4338CA] text-white transition shadow-sm"
               >
                 <Plus className="w-4 h-4" />
                 <span>New Job Opening</span>
-              </button>
+              </button>)}
             </div>
 
             {/* Jobs Grid */}
@@ -1746,21 +2412,21 @@ export default function App() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                    <button
+                    {session.can("admin") && (<button
                       onClick={handleLoadDemoDataset}
                       disabled={loading}
                       className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-[#4F46E5] hover:bg-[#4338CA] text-white transition shadow-sm disabled:opacity-50"
                     >
                       <Activity className="w-4 h-4" />
                       <span>{loading ? "Loading Demo..." : "Load Controlled Demo (20 Candidates)"}</span>
-                    </button>
-                    <button
+                    </button>)}
+                    {session.can("hire") && (<button
                       onClick={handleStartNewJobOpening}
                       className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-sm font-medium bg-white hover:bg-[#F8FAFC] text-[#334155] border border-[#E4E7EC] transition"
                     >
                       <Plus className="w-4 h-4" />
                       <span>Create New Role</span>
-                    </button>
+                    </button>)}
                   </div>
                 </div>
               ) : (
@@ -1824,13 +2490,13 @@ export default function App() {
                         </div>
 
                         <div className="flex items-center gap-2">
-                          <button
+                          {session.can("hire") && (<button
                             onClick={() => handleOpenEditRoleModal(job)}
                             className="px-2.5 py-1 rounded-md text-xs font-medium bg-white hover:bg-[#F8FAFC] text-[#334155] border border-[#E4E7EC] transition inline-flex items-center gap-1"
                           >
                             <Edit3 className="w-3 h-3" />
                             <span>Edit Role</span>
-                          </button>
+                          </button>)}
                           
                           <button
                             onClick={() => handleCopyApplicationLink(job)}
@@ -2151,16 +2817,23 @@ export default function App() {
                 <div className="flex flex-wrap items-center gap-3 mt-1.5 font-sans">
                   <span className="text-xs text-[#667085] font-medium">Multi-source Ranking Engine:</span>
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono font-medium">
-                    <span className="px-2 py-0.5 rounded bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF]">Resume Semantic Evidence (50%)</span>
+                    <span className="px-2 py-0.5 rounded bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF]">Resume Semantic Evidence ({formatWeight(criteria?.weight_resume, 0.5)})</span>
                     <span className="text-[#667085]">+</span>
-                    <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-100">Assessment Evidence (30%)</span>
+                    <span className="px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-100">Assessment Evidence ({formatWeight(criteria?.weight_assessment, 0.3)})</span>
                     <span className="text-[#667085]">+</span>
-                    <span className="px-2 py-0.5 rounded bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9]">Experience Chronology (20%)</span>
+                    <span className="px-2 py-0.5 rounded bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9]">Experience Chronology ({formatWeight(criteria?.weight_experience, 0.2)})</span>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-[#16A37A]/10 text-[#16A37A] border border-[#16A37A]/20">
-                    <Shield className="w-2.5 h-2.5 text-[#16A37A]" />
-                    <span>FORMULA LOCKED</span>
-                  </span>
+                  {criteria && criteria.is_locked === false ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-[#B54708]/10 text-[#B54708] border border-[#B54708]/20">
+                      <Shield className="w-2.5 h-2.5 text-[#B54708]" />
+                      <span>FORMULA UNLOCKED</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-[#16A37A]/10 text-[#16A37A] border border-[#16A37A]/20">
+                      <Shield className="w-2.5 h-2.5 text-[#16A37A]" />
+                      <span>FORMULA LOCKED</span>
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -2191,7 +2864,24 @@ export default function App() {
                 </button>
 
                 <button
-                  onClick={() => setActiveTab("auditor")}
+                  onClick={() => {
+                    setActiveTab("semantic-heatmap");
+                    fetchSemanticHeatmap(activeJob?.id);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
+                    activeTab === "semantic-heatmap"
+                      ? "bg-[#4F46E5] text-white font-semibold"
+                      : "bg-white text-[#334155] hover:bg-[#F8FAFC] border border-[#E4E7EC]"
+                  }`}
+                >
+                  Semantic Match Heatmap
+                </button>
+
+                <button
+                  onClick={() => {
+                    setActiveTab("auditor");
+                    fetchBiasFingerprint();
+                  }}
                   className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
                     activeTab === "auditor"
                       ? "bg-[#4F46E5] text-white font-semibold"
@@ -2215,8 +2905,21 @@ export default function App() {
                 >
                   AI Learning &amp; Quality
                 </button>
+
+                <button
+                  onClick={() => setActiveTab("governance")}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition ${
+                    activeTab === "governance"
+                      ? "bg-[#4F46E5] text-white font-semibold"
+                      : "bg-white text-[#334155] hover:bg-[#F8FAFC] border border-[#E4E7EC]"
+                  }`}
+                >
+                  Accountability
+                </button>
               </div>
             </div>
+
+            {activeTab === "governance" && <GovernancePanel jobId={activeJob?.id} notify={showNotification} can={session.can} />}
 
             {activeTab === "ranking" && (
               <div className="flex flex-col gap-4">
@@ -2238,7 +2941,7 @@ export default function App() {
 
                     <div className="flex items-center gap-4">
                       <span className="font-mono text-xs text-[#667085]">
-                        {rankingData?.results?.length ?? 20} Candidates Evaluated &bull; <strong className="text-[#4F46E5]">{selectedCandidateIds.size} Selected</strong>
+                        {rankingData?.results?.length ?? 0} Candidates Evaluated &bull; <strong className="text-[#4F46E5]">{selectedCandidateIds.size} Selected</strong>
                       </span>
                       {selectedCandidateIds.size > 0 && (
                         <button
@@ -2318,18 +3021,24 @@ export default function App() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-[#E4E7EC]">
+                        {rankingData && (rankingData.results?.length ?? 0) === 0 && (
+                          <tr>
+                            <td colSpan={6} className="py-12 px-6 text-center">
+                              <Info className="w-7 h-7 text-[#4F46E5] mx-auto mb-2" />
+                              <div className="text-sm font-semibold text-[#172033]">
+                                No candidates have applied to this role yet
+                              </div>
+                              <p className="text-xs text-[#667085] mt-1 max-w-md mx-auto">
+                                Share the role&apos;s application link (Copy Link on the Job Openings screen).
+                                Applicants appear here once they submit a resume. Each role only ranks its own applicants.
+                              </p>
+                            </td>
+                          </tr>
+                        )}
                         {rankingData?.results?.map((cand) => {
                           const isRevealed = Boolean((cand.identity_revealed || revealedIds.has(cand.candidate_id)) && (revealedIdentitiesMap[cand.candidate_id] || cand.revealed_name));
                           const revealedName = revealedIdentitiesMap[cand.candidate_id]?.name || cand.revealed_name;
                           const finalPct = Math.round(cand.final_score * 100);
-
-                          // Check if candidate is explicitly declined / rejected
-                          const selRecord = selectedCandidates.find(s => s.candidate_id === cand.candidate_id);
-                          const isDeclined = Boolean(
-                            (selRecord && selRecord.status === 'REJECTED') ||
-                            (overrides.find(o => o.candidate_id === cand.candidate_id && !o.recruiter_decision))
-                          );
-                          const isSelected = selectedCandidateIds.has(cand.candidate_id) && !isDeclined;
 
                           return (
                             <tr key={cand.candidate_id} className="hover:bg-[#F6F8FC] transition">
@@ -2352,6 +3061,21 @@ export default function App() {
                                       <Lock className="w-2.5 h-2.5 text-[#667085]" />
                                       <span>Masked</span>
                                     </span>
+                                  )}
+                                  <AccountConfirmedBadge confirmed={isAccountConfirmed(cand.candidate_id)} />
+                                  <ParsingIntegrityBadge
+                                    status={cand.parsing_integrity_status}
+                                    reasons={cand.parsing_integrity_reasons}
+                                  />
+                                  {cand.is_close_match && cand.close_match_with && (
+                                    <button
+                                      onClick={() => openCompare(cand.candidate_id, cand.close_match_with)}
+                                      title={`Scores within 2.5% of ${cand.close_match_with}. Compare their evidence side by side.`}
+                                      className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF] hover:bg-[#E0E7FF] transition"
+                                    >
+                                      <Scale className="w-3 h-3 text-[#4F46E5]" />
+                                      <span>Close Match &bull; Compare</span>
+                                    </button>
                                   )}
                                 </div>
                                 <div className="text-xs text-[#667085] flex items-center gap-2 mt-0.5 font-sans">
@@ -2408,7 +3132,8 @@ export default function App() {
                                       return (
                                         <button
                                           onClick={() => handleToggleSelection(cand.candidate_id)}
-                                          className="px-3 py-1 rounded-md text-xs font-semibold bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9] font-bold shadow-2xs flex items-center gap-1 hover:bg-[#DCF2DF] transition"
+                                          disabled={!session.can("hire")}
+                                          className="disabled:opacity-60 disabled:pointer-events-none px-3 py-1 rounded-md text-xs font-semibold bg-[#EAF4EC] text-[#1E4620] border border-[#C3E6C9] font-bold shadow-2xs flex items-center gap-1 hover:bg-[#DCF2DF] transition"
                                           title="Candidate selected for review. Click to remove."
                                         >
                                           <CheckCircle2 className="w-3 h-3 text-[#2E7D32]" />
@@ -2420,7 +3145,8 @@ export default function App() {
                                       return (
                                         <button
                                           onClick={() => handleToggleSelection(cand.candidate_id)}
-                                          className="px-3 py-1 rounded-md text-xs font-semibold bg-[#FAECEF] text-[#A82835] border border-[#F1CCD2] shadow-2xs flex items-center gap-1 hover:bg-[#F9DCE2] transition"
+                                          disabled={!session.can("hire")}
+                                          className="disabled:opacity-60 disabled:pointer-events-none px-3 py-1 rounded-md text-xs font-semibold bg-[#FAECEF] text-[#A82835] border border-[#F1CCD2] shadow-2xs flex items-center gap-1 hover:bg-[#F9DCE2] transition"
                                           title="Candidate declined / not selected. Click to select."
                                         >
                                           <X className="w-3 h-3 text-[#A82835]" />
@@ -2431,7 +3157,8 @@ export default function App() {
                                     return (
                                       <button
                                         onClick={() => handleToggleSelection(cand.candidate_id)}
-                                        className="px-3 py-1 rounded-md text-xs font-semibold bg-white text-[#334155] border border-[#E4E7EC] hover:bg-[#F6F8FC] transition flex items-center gap-1"
+                                          disabled={!session.can("hire")}
+                                        className="disabled:opacity-60 disabled:pointer-events-none px-3 py-1 rounded-md text-xs font-semibold bg-white text-[#334155] border border-[#E4E7EC] hover:bg-[#F6F8FC] transition flex items-center gap-1"
                                         title="Click to select candidate"
                                       >
                                         <Plus className="w-3 h-3 text-[#667085]" />
@@ -2524,7 +3251,7 @@ export default function App() {
                     <div className="p-4 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
                       <span className="text-[11px] text-[#667085] block mb-1">Binary Match F1-Score</span>
                       <span className="text-2xl font-extrabold text-[#2E7D32]">
-                        {evaluationData?.binary_metrics ? (evaluationData.binary_metrics.f1_score * 100).toFixed(1) : "84.7"}%
+                        {evaluationData?.binary_metrics ? `${(evaluationData.binary_metrics.f1_score * 100).toFixed(1)}%` : "\u2014"}
                       </span>
                       <span className="text-[10px] text-[#2E7D32] block mt-1">Precision &amp; Recall on Match</span>
                     </div>
@@ -2532,7 +3259,7 @@ export default function App() {
                     <div className="p-4 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
                       <span className="text-[11px] text-[#667085] block mb-1">NDCG@10 Ranking Quality</span>
                       <span className="text-2xl font-extrabold text-[#4F46E5]">
-                        {evaluationData?.ranking_metrics ? (evaluationData.ranking_metrics.ndcg_at_10 * 100).toFixed(1) : "96.3"}%
+                        {evaluationData?.ranking_metrics ? `${(evaluationData.ranking_metrics.ndcg_at_10 * 100).toFixed(1)}%` : "\u2014"}
                       </span>
                       <span className="text-[10px] text-[#4F46E5] block mt-1">Relative Top Candidate Order</span>
                     </div>
@@ -2812,7 +3539,14 @@ export default function App() {
                   </div>
                 ) : (
                   <div className="space-y-4">
-                    {selectedCandidates.map((cand) => {
+                    {[...selectedCandidates]
+                      // Final interview first, then selected, rejected always last.
+                      // Array sort is stable, so ranking order is kept within each group.
+                      .sort((x, y) => {
+                        const order = { FINAL_INTERVIEW: 0, SELECTED: 1, REJECTED: 2 };
+                        return (order[x.status] ?? 1) - (order[y.status] ?? 1);
+                      })
+                      .map((cand) => {
                       const isRevealed = Boolean(cand.identity_revealed || revealedIds.has(cand.candidate_id));
                       const identityInfo = isRevealed ? (revealedIdentitiesMap[cand.candidate_id] || cand) : null;
                       const displayName = isRevealed && identityInfo?.name ? `${cand.blind_label} • ${identityInfo.name}` : cand.blind_label;
@@ -2874,6 +3608,7 @@ export default function App() {
                           </div>
 
                           {/* Identity Card or Blind Isolation Notice */}
+                          {cand.status !== 'REJECTED' && (<>
                           {isRevealed && identityInfo?.name ? (
                             <div className="p-4 rounded-xl bg-[#EEF2FF]/60 border border-[#E0E7FF] space-y-2 text-xs">
                               <div className="flex items-center justify-between">
@@ -2887,9 +3622,9 @@ export default function App() {
                               </div>
                               <div className="flex flex-wrap items-center gap-4 text-xs font-sans text-[#172033]">
                                 <div><strong>Candidate:</strong> {identityInfo.name}</div>
-                                <div><strong>University:</strong> {identityInfo.college || "State University"}</div>
-                                <div><strong>Location:</strong> {identityInfo.location || "San Francisco, CA"}</div>
-                                <div><strong>Email:</strong> {identityInfo.email || `${cand.candidate_id.toLowerCase()}@example.com`}</div>
+                                <div><strong>University:</strong> {identityInfo.college || "Not stated"}</div>
+                                <div><strong>Location:</strong> {identityInfo.location || "Not stated"}</div>
+                                <div><strong>Email:</strong> {identityInfo.email || "Not stated"}</div>
                               </div>
                               <p className="text-[11px] text-[#312E81] font-mono italic pt-1 border-t border-[#E0E7FF]/60">
                                 &ldquo;Identity was hidden during screening and revealed only after recruiter selection.&rdquo;
@@ -2901,7 +3636,7 @@ export default function App() {
                                 <Lock className="w-4 h-4 text-[#667085]" />
                                 <span>Identity attributes remain isolated in audit vault during candidate comparison.</span>
                               </div>
-                              <button
+                              {session.can("identity") && (<button
                                 onClick={async () => {
                                   await handleRevealIdentity(cand.candidate_id);
                                   await fetchSelections(activeJob?.id);
@@ -2910,9 +3645,10 @@ export default function App() {
                               >
                                 <Unlock className="w-3.5 h-3.5 text-[#4F46E5]" />
                                 <span>Reveal Identity</span>
-                              </button>
+                              </button>)}
                             </div>
                           )}
+                          </>)}
 
                           {/* Final Human Decision Actions */}
                           <div className="pt-2 flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E7EC]">
@@ -2925,36 +3661,43 @@ export default function App() {
                                 <span>Inspect Evidence</span>
                               </button>
 
-                              <button
+                              {session.can("hire") && (<button
                                 onClick={() => handleToggleSelection(cand.candidate_id)}
                                 className="px-3 py-1.5 rounded-lg text-xs font-medium text-[#667085] hover:text-[#A82835] hover:bg-[#FAECEF] transition"
                               >
                                 Remove from Pool
-                              </button>
+                              </button>)}
                             </div>
 
                             <div className="flex items-center gap-2">
-                              {cand.status !== 'FINAL_INTERVIEW' && (
-                                <button
+                              {cand.status === 'REJECTED' && (
+                                <span className="text-xs text-[#A82835] font-medium">
+                                  Rejected in final review — no further actions.
+                                </span>
+                              )}
+
+                              {cand.status !== 'FINAL_INTERVIEW' && cand.status !== 'REJECTED' && (
+                                session.can("hire") && (<button
                                   onClick={() => handleUpdateSelectionStatus(cand.candidate_id, "FINAL_INTERVIEW", "Advanced to Final Interview")}
                                   className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#4F46E5] hover:bg-[#4338CA] text-white transition shadow-2xs flex items-center gap-1.5"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   <span>Move to Final Interview</span>
-                                </button>
+                                </button>)
                               )}
 
                               {cand.status !== 'REJECTED' && (
-                                <button
+                                session.can("hire") && (<button
                                   onClick={() => handleUpdateSelectionStatus(cand.candidate_id, "REJECTED", "Rejected in Final Review")}
                                   className="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[#FAECEF] hover:bg-[#F9DCE2] text-[#A82835] border border-[#F1CCD2] transition"
                                 >
                                   Reject Candidate
-                                </button>
+                                </button>)
                               )}
                             </div>
                           </div>
 
+                          {cand.status !== 'REJECTED' && session.can("identity") && (<>
                           {/* POST-SHORTLIST VERIFICATION Section */}
                           <div className="mt-4 pt-4 border-t border-[#E4E7EC] bg-[#F6F8FC] -mx-6 -mb-6 p-6 rounded-b-2xl">
                             <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
@@ -3011,9 +3754,9 @@ export default function App() {
                                   </div>
 
                                   <div className="p-3 bg-white border border-[#E4E7EC] rounded-xl flex flex-col justify-between">
-                                    <span className="text-[#667085] block text-[10px] uppercase font-semibold">LinkedIn Confirm</span>
+                                    <span className="text-[#667085] block text-[10px] uppercase font-semibold">LinkedIn Sign-In</span>
                                     <strong className="text-xs mt-1 block text-[#172033]">
-                                      {verifications[cand.candidate_id]?.linkedin?.identity_status === 'Verified' ? '✓ Connected' : 'Not Connected'}
+                                      {isAccountConfirmed(cand.candidate_id) ? '\u2713 Account Confirmed' : 'Not Confirmed'}
                                     </strong>
                                   </div>
 
@@ -3036,13 +3779,7 @@ export default function App() {
                                 <div className="p-3 rounded-lg bg-[#EEF2FF] border border-[#E0E7FF] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-sans">
                                   <span className="text-[#312E81] font-medium">✨ Recruiter Testing Sandbox: Simulate Candidate Action</span>
                                   <button
-                                    onClick={() => {
-                                      setActiveVerificationRequest(verifications[cand.candidate_id]);
-                                      setMockLinkedInStep(
-                                        verifications[cand.candidate_id]?.linkedin?.identity_status === 'Verified' ? 3 : 0
-                                      );
-                                      setIsCandidateConsentModalOpen(true);
-                                    }}
+                                    onClick={() => openVerificationScreen(verifications[cand.candidate_id])}
                                     className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-[#4F46E5] text-white hover:bg-[#4338CA] transition shrink-0"
                                   >
                                     Open Candidate Verification Screen
@@ -3054,6 +3791,9 @@ export default function App() {
                                   <div className="space-y-3 pt-2 font-sans">
                                     <div className="text-xs font-bold text-[#172033] uppercase tracking-wider">
                                       Cross-Source Evidence Comparison
+                                      {verifications[cand.candidate_id].claims.some(c => c.simulated) && (
+                                        <span className="ml-2 px-2 py-0.5 rounded bg-[#F8EDE4] text-[#9C5821] border border-[#ECC8AF] normal-case">Simulated demo document</span>
+                                      )}
                                     </div>
                                     <div className="border border-[#E4E7EC] rounded-lg overflow-hidden bg-white">
                                       <table className="w-full text-left text-xs">
@@ -3120,11 +3860,23 @@ export default function App() {
                                       </div>
                                     )}
 
-                                    {/* Safe message if no difference */}
-                                    {!verifications[cand.candidate_id].claims.some(c => c.status === 'DIFFERENCE DETECTED') && (
-                                      <div className="p-3.5 rounded-lg bg-[#EAF4EC] border border-[#C3E6C9] text-[#1E4620] text-xs flex items-center gap-1.5">
-                                        <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />
-                                        <span>✓ Professional claims match supporting document evidence. Identity is confirmed.</span>
+                                    {verifications[cand.candidate_id].claims.some(c => c.status === 'NEEDS HUMAN CHECK') && (
+                                      <div className="p-3.5 rounded-lg bg-[#F8EDE4] border border-[#ECC8AF] text-[#7A4318] text-xs space-y-2">
+                                        <p>GlassBox has not read this document. Open it yourself, then record what you found.</p>
+                                        <div className="flex flex-wrap gap-2">
+                                          <button
+                                            onClick={() => handleReviewVerification(verifications[cand.candidate_id].id, cand.candidate_id, "Mark Verified", "Recruiter read the document and marked it verified.")}
+                                            className="px-3 py-1.5 rounded bg-[#2E7D32] hover:bg-[#25632A] text-white font-semibold transition"
+                                          >
+                                            I read it and it matches
+                                          </button>
+                                          <button
+                                            onClick={() => handleReviewVerification(verifications[cand.candidate_id].id, cand.candidate_id, "Mark Unresolved", "Recruiter could not confirm the claims.")}
+                                            className="px-3 py-1.5 rounded bg-white border border-[#CBD5E1] text-[#A82835] hover:bg-[#FAECEF] font-semibold transition"
+                                          >
+                                            Mark Unresolved
+                                          </button>
+                                        </div>
                                       </div>
                                     )}
                                   </div>
@@ -3132,9 +3884,264 @@ export default function App() {
                               </div>
                             )}
                           </div>
+                          </>)}
                         </div>
                       );
                     })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB: SEMANTIC MATCH HEATMAP */}
+            {activeTab === "semantic-heatmap" && (
+              <div className="flex flex-col gap-4">
+                <div className="bg-white border border-[#E4E7EC] rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+                  <div>
+                    <h3 className="text-base font-semibold text-[#172033] flex items-center gap-2">
+                      <BarChart3 className="w-5 h-5 text-[#4F46E5]" />
+                      <span>Semantic Match Heatmap</span>
+                      <span className="text-xs px-2 py-0.5 rounded font-mono font-medium bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF]">
+                        Local Embeddings
+                      </span>
+                    </h3>
+                    <p className="text-xs text-[#667085] mt-0.5 max-w-3xl">
+                      Every ranked candidate against every required skill. Click any cell to see the
+                      confidence score and the reason the matcher assigned that state. Identities stay masked.
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => fetchSemanticHeatmap(activeJob?.id)}
+                    disabled={heatmapLoading}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50 shrink-0"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${heatmapLoading ? 'animate-spin' : ''}`} />
+                    <span>{heatmapLoading ? "Computing..." : "Recompute"}</span>
+                  </button>
+                </div>
+
+                {/* Legend */}
+                {!heatmapLoading && !heatmapError && heatmapData?.candidates?.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#667085] px-1">
+                    <span className="font-semibold text-[#334155]">Legend:</span>
+                    {Object.entries(HEATMAP_STATES).map(([key, st]) => (
+                      <span key={key} className="inline-flex items-center gap-1.5">
+                        <span className={`w-3.5 h-3.5 rounded border ${st.bg} ${st.border}`} />
+                        <span>{st.label}</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {/* Loading: skeleton grid rather than a blank screen */}
+                {heatmapLoading && (
+                  <div className="bg-white border border-[#E4E7EC] rounded-xl p-5 space-y-3">
+                    <div className="flex items-center gap-2 text-xs text-[#667085]">
+                      <RefreshCw className="w-4 h-4 text-[#4F46E5] animate-spin" />
+                      <span>
+                        Computing semantic matches across the shortlist. This runs locally and may
+                        take a few seconds.
+                      </span>
+                    </div>
+                    <div className="space-y-2">
+                      {[...Array(6)].map((_, rowIdx) => (
+                        <div key={rowIdx} className="flex items-center gap-2">
+                          <div className="h-7 w-36 rounded bg-[#F1F5F9] animate-pulse shrink-0" />
+                          {[...Array(6)].map((__, colIdx) => (
+                            <div
+                              key={colIdx}
+                              className="h-7 flex-1 min-w-[56px] rounded bg-[#F1F5F9] animate-pulse"
+                              style={{ animationDelay: `${(rowIdx + colIdx) * 60}ms` }}
+                            />
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Error */}
+                {!heatmapLoading && heatmapError && (
+                  <div className="bg-[#FAECEF] border border-[#F1CCD2] rounded-xl p-5 flex items-start gap-3">
+                    <AlertTriangle className="w-5 h-5 text-[#A82835] mt-0.5 shrink-0" />
+                    <div className="text-xs">
+                      <strong className="block text-[#A82835] mb-0.5">Could not build the heatmap</strong>
+                      <p className="text-[#334155]">{heatmapError}</p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Empty states */}
+                {!heatmapLoading && !heatmapError && heatmapData && (heatmapData.candidates?.length === 0 || heatmapData.required_skills?.length === 0) && (
+                  <div className="bg-white border border-[#E4E7EC] rounded-xl p-10 text-center space-y-2">
+                    <Info className="w-8 h-8 text-[#4F46E5] mx-auto" />
+                    <h4 className="text-sm font-semibold text-[#172033]">
+                      {heatmapData.required_skills?.length === 0
+                        ? "This job has no required skills defined"
+                        : "No candidates have been ranked for this job yet"}
+                    </h4>
+                    <p className="text-xs text-[#667085] max-w-md mx-auto">
+                      {heatmapData.message ||
+                        (heatmapData.required_skills?.length === 0
+                          ? "Add required skills to the role, then recompute the heatmap."
+                          : "Upload or seed candidates and run the ranking first.")}
+                    </p>
+                  </div>
+                )}
+
+                {/* The matrix */}
+                {!heatmapLoading && !heatmapError && heatmapData?.candidates?.length > 0 && heatmapData?.required_skills?.length > 0 && (
+                  <div className="bg-white border border-[#E4E7EC] rounded-xl shadow-xs overflow-hidden">
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs border-collapse">
+                        <thead>
+                          <tr className="bg-[#F6F8FC] border-b border-[#E4E7EC]">
+                            <th className="sticky left-0 z-10 bg-[#F6F8FC] text-left py-3 px-3.5 font-semibold text-[#667085] uppercase tracking-wider text-[10px] min-w-[150px]">
+                              Candidate
+                            </th>
+                            {heatmapData.required_skills.map((skill) => (
+                              <th
+                                key={skill}
+                                className="py-3 px-2 font-semibold text-[#334155] text-center min-w-[92px] max-w-[130px]"
+                                title={skill}
+                              >
+                                <span className="block truncate">{skill}</span>
+                              </th>
+                            ))}
+                            <th className="py-3 px-3 font-semibold text-[#667085] uppercase tracking-wider text-[10px] text-center whitespace-nowrap">
+                              Coverage
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {heatmapData.candidates.map((cand) => (
+                            <tr key={cand.candidate_id} className="border-b border-[#F1F5F9] last:border-0 hover:bg-[#FBFCFE] transition">
+                              <td className="sticky left-0 z-10 bg-white py-2 px-3.5 whitespace-nowrap">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono text-[10px] text-[#667085]">
+                                    #{String(cand.rank ?? "-").padStart(2, "0")}
+                                  </span>
+                                  <span className="font-semibold text-[#172033]">{cand.blind_label}</span>
+                                </div>
+                              </td>
+
+                              {cand.cells.map((cell) => {
+                                const st = heatmapStyle(cell.state);
+                                const isOpen =
+                                  heatmapCell?.candidate_id === cand.candidate_id &&
+                                  heatmapCell?.cell?.requirement === cell.requirement;
+                                return (
+                                  <td key={cell.requirement} className="py-1.5 px-1 text-center">
+                                    <button
+                                      type="button"
+                                      data-heatmap-cell
+                                      onClick={(e) => {
+                                        const r = e.currentTarget.getBoundingClientRect();
+                                        setHeatmapCell(
+                                          isOpen
+                                            ? null
+                                            : {
+                                                candidate_id: cand.candidate_id,
+                                                blind_label: cand.blind_label,
+                                                cell,
+                                                rect: { top: r.top, bottom: r.bottom, left: r.left, width: r.width }
+                                              }
+                                        );
+                                      }}
+                                      title={`${cand.blind_label} — ${cell.requirement}: ${st.label} (${Math.round((cell.confidence || 0) * 100)}% confidence)`}
+                                      className={`w-full h-8 rounded border font-mono font-bold text-[10px] transition hover:ring-2 hover:ring-[#4F46E5]/40 ${st.bg} ${st.text} ${st.border} ${isOpen ? "ring-2 ring-[#4F46E5]" : ""}`}
+                                    >
+                                      {Math.round((cell.confidence || 0) * 100)}%
+                                    </button>
+                                  </td>
+                                );
+                              })}
+
+                              <td className="py-2 px-3 text-center whitespace-nowrap">
+                                <span className="font-mono font-bold text-[#172033]">
+                                  {cand.summary?.matched ?? 0}/{heatmapData.required_skills.length}
+                                </span>
+                                <span className="block text-[10px] text-[#667085]">
+                                  +{cand.summary?.partial ?? 0} partial
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Why this cell is this color -- the "semantic" part.
+                        Anchored next to the clicked cell rather than below the grid. */}
+                    {heatmapCell && (
+                      <div
+                        ref={heatmapPopoverRef}
+                        role="dialog"
+                        className="fixed z-50 w-[380px] max-w-[calc(100vw-24px)] bg-white border border-[#E4E7EC] rounded-xl shadow-2xl p-4 text-xs space-y-2"
+                        style={(() => {
+                          const W = 380, GAP = 8, EST_H = 260;
+                          const r = heatmapCell.rect || { top: 120, bottom: 120, left: 24, width: 0 };
+                          const left = Math.min(
+                            Math.max(12, r.left + r.width / 2 - W / 2),
+                            Math.max(12, window.innerWidth - W - 12)
+                          );
+                          const fitsBelow = r.bottom + GAP + EST_H <= window.innerHeight;
+                          return fitsBelow
+                            ? { top: r.bottom + GAP, left }
+                            : { top: Math.max(12, r.top - GAP), left, transform: "translateY(-100%)" };
+                        })()}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-[#172033]">{heatmapCell.blind_label}</span>
+                            <span className="text-[#667085]">&bull;</span>
+                            <span className="font-semibold text-[#334155]">{heatmapCell.cell.requirement}</span>
+                            <span className={`text-[10px] px-2 py-0.5 rounded border font-bold ${heatmapStyle(heatmapCell.cell.state).bg} ${heatmapStyle(heatmapCell.cell.state).text} ${heatmapStyle(heatmapCell.cell.state).border}`}>
+                              {heatmapStyle(heatmapCell.cell.state).label}
+                            </span>
+                            <span className="text-[10px] px-2 py-0.5 rounded font-mono bg-white text-[#172033] border border-[#E4E7EC]">
+                              {Math.round((heatmapCell.cell.confidence || 0) * 100)}% confidence
+                            </span>
+                          </div>
+                          <button
+                            onClick={() => setHeatmapCell(null)}
+                            className="p-1 rounded text-[#667085] hover:text-[#172033] hover:bg-[#E9EDF5] shrink-0"
+                            title="Dismiss"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+
+                        {heatmapCell.cell.reason && (
+                          <p className="text-[#334155] leading-relaxed">{heatmapCell.cell.reason}</p>
+                        )}
+
+                        {heatmapCell.cell.matched_subskills?.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="text-[#667085]">Matched sub-skills:</span>
+                            {heatmapCell.cell.matched_subskills.map((sub) => (
+                              <span key={sub} className="px-2 py-0.5 rounded bg-white text-[#334155] border border-[#E4E7EC]">
+                                {sub}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        {heatmapCell.cell.candidate_evidence && (
+                          <div className="pt-1.5 border-t border-[#E4E7EC]">
+                            <span className="text-[#667085] block mb-0.5">Closest resume evidence:</span>
+                            <p className="font-mono text-[11px] text-[#334155] leading-relaxed italic">
+                              &ldquo;{heatmapCell.cell.candidate_evidence}&rdquo;
+                            </p>
+                          </div>
+                        )}
+
+                        <p className="text-[10px] text-[#667085] italic pt-1 border-t border-[#E4E7EC]">
+                          Semantic evidence is an explanation of the ranking inputs — this view does not
+                          change any candidate&apos;s score.
+                        </p>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -3174,6 +4181,249 @@ export default function App() {
                       {identityAudit?.post_reveal_overrides ?? 0}
                     </div>
                   </div>
+                </div>
+
+                <div className="bg-white border border-[#E4E7EC] rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
+                  <div>
+                    <h3 className="text-base font-semibold text-[#172033] flex items-center gap-2">
+                      <FileText className="w-5 h-5 text-[#4F46E5]" />
+                      <span>Export Audit Report</span>
+                    </h3>
+                    <p className="text-xs text-[#667085] mt-0.5 max-w-2xl">
+                      Compiles every candidate&apos;s timeline, recruiter overrides, verification
+                      events and identity-reveal history for this role into one document.
+                      PDF is the full narrative record; CSV is a one-row-per-candidate quick scan.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      onClick={() => handleExportAuditReport("pdf")}
+                      disabled={exportingReport !== null}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50"
+                    >
+                      {exportingReport === "pdf" ? (
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <FileText className="w-3.5 h-3.5" />
+                      )}
+                      <span>{exportingReport === "pdf" ? "Generating..." : "Export PDF"}</span>
+                    </button>
+
+                    <button
+                      onClick={() => handleExportAuditReport("csv")}
+                      disabled={exportingReport !== null}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-white text-[#334155] border border-[#E4E7EC] hover:bg-[#F8FAFC] transition disabled:opacity-50"
+                    >
+                      {exportingReport === "csv" ? (
+                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#4F46E5]" />
+                      ) : (
+                        <BarChart3 className="w-3.5 h-3.5 text-[#667085]" />
+                      )}
+                      <span>{exportingReport === "csv" ? "Generating..." : "Export CSV"}</span>
+                    </button>
+                  </div>
+                </div>
+
+                {exportingReport && (
+                  <div className="flex items-center gap-2 text-xs text-[#667085] px-1">
+                    <RefreshCw className="w-3.5 h-3.5 text-[#4F46E5] animate-spin" />
+                    <span>
+                      Compiling the audit trail for every candidate on this role. This may take a few
+                      seconds on a large shortlist — the download starts automatically when it&apos;s ready.
+                    </span>
+                  </div>
+                )}
+
+                {/* ---- Recruiter Bias Fingerprint: all qualifying pairs at once ---- */}
+                <div className="bg-white border border-[#E4E7EC] rounded-xl p-5 shadow-sm space-y-4">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-base font-semibold text-[#172033] flex items-center gap-2">
+                        <BarChart3 className="w-5 h-5 text-[#4F46E5]" />
+                        <span>Recruiter Bias Fingerprint</span>
+                        {fingerprint?.significant_pairs > 0 && (
+                          <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-[#FAECEF] text-[#A82835] border border-[#F1CCD2]">
+                            {fingerprint.significant_pairs} flagged
+                          </span>
+                        )}
+                      </h3>
+                      <p className="text-xs text-[#667085] mt-0.5 max-w-3xl">
+                        Every proxy group found in the override history, tested pairwise with the same
+                        Fisher&apos;s exact test — so you see the whole pattern without choosing a comparison first.
+                      </p>
+                    </div>
+                    <button
+                      onClick={fetchBiasFingerprint}
+                      disabled={fingerprintLoading}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-white text-[#334155] border border-[#E4E7EC] hover:bg-[#F8FAFC] transition disabled:opacity-50 shrink-0"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${fingerprintLoading ? 'animate-spin text-[#4F46E5]' : 'text-[#667085]'}`} />
+                      <span>{fingerprintLoading ? "Computing..." : "Refresh"}</span>
+                    </button>
+                  </div>
+
+                  {fingerprintLoading && (
+                    <div className="space-y-2 py-2">
+                      {[...Array(4)].map((_, i) => (
+                        <div key={i} className="h-7 rounded bg-[#F1F5F9] animate-pulse" style={{ animationDelay: `${i * 80}ms` }} />
+                      ))}
+                    </div>
+                  )}
+
+                  {!fingerprintLoading && fingerprintError && (
+                    <div className="p-3 rounded-lg bg-[#FAECEF] border border-[#F1CCD2] text-xs flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-[#A82835] mt-0.5 shrink-0" />
+                      <span className="text-[#334155]">{fingerprintError}</span>
+                    </div>
+                  )}
+
+                  {!fingerprintLoading && !fingerprintError && fingerprint && (
+                    <>
+                      {/* Per-group raw override rates, highest first */}
+                      {fingerprint.group_rates?.length > 0 ? (
+                        <div className="space-y-2">
+                          <h4 className="text-xs font-bold text-[#172033] uppercase tracking-wider">
+                            Override Rate by Proxy Group
+                          </h4>
+                          {fingerprint.group_rates.map((g) => {
+                            const pct = Math.round((g.override_rate || 0) * 100);
+                            return (
+                              <div key={g.proxy_group} className="flex items-center gap-3 text-xs">
+                                <span className="w-32 shrink-0 font-mono text-[#334155] truncate" title={g.proxy_group}>
+                                  {g.proxy_group}
+                                </span>
+                                <div className="flex-1 h-5 bg-[#F1F5F9] rounded overflow-hidden border border-[#E4E7EC]">
+                                  <div
+                                    className={`h-full transition-all ${pct >= 50 ? "bg-[#9C5821]" : "bg-[#4F46E5]"}`}
+                                    style={{ width: `${Math.max(pct, 2)}%` }}
+                                    title={`${g.overrides} overrides of ${g.total_decisions} decisions`}
+                                  />
+                                </div>
+                                <span className="w-12 text-right font-mono font-bold text-[#172033]">{pct}%</span>
+                                <span className="w-24 text-[10px] text-[#667085] shrink-0">
+                                  {g.overrides}/{g.total_decisions} decisions
+                                </span>
+                                {!g.qualifies_for_testing && (
+                                  <span
+                                    className="text-[10px] px-1.5 py-0.5 rounded bg-[#F6F8FC] text-[#667085] border border-[#E4E7EC] shrink-0"
+                                    title={`Fewer than ${fingerprint.minimum_events_per_group} recommended decisions — below the engine's minimum sample threshold, so this group is not tested.`}
+                                  >
+                                    not tested
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-[#667085]">
+                          No recruiter decision events have been recorded yet.
+                        </p>
+                      )}
+
+                      {/* Pairwise comparisons, or the insufficient-data message */}
+                      {fingerprint.insufficient_data ? (
+                        <div className="p-4 rounded-xl border bg-[#F6F8FC] border-[#E4E7EC] text-[#667085] flex items-start gap-3">
+                          <Info className="w-5 h-5 text-[#4F46E5] mt-0.5 shrink-0" />
+                          <div className="text-xs space-y-1">
+                            <span className="block font-bold text-[#172033]">
+                              {fingerprint.insufficient_data_detail?.flag || "INSUFFICIENT DATA"}
+                            </span>
+                            <p className="leading-relaxed">
+                              {fingerprint.insufficient_data_detail?.interpretation}
+                            </p>
+                            <p className="italic text-[10px]">
+                              {fingerprint.insufficient_data_detail?.disclaimer}
+                            </p>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          <h4 className="text-xs font-bold text-[#172033] uppercase tracking-wider">
+                            Pairwise Comparisons ({fingerprint.pairs_tested})
+                          </h4>
+                          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+                            {fingerprint.pairwise_results.map((pr, idx) => (
+                              <div
+                                key={`${pr.group_a}-${pr.group_b}-${idx}`}
+                                className={`p-3 rounded-xl border text-xs ${
+                                  pr.insufficient_data || pr.flag === "INSUFFICIENT DATA"
+                                    ? "bg-[#F6F8FC] border-[#E4E7EC] text-[#667085]"
+                                    : pr.is_significant
+                                      ? "bg-[#FAECEF] border-[#F1CCD2] text-[#A82835]"
+                                      : "bg-[#EAF4EC] border-[#C3E6C9] text-[#1E4620]"
+                                }`}
+                              >
+                                <div className="flex items-start gap-2">
+                                  <div className="shrink-0 mt-0.5">
+                                    {pr.insufficient_data || pr.flag === "INSUFFICIENT DATA" ? (
+                                      <Info className="w-4 h-4 text-[#4F46E5]" />
+                                    ) : pr.is_significant ? (
+                                      <AlertTriangle className="w-4 h-4 text-[#A82835]" />
+                                    ) : (
+                                      <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />
+                                    )}
+                                  </div>
+                                  <div className="space-y-1 min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span className="font-mono font-bold text-[#172033]">
+                                        {pr.group_a} vs {pr.group_b}
+                                      </span>
+                                      {pr.p_value !== null && pr.p_value !== undefined ? (
+                                        <span className="text-[10px] px-1.5 py-0.5 rounded font-mono font-bold bg-white text-[#172033] border border-[#E4E7EC]">
+                                          p = {pr.p_value}
+                                        </span>
+                                      ) : (
+                                        <span className="text-[10px] px-1.5 py-0.5 rounded font-mono bg-white text-[#667085] border border-[#E4E7EC]">
+                                          no p-value
+                                        </span>
+                                      )}
+                                    </div>
+                                    <span className="block font-bold">{pr.flag}</span>
+                                    <p className="leading-relaxed text-[#334155]">{pr.interpretation}</p>
+                                    {pr.disclaimer && (
+                                      <p className="italic text-[10px] text-[#667085]">{pr.disclaimer}</p>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Identity-reveal divergence */}
+                      {fingerprint.identity_reveal_divergence && (
+                        <div className="p-3 rounded-xl border border-[#E0E7FF] bg-[#EEF2FF] text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="flex items-start gap-2">
+                            <Eye className="w-4 h-4 text-[#4F46E5] mt-0.5 shrink-0" />
+                            <div>
+                              <span className="block font-bold text-[#312E81]">Identity Reveal Divergence</span>
+                              <p className="text-[#334155] leading-relaxed max-w-xl">
+                                {fingerprint.identity_reveal_divergence.interpretation}
+                              </p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-4 shrink-0">
+                            <div className="text-center">
+                              <span className="block text-xl font-bold font-mono text-[#4C2882]">
+                                {Math.round((fingerprint.identity_reveal_divergence.decision_divergence_rate || 0) * 100)}%
+                              </span>
+                              <span className="block text-[10px] text-[#667085]">divergence rate</span>
+                            </div>
+                            <div className="text-center">
+                              <span className="block text-xl font-bold font-mono text-[#4F46E5]">
+                                {fingerprint.identity_reveal_divergence.post_reveal_overrides ?? 0}
+                                <span className="text-[#667085]">/{fingerprint.identity_reveal_divergence.total_identities_revealed ?? 0}</span>
+                              </span>
+                              <span className="block text-[10px] text-[#667085]">post-reveal overrides</span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
 
                 <div className="bg-white border border-[#E4E7EC] rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-sm">
@@ -3454,6 +4704,233 @@ export default function App() {
       )}
 
       {/* ========================================================================= */}
+      {/* CLOSE-MATCH EVIDENCE DIFF                                                */}
+      {/* ========================================================================= */}
+      {comparePair && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white border border-[#E4E7EC] rounded-2xl max-w-5xl w-full p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
+            <div className="flex items-start justify-between border-b border-[#E4E7EC] pb-3">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-[#EEF2FF] text-[#4F46E5] border border-[#E0E7FF]">
+                  <Scale className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3 className="text-lg font-semibold text-[#172033]">Evidence Comparison</h3>
+                    {compareData?.is_close_match && (
+                      <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-[#EEF2FF] text-[#312E81] border border-[#E0E7FF]">
+                        Close Match
+                      </span>
+                    )}
+                    {compareData && !compareData.is_close_match && (
+                      <span className="text-xs px-2 py-0.5 rounded font-mono bg-[#F6F8FC] text-[#667085] border border-[#E4E7EC]">
+                        Not flagged as a close match
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-[#667085] mt-0.5">
+                    Same evidence the individual panels show, aligned requirement by requirement.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={closeCompare}
+                className="p-1 rounded-lg text-[#667085] hover:text-[#172033] hover:bg-[#F1F5F9]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {compareLoading && (
+              <div className="py-10 text-center space-y-2">
+                <RefreshCw className="w-6 h-6 text-[#4F46E5] animate-spin mx-auto" />
+                <p className="text-xs text-[#667085]">Compiling both candidates&apos; evidence...</p>
+              </div>
+            )}
+
+            {!compareLoading && compareError && (
+              <div className="p-4 rounded-xl bg-[#FAECEF] border border-[#F1CCD2] flex items-start gap-3">
+                <AlertTriangle className="w-5 h-5 text-[#A82835] mt-0.5 shrink-0" />
+                <div className="text-xs">
+                  <strong className="block text-[#A82835] mb-0.5">Could not compare these candidates</strong>
+                  <p className="text-[#334155]">{compareError}</p>
+                </div>
+              </div>
+            )}
+
+            {!compareLoading && !compareError && compareData && (
+              <>
+                {/* ---- Score breakdown comparison ---- */}
+                <div className="rounded-xl border border-[#E4E7EC] overflow-hidden">
+                  <table className="w-full text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-[#F6F8FC] border-b border-[#E4E7EC]">
+                        <th className="text-left py-2.5 px-3 font-semibold text-[#667085] uppercase tracking-wider text-[10px]">
+                          Score Component
+                        </th>
+                        <th className="py-2.5 px-3 font-semibold text-[#172033] text-center">
+                          {compareData.candidate_a.blind_label}
+                        </th>
+                        <th className="py-2.5 px-3 font-semibold text-[#172033] text-center">
+                          {compareData.candidate_b.blind_label}
+                        </th>
+                        <th className="py-2.5 px-3 font-semibold text-[#667085] uppercase tracking-wider text-[10px] text-center">
+                          Delta
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {compareData.diff.decision_logic_diff.components.map((comp) => {
+                        const isDriver =
+                          compareData.diff.decision_logic_diff.score_driver?.component === comp.component;
+                        const label = comp.component
+                          .replace(/_/g, " ")
+                          .replace(/\b\w/g, (ch) => ch.toUpperCase());
+                        return (
+                          <tr
+                            key={comp.component}
+                            className={`border-b border-[#F1F5F9] ${isDriver ? "bg-[#F8EDE4]" : ""}`}
+                          >
+                            <td className="py-2 px-3">
+                              <span className="text-[#334155]">{label}</span>
+                              <span className="text-[10px] text-[#667085] font-mono ml-1.5">
+                                x{comp.weight}
+                              </span>
+                              {isDriver && (
+                                <span className="ml-2 text-[10px] px-1.5 py-0.5 rounded font-semibold bg-[#9C5821] text-white">
+                                  drove the gap
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2 px-3 text-center font-mono font-bold text-[#172033]">
+                              {Math.round(comp.candidate_a * 100)}%
+                            </td>
+                            <td className="py-2 px-3 text-center font-mono font-bold text-[#172033]">
+                              {Math.round(comp.candidate_b * 100)}%
+                            </td>
+                            <td className={`py-2 px-3 text-center font-mono font-bold ${
+                              comp.delta > 0 ? "text-[#2E7D32]" : comp.delta < 0 ? "text-[#A82835]" : "text-[#667085]"
+                            }`}>
+                              {comp.delta > 0 ? "+" : ""}{Math.round(comp.delta * 100)}%
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      <tr className="bg-[#F6F8FC] font-bold">
+                        <td className="py-2.5 px-3 text-[#172033]">Final Score</td>
+                        <td className="py-2.5 px-3 text-center font-mono text-[#4F46E5]">
+                          {Math.round(compareData.diff.decision_logic_diff.final_score.candidate_a * 100)}%
+                        </td>
+                        <td className="py-2.5 px-3 text-center font-mono text-[#4F46E5]">
+                          {Math.round(compareData.diff.decision_logic_diff.final_score.candidate_b * 100)}%
+                        </td>
+                        <td className="py-2.5 px-3 text-center font-mono text-[#172033]">
+                          {compareData.diff.decision_logic_diff.final_score.delta > 0 ? "+" : ""}
+                          {Math.round(compareData.diff.decision_logic_diff.final_score.delta * 100)}%
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {compareData.diff.decision_logic_diff.score_driver && (
+                  <p className="text-xs text-[#9C5821] bg-[#F8EDE4] border border-[#ECC8AF] rounded-lg p-2.5">
+                    The score gap is driven mainly by{" "}
+                    <strong>
+                      {compareData.diff.decision_logic_diff.score_driver.component.replace(/_/g, " ")}
+                    </strong>
+                    , which contributes{" "}
+                    <span className="font-mono font-bold">
+                      {Math.abs(Math.round(compareData.diff.decision_logic_diff.score_driver.weighted_delta * 1000) / 10)}%
+                    </span>{" "}
+                    of the difference in favour of{" "}
+                    {compareData.diff.decision_logic_diff.score_driver.favors === "a"
+                      ? compareData.candidate_a.blind_label
+                      : compareData.candidate_b.blind_label}
+                    .
+                  </p>
+                )}
+
+                {/* ---- Per-requirement evidence diff ---- */}
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold text-[#172033] uppercase tracking-wider">
+                    Requirement Evidence
+                  </h4>
+                  <span className="text-[10px] text-[#667085]">
+                    {compareData.diff.requirements_differing} of {compareData.diff.requirements_compared} requirements differ
+                  </span>
+                </div>
+
+                <div className="rounded-xl border border-[#E4E7EC] overflow-hidden">
+                  <table className="w-full text-xs border-collapse">
+                    <thead>
+                      <tr className="bg-[#F6F8FC] border-b border-[#E4E7EC]">
+                        <th className="text-left py-2.5 px-3 font-semibold text-[#667085] uppercase tracking-wider text-[10px]">
+                          Requirement
+                        </th>
+                        <th className="py-2.5 px-3 font-semibold text-[#172033] text-center">
+                          {compareData.candidate_a.blind_label}
+                        </th>
+                        <th className="py-2.5 px-3 font-semibold text-[#172033] text-center">
+                          {compareData.candidate_b.blind_label}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {compareData.diff.requirement_diffs.map((rd) => {
+                        const sa = heatmapStyle(rd.candidate_a.state);
+                        const sb = heatmapStyle(rd.candidate_b.state);
+                        return (
+                          <tr
+                            key={rd.requirement}
+                            className={`border-b border-[#F1F5F9] last:border-0 ${
+                              rd.states_differ ? "bg-[#FFFBF5]" : ""
+                            }`}
+                          >
+                            <td className="py-2 px-3 align-top">
+                              <span className="text-[#334155] font-medium">{rd.requirement}</span>
+                              {rd.states_differ && (
+                                <span className="block text-[10px] text-[#9C5821] mt-0.5">differs</span>
+                              )}
+                            </td>
+                            {[rd.candidate_a, rd.candidate_b].map((side, sideIdx) => {
+                              const st = sideIdx === 0 ? sa : sb;
+                              return (
+                                <td key={sideIdx} className="py-2 px-3 align-top text-center">
+                                  <span
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border font-mono font-bold text-[10px] ${st.bg} ${st.text} ${st.border}`}
+                                    title={side.reason || ""}
+                                  >
+                                    {st.label} &bull; {Math.round((side.confidence || 0) * 100)}%
+                                  </span>
+                                  {side.candidate_evidence && (
+                                    <p className="text-[10px] text-[#667085] italic mt-1 leading-snug text-left">
+                                      &ldquo;{side.candidate_evidence.length > 110
+                                        ? side.candidate_evidence.slice(0, 110) + "..."
+                                        : side.candidate_evidence}&rdquo;
+                                    </p>
+                                  )}
+                                </td>
+                              );
+                            })}
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <p className="text-[10px] text-[#667085] italic border-t border-[#E4E7EC] pt-2">
+                  This view reformats existing per-candidate evidence — it does not recompute or change
+                  either candidate&apos;s score.
+                </p>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
       {/* 🔍 DECISION INSPECTOR MODAL WITH REAL RE-ANALYZE WITH AI                 */}
       {/* ========================================================================= */}
       {inspectCandidate && (
@@ -3475,7 +4952,23 @@ export default function App() {
                     <span className="text-xs px-2 py-0.5 rounded font-mono bg-[#F6F8FC] text-[#172033] border border-[#E4E7EC]">
                       Score: {Math.round(inspectCandidate.final_score * 100)}%
                     </span>
+                    <AccountConfirmedBadge confirmed={isAccountConfirmed(inspectCandidate.candidate_id)} />
+                    <ParsingIntegrityBadge
+                      status={inspectCandidate.parsing_integrity_status}
+                      reasons={inspectCandidate.parsing_integrity_reasons}
+                    />
                   </div>
+                  {inspectCandidate.parsing_integrity_status === "LOW_CONFIDENCE" && (
+                    <p className="text-[10px] text-[#9C5821] mt-1">
+                      Resume text extraction was low confidence — the evidence below may be
+                      incomplete. {(inspectCandidate.parsing_integrity_reasons || []).join(" ")}
+                    </p>
+                  )}
+                  {isAccountConfirmed(inspectCandidate.candidate_id) && (
+                    <p className="text-[10px] text-[#667085] mt-1 italic">
+                      LinkedIn sign-in confirmed — never used in scoring or ranking.
+                    </p>
+                  )}
                   <p className="text-xs text-[#667085] mt-0.5">
                     AI extracts unstructured evidence &bull; GlassBox decides deterministically &bull; X-Ray challenges proxies
                   </p>
@@ -3531,6 +5024,16 @@ export default function App() {
               >
                 4. Timeline Audit
               </button>
+              <button
+                onClick={() => setInspectorActiveTab("stability")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition ${
+                  inspectorActiveTab === "stability"
+                    ? "bg-[#4F46E5] text-white font-semibold"
+                    : "bg-white text-[#334155] hover:bg-[#F8FAFC] border border-[#E4E7EC]"
+                }`}
+              >
+                5. Stability Audit
+              </button>
 
               <div className="ml-auto">
                 {revealedIds.has(inspectCandidate.candidate_id) && revealedIdentitiesMap[inspectCandidate.candidate_id] ? (
@@ -3544,14 +5047,14 @@ export default function App() {
                     </span>
                   </div>
                 ) : (
-                  <button
+                  session.can("identity") && (<button
                     onClick={() => handleRevealIdentity(inspectCandidate.candidate_id)}
                     disabled={revealingCandidateId === inspectCandidate.candidate_id}
                     className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-[#F8FAFC] text-[#4F46E5] border border-[#4F46E5]/40 inline-flex items-center gap-1.5 shadow-2xs transition"
                   >
                     <Unlock className="w-3.5 h-3.5" />
                     <span>{revealingCandidateId === inspectCandidate.candidate_id ? "Unmasking..." : "Reveal Identity"}</span>
-                  </button>
+                  </button>)
                 )}
               </div>
             </div>
@@ -3584,7 +5087,7 @@ export default function App() {
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0">
-                    <button
+                    {session.can("hire") && (<button
                       onClick={() => handleReanalyzeCandidateWithAI(inspectCandidate.candidate_id)}
                       disabled={reanalyzing}
                       className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50 shadow-xs"
@@ -3592,7 +5095,7 @@ export default function App() {
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${reanalyzing ? 'animate-spin' : ''}`} />
                       <span>{reanalyzing ? "Re-analyzing with AI…" : "Re-analyze with AI"}</span>
-                    </button>
+                    </button>)}
                   </div>
                 </div>
 
@@ -3662,12 +5165,12 @@ export default function App() {
                       <AlertTriangle className="w-4 h-4 text-[#A82835]" />
                       <span>{reanalysisError}</span>
                     </div>
-                    <button
+                    {session.can("hire") && (<button
                       onClick={() => handleReanalyzeCandidateWithAI(inspectCandidate.candidate_id)}
                       className="px-2.5 py-1 rounded bg-white text-[#A82835] border border-[#F1CCD2] hover:bg-[#F6F8FC] font-medium"
                     >
                       Retry
-                    </button>
+                    </button>)}
                   </div>
                 )}
 
@@ -3796,8 +5299,12 @@ export default function App() {
                               Source: AI-extracted resume evidence
                             </span>
 
-                            <button
+                            {session.can("hire") && (<button
                               onClick={() => {
+                                if (evidenceFeedbackReq === match.requirement) {
+                                  setEvidenceFeedbackReq(null);
+                                  return;
+                                }
                                 setEvidenceFeedbackReq(match.requirement);
                                 setEvidenceFeedbackComment(`Skill match for '${match.requirement}' was inaccurate.`);
                               }}
@@ -3805,16 +5312,12 @@ export default function App() {
                             >
                               <AlertTriangle className="w-3 h-3 text-[#A82835]" />
                               <span>Mark Evidence Incorrect</span>
-                            </button>
+                            </button>)}
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
 
-                {/* Inline Feedback Submission Modal */}
-                {evidenceFeedbackReq && (
+                          {/* Feedback form opens inline under the requirement it is about */}
+                          {evidenceFeedbackReq === match.requirement && (
+                            <div className="mt-3">
                   <div className="p-4 rounded-2xl bg-white border-2 border-[#4F46E5] shadow-lg space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
@@ -3841,6 +5344,7 @@ export default function App() {
                       </label>
                       <input
                         type="text"
+                        autoFocus
                         value={evidenceFeedbackComment}
                         onChange={(e) => setEvidenceFeedbackComment(e.target.value)}
                         placeholder="e.g., Docker containerization experience was incorrectly classified as Kubernetes cluster admin."
@@ -3878,7 +5382,14 @@ export default function App() {
                       </button>
                     </div>
                   </div>
-                )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
               </div>
             )}
 
@@ -4118,10 +5629,197 @@ export default function App() {
                       <GitCommit className="w-3.5 h-3.5 text-[#4F46E5] mt-0.5 shrink-0" />
                       <div>
                         <strong className="text-[#172033] font-sans">{item.step_name}:</strong> {item.description}
+                        <span className="block text-[11px] text-[#667085]">By {item.actor || "not recorded"}</span>
                       </div>
                     </div>
                   ))}
                 </div>
+              </div>
+            )}
+
+
+            {inspectorActiveTab === "stability" && (
+              <div className="p-4 rounded-xl bg-white border border-[#E4E7EC] space-y-4 text-xs">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                  <div>
+                    <h4 className="font-semibold text-[#172033] flex items-center gap-2">
+                      <Scale className="w-4 h-4 text-[#4F46E5]" />
+                      <span>Resume Stability Audit</span>
+                    </h4>
+                    <p className="text-[11px] text-[#667085] mt-0.5 max-w-2xl leading-relaxed">
+                      Re-runs the same evaluation pipeline over presentation-only changes to this
+                      candidate&apos;s resume. The wording and content stay identical, so the outputs should too.
+                      The candidate&apos;s stored record is never modified.
+                    </p>
+                  </div>
+                  {session.can("hire") && (<button
+                    onClick={() => runStabilityAudit(inspectCandidate.candidate_id)}
+                    disabled={stabilityLoading}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-[#4F46E5] hover:bg-[#4338CA] text-white transition disabled:opacity-50 shrink-0"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${stabilityLoading ? 'animate-spin' : ''}`} />
+                    <span>{stabilityLoading ? "Running..." : (stabilityData?.has_run || stabilityData?.results ? "Re-run Audit" : "Run Stability Audit")}</span>
+                  </button>)}
+                </div>
+
+                {stabilityError && (
+                  <div className="p-3 rounded-lg bg-[#FAECEF] border border-[#F1CCD2] flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-[#A82835] mt-0.5 shrink-0" />
+                    <span className="text-[#334155]">{stabilityError}</span>
+                  </div>
+                )}
+
+                {stabilityLoading && (
+                  <div className="py-8 text-center space-y-2">
+                    <RefreshCw className="w-5 h-5 text-[#4F46E5] animate-spin mx-auto" />
+                    <p className="text-[#667085]">
+                      Re-evaluating four presentation perturbations locally. This runs the full pipeline
+                      each time, so it takes a few seconds.
+                    </p>
+                  </div>
+                )}
+
+                {!stabilityLoading && stabilityData && stabilityData.available === false && (
+                  <div className="p-4 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC] flex items-start gap-3">
+                    <Info className="w-5 h-5 text-[#4F46E5] mt-0.5 shrink-0" />
+                    <div>
+                      <span className="block font-semibold text-[#172033]">{stabilityData.message}</span>
+                      {stabilityData.can_run && (
+                        <p className="text-[#667085] mt-0.5">Run the audit to generate results.</p>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {!stabilityLoading && stabilityData?.results?.length > 0 && (
+                  <>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="p-3 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Baseline Score</span>
+                        <strong className="text-sm font-mono text-[#4F46E5]">
+                          {Math.round((stabilityData.baseline_score || 0) * 1000) / 10}%
+                        </strong>
+                      </div>
+                      <div className="p-3 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Baseline Rank</span>
+                        <strong className="text-sm font-mono text-[#172033]">#{stabilityData.baseline_rank}</strong>
+                      </div>
+                      <div className="p-3 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC]">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Perturbations</span>
+                        <strong className="text-sm font-mono text-[#172033]">{stabilityData.perturbation_count}</strong>
+                      </div>
+                      <div className={`p-3 rounded-xl border ${
+                        stabilityData.verdict === "PASS"
+                          ? "bg-[#EAF4EC] border-[#C3E6C9]"
+                          : "bg-[#F8EDE4] border-[#ECC8AF]"
+                      }`}>
+                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Verdict</span>
+                        <strong className={`text-sm font-mono font-bold ${
+                          stabilityData.verdict === "PASS" ? "text-[#1E4620]" : "text-[#9C5821]"
+                        }`}>{stabilityData.verdict}</strong>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-[#E4E7EC] overflow-hidden">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-xs border-collapse">
+                          <thead>
+                            <tr className="bg-[#F6F8FC] border-b border-[#E4E7EC] text-[10px] uppercase tracking-wider text-[#667085]">
+                              <th className="text-left py-2.5 px-3 font-semibold">Perturbation</th>
+                              <th className="py-2.5 px-3 font-semibold text-center">Score</th>
+                              <th className="py-2.5 px-3 font-semibold text-center">&Delta; Score</th>
+                              <th className="py-2.5 px-3 font-semibold text-center">Rank</th>
+                              <th className="py-2.5 px-3 font-semibold text-center">&Delta; Rank</th>
+                              <th className="py-2.5 px-3 font-semibold text-center">State Flips</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {stabilityData.results.map((r) => {
+                              const moved = r.error || Math.abs(r.score_delta || 0) >= 0.005 || (r.rank_delta || 0) !== 0 || (r.state_flip_count || 0) > 0;
+                              return (
+                                <tr key={r.perturbation_type} className={`border-b border-[#F1F5F9] last:border-0 ${moved ? "bg-[#FFFBF5]" : ""}`}>
+                                  <td className="py-2 px-3">
+                                    <span className="text-[#334155] font-medium">{r.label}</span>
+                                    {r.content_preserved === false && (
+                                      <span className="block text-[10px] text-[#A82835]">content not preserved — result ignored</span>
+                                    )}
+                                    {r.error && <span className="block text-[10px] text-[#A82835]">{r.error}</span>}
+                                  </td>
+                                  <td className="py-2 px-3 text-center font-mono text-[#172033]">
+                                    {r.score === null || r.score === undefined ? "—" : `${Math.round(r.score * 1000) / 10}%`}
+                                  </td>
+                                  <td className={`py-2 px-3 text-center font-mono font-bold ${
+                                    Math.abs(r.score_delta || 0) >= 0.005 ? "text-[#9C5821]" : "text-[#667085]"
+                                  }`}>
+                                    {r.score_delta === null || r.score_delta === undefined ? "—" : (r.score_delta > 0 ? "+" : "") + (Math.round(r.score_delta * 1000) / 10) + "%"}
+                                  </td>
+                                  <td className="py-2 px-3 text-center font-mono text-[#172033]">
+                                    {r.rank === null || r.rank === undefined ? "—" : `#${r.rank}`}
+                                  </td>
+                                  <td className={`py-2 px-3 text-center font-mono font-bold ${
+                                    (r.rank_delta || 0) !== 0 ? "text-[#9C5821]" : "text-[#667085]"
+                                  }`}>
+                                    {r.rank_delta === null || r.rank_delta === undefined ? "—" : (r.rank_delta > 0 ? "+" : "") + r.rank_delta}
+                                  </td>
+                                  <td className={`py-2 px-3 text-center font-mono font-bold ${
+                                    (r.state_flip_count || 0) > 0 ? "text-[#9C5821]" : "text-[#667085]"
+                                  }`}>
+                                    {r.state_flip_count === null || r.state_flip_count === undefined ? "—" : r.state_flip_count}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="p-3 rounded-xl bg-white border border-[#E4E7EC]">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Maximum &Delta; Score</span>
+                        <strong className="text-sm font-mono text-[#172033]">
+                          {Math.round((stabilityData.max_score_delta || 0) * 1000) / 10}%
+                        </strong>
+                      </div>
+                      <div className="p-3 rounded-xl bg-white border border-[#E4E7EC]">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Maximum &Delta; Rank</span>
+                        <strong className="text-sm font-mono text-[#172033]">{stabilityData.max_rank_delta}</strong>
+                      </div>
+                      <div className="p-3 rounded-xl bg-white border border-[#E4E7EC]">
+                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">State Flips</span>
+                        <strong className="text-sm font-mono text-[#172033]">{stabilityData.state_flip_count}</strong>
+                      </div>
+                      <div className={`p-3 rounded-xl border ${
+                        stabilityData.verdict === "PASS" ? "bg-[#EAF4EC] border-[#C3E6C9]" : "bg-[#F8EDE4] border-[#ECC8AF]"
+                      }`}>
+                        <span className="block text-[10px] uppercase tracking-wider text-[#667085] font-semibold">Verdict</span>
+                        <strong className={`text-sm font-mono font-bold ${
+                          stabilityData.verdict === "PASS" ? "text-[#1E4620]" : "text-[#9C5821]"
+                        }`}>{stabilityData.verdict}</strong>
+                      </div>
+                    </div>
+
+                    {stabilityData.results.some((r) => (r.state_flip_count || 0) > 0) && (
+                      <div className="p-3 rounded-xl bg-[#F8EDE4] border border-[#ECC8AF] space-y-1">
+                        <span className="font-semibold text-[#9C5821]">Requirement evidence that changed</span>
+                        {stabilityData.results.filter((r) => (r.evidence_diff || []).length > 0).map((r) => (
+                          <div key={r.perturbation_type} className="text-[11px] text-[#334155]">
+                            <strong>{r.label}:</strong>{" "}
+                            {r.evidence_diff.map((d) => `${d.requirement} ${d.from} → ${d.to}`).join("; ")}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <p className="text-[11px] text-[#667085] leading-relaxed border-t border-[#E4E7EC] pt-2">
+                      {stabilityData.interpretation}
+                    </p>
+                    <p className="text-[10px] text-[#667085] font-mono">
+                      Pipeline: {stabilityData.pipeline_identity} &bull; Model: {stabilityData.model_identity}
+                      {stabilityData.created_at ? ` • ${stabilityData.created_at}` : ""}
+                    </p>
+                  </>
+                )}
               </div>
             )}
 
@@ -4132,9 +5830,18 @@ export default function App() {
               >
                 Close Inspector
               </button>
+              {session.can("identity") && (
+                <button
+                  onClick={() => handleIssuePrivateLink(inspectCandidate.candidate_id)}
+                  title="For a candidate who lost their link. Replaces it, and is recorded in the timeline."
+                  className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-[#667085] hover:bg-[#F1F5F9]"
+                >
+                  Replace private link
+                </button>
+              )}
 
               <div className="flex items-center gap-2.5">
-                {(() => {
+                {session.can("hire") && (() => {
                   const inspectState = getCandidateSelectionState(inspectCandidate.candidate_id);
                   if (inspectState === "SELECTED") {
                     return (
@@ -4226,6 +5933,10 @@ export default function App() {
             <div className="p-3.5 rounded-xl bg-[#F6F8FC] border border-[#E4E7EC] flex items-center justify-between text-xs">
               <div>
                 <span className="font-semibold text-[#172033]">{decisionModalCandidate.blind_label}</span>
+                <AccountConfirmedBadge
+                  confirmed={isAccountConfirmed(decisionModalCandidate.candidate_id)}
+                  className="ml-2"
+                />
                 <span className="text-[#667085] ml-2 font-mono">Rank #{decisionModalCandidate.rank} &bull; Score {Math.round(decisionModalCandidate.final_score * 100)}%</span>
               </div>
               <span className={`px-2 py-0.5 rounded text-xs font-semibold ${decisionModalCandidate.ai_recommended ? "bg-[#EAF4EC] text-[#1E4620]" : "bg-[#FAECEF] text-[#A82835]"}`}>
@@ -4378,7 +6089,7 @@ export default function App() {
             <div className="space-y-2.5 pt-2 font-sans">
               <div className="text-xs font-semibold text-[#172033]">Data Requested:</div>
               <ul className="text-xs text-[#334155] space-y-1 pl-4 list-disc">
-                <li>Basic identity information through authorized LinkedIn authentication</li>
+                <li>Basic account information through authorized LinkedIn sign-in (name, email, picture)</li>
                 <li>Candidate-provided supporting documents</li>
               </ul>
             </div>
@@ -4417,7 +6128,7 @@ export default function App() {
                 </span>
               </div>
               <button
-                onClick={() => setIsCandidateConsentModalOpen(false)}
+                onClick={closeVerificationScreen}
                 className="p-1 rounded-lg text-[#667085] hover:text-[#172033] hover:bg-[#F1F5F9]"
               >
                 <X className="w-5 h-5" />
@@ -4448,7 +6159,7 @@ export default function App() {
                     Connect &amp; Grant Consent
                   </button>
                   <button
-                    onClick={() => setIsCandidateConsentModalOpen(false)}
+                    onClick={closeVerificationScreen}
                     className="px-4 py-2 rounded-xl text-xs font-semibold bg-white border border-[#E4E7EC] text-[#A82835] hover:bg-[#FAECEF] transition"
                   >
                     Decline for Now
@@ -4466,84 +6177,78 @@ export default function App() {
                   {/* LinkedIn OAuth Steps */}
                   <div className="border border-[#E4E7EC] rounded-lg bg-white p-4 space-y-3">
                     <h3 className="text-xs font-bold text-[#172033] uppercase tracking-wider">
-                      OAuth Identity Verification
+                      LinkedIn Account Sign-In
                     </h3>
 
-                    {mockLinkedInStep === 0 && (
-                      <button
-                        onClick={() => setMockLinkedInStep(1)}
-                        className="px-4 py-2 bg-[#0077B5] hover:bg-[#006097] text-white font-semibold text-xs rounded-lg transition inline-flex items-center gap-1.5"
+                    {linkedInNotice && (
+                      <div
+                        className={`p-3 rounded-lg text-xs border ${
+                          linkedInNotice.type === "fallback"
+                            ? "bg-[#F6F8FC] border-[#E4E7EC] text-[#475569]"
+                            : "bg-[#FAECEF] border-[#F1CCD2] text-[#A82835]"
+                        }`}
                       >
-                        <Zap className="w-3.5 h-3.5 fill-white text-white" />
-                        <span>Connect LinkedIn Profile</span>
-                      </button>
-                    )}
-
-                    {mockLinkedInStep === 1 && (
-                      <div className="border border-[#CBD5E1] rounded-xl p-4 space-y-3 bg-[#F8FAFC]">
-                        <div className="text-sm font-bold text-[#0077B5] border-b border-[#CBD5E1] pb-2">
-                          LinkedIn Authorization
+                        <div className="font-semibold mb-0.5">
+                          {linkedInNotice.type === "fallback"
+                            ? "LinkedIn sign-in unavailable in this environment"
+                            : "LinkedIn sign-in not completed"}
                         </div>
-                        <p className="text-xs text-[#475569]">
-                          GlassBox is requesting permission to verify your professional identity.
+                        <p className="leading-relaxed">{linkedInNotice.message}</p>
+                        <p className="mt-1 text-[10px] text-[#667085]">
+                          Continue using the manual document verification step below — the rest of
+                          the verification pipeline is unaffected.
                         </p>
-                        <div className="text-xs font-semibold text-[#334155] space-y-1.5 pl-2 border-l-2 border-[#0077B5]">
-                          <div>✓ Name</div>
-                          <div>✓ Email</div>
-                          <div>✓ Basic profile identity</div>
-                        </div>
-                        <div className="flex items-center gap-2 pt-1 font-sans">
-                          <button
-                            onClick={() => {
-                              const candObj = selectedCandidates.find(c => c.candidate_id === activeVerificationRequest.candidate_id);
-                              const isC02 = activeVerificationRequest.candidate_id === 'C02';
-                              const mockName = isC02 ? "Marcus Vance" : (candObj?.name || candObj?.blind_label || "Candidate Profile");
-                              const mockEmail = isC02 ? "marcus.vance@example.com" : (candObj?.email || "candidate@example.com");
-                              handleConnectLinkedIn(
-                                activeVerificationRequest.id,
-                                activeVerificationRequest.candidate_id,
-                                mockName,
-                                mockEmail
-                              );
-                            }}
-                            className="px-3.5 py-1.5 bg-[#0077B5] hover:bg-[#006097] text-white text-xs font-semibold rounded-lg transition shadow-2xs"
-                          >
-                            Authorize
-                          </button>
-                          <button
-                            onClick={() => setMockLinkedInStep(0)}
-                            className="px-3 py-1.5 bg-white border border-[#CBD5E1] text-[#475569] text-xs font-semibold rounded-lg transition"
-                          >
-                            Cancel
-                          </button>
-                        </div>
                       </div>
                     )}
 
-                    {mockLinkedInStep === 2 && (
-                      <div className="p-4 text-center text-xs text-[#667085] space-y-2">
-                        <RefreshCw className="w-5 h-5 text-[#0077B5] animate-spin mx-auto" />
-                        <div>Connecting securely to LinkedIn API...</div>
-                      </div>
+                    {mockLinkedInStep !== 3 && (
+                      <>
+                        <button
+                          onClick={() => handleConnectLinkedIn(activeVerificationRequest.id)}
+                          disabled={startingLinkedIn}
+                          className="px-4 py-2 bg-[#0077B5] hover:bg-[#006097] text-white font-semibold text-xs rounded-lg transition inline-flex items-center gap-1.5 disabled:opacity-60"
+                        >
+                          {startingLinkedIn ? (
+                            <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Zap className="w-3.5 h-3.5 fill-white text-white" />
+                          )}
+                          <span>
+                            {startingLinkedIn ? "Redirecting to LinkedIn..." : "Sign in with LinkedIn"}
+                          </span>
+                        </button>
+                        <p className="text-[10px] text-[#667085] leading-relaxed">
+                          You'll be redirected to LinkedIn to approve sharing your name, email and
+                          profile picture. This confirms control of a LinkedIn account — it is not an
+                          identity verification, and it is never used in scoring or ranking.
+                        </p>
+                      </>
                     )}
 
                     {mockLinkedInStep === 3 && activeVerificationRequest.linkedin && (
                       <div className="p-3 bg-[#EAF4EC] border border-[#C3E6C9] rounded-lg text-xs space-y-2 text-[#1E4620]">
                         <div className="font-bold flex items-center gap-1.5">
                           <CheckCircle2 className="w-4 h-4 text-[#2E7D32]" />
-                          <span>✓ LinkedIn Identity Confirmed</span>
+                          <span>\u2713 LinkedIn Sign-In Confirmed</span>
                         </div>
                         <div className="font-mono text-[11px] grid grid-cols-2 gap-2 text-[#334155]">
                           <div><strong>Name:</strong> {activeVerificationRequest.linkedin.name}</div>
                           <div><strong>Email:</strong> {activeVerificationRequest.linkedin.email}</div>
-                          <div><strong>Provider:</strong> LinkedIn OAuth / OpenID Connect</div>
-                          <div><strong>Verified:</strong> {new Date().toLocaleString()}</div>
+                          <div><strong>Provider:</strong> LinkedIn / OpenID Connect</div>
+                          <div>
+                            <strong>Confirmed:</strong>{" "}
+                            {activeVerificationRequest.linkedin.verified_at
+                              ? new Date(activeVerificationRequest.linkedin.verified_at).toLocaleString()
+                              : new Date().toLocaleString()}
+                          </div>
                         </div>
                         <div className="inline-block px-2.5 py-0.5 rounded font-mono font-bold bg-[#4F46E5] text-white text-[10px]">
-                          OAUTH-CONFIRMED IDENTITY
+                          ACCOUNT CONFIRMED
                         </div>
                         <p className="text-[10px] text-[#667085] italic leading-normal border-t border-[#CBD5E1] pt-1">
-                          "Candidate self-reported — pending supporting evidence"
+                          LinkedIn sign-in confirmed — never used in scoring or ranking. This confirms
+                          control of a LinkedIn account, not identity. Professional claims still require
+                          supporting evidence below.
                         </p>
                       </div>
                     )}
@@ -4619,7 +6324,7 @@ export default function App() {
             <div className="pt-2 flex items-center justify-end border-t border-[#E4E7EC]">
               <button
                 type="button"
-                onClick={() => setIsCandidateConsentModalOpen(false)}
+                onClick={closeVerificationScreen}
                 className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-[#172033] text-white hover:bg-slate-800 transition"
               >
                 Done / Return to HR Portal

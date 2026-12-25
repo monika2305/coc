@@ -1,0 +1,22 @@
+{
+  "blind_screening_active": true,
+  "criteria": {
+    "is_locked": true,
+    "weight_assessment": 0.3,
+    "weight_experience": 0.2,
+    "weight_resume": 0.5
+  },
+  "job_title": "Machine Learning Engineer",
+  "min_experience": 3.0,
+  "required_skills": [
+    "Python",
+    "PyTorch",
+    "Machine Learning",
+    "Natural Language Processing",
+    "Model Deployment",
+    "ML Pipelines"
+  ],
+  "results": [],
+  "scoring_rule": "final_score = 0.50 * resume_skills + 0.30 * assessment_evidence + 0.20 * experience",
+  "total_candidates": 0
+}

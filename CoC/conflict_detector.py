@@ -13,7 +13,6 @@ Never changes candidate score or rank automatically.
 """
 
 import sqlite3
-import json
 import re
 from typing import List, Dict, Any, Optional
 

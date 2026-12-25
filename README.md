@@ -28,7 +28,7 @@ IDENTITY & PII ISOLATION (Masked)
 BLIND SCREENING (Job-Relevant Evidence Only)
       │
       ▼
-EXPLAINABLE RANKING (70% Skills + 30% Experience)
+EXPLAINABLE RANKING (50% Resume Skills + 30% Assessment + 20% Experience)
       │
       ▼
 DECISION X-RAY (Counterfactual Proxy Sensitivity)
@@ -45,7 +45,7 @@ RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
    - **Decision Features** *(Used for Ranking)*: Verified technical skills overlap, years of experience, and resume evidence snippets.
    - **Identity & Audit Attributes** *(Isolated in Secure Store; Masked from Ranker)*: Name, email, phone, location/ZIP, college institution/tier, and employment gap duration.
 2. **Deterministic & Explainable Scorer**:
-   - Explicit formula: $\text{final\_score} = 0.7 \times \text{skill\_ratio} + 0.3 \times \min(\text{exp} / \text{min\_exp}, 1.0)$.
+   - Explicit formula: $\text{final\_score} = 0.50 \times \text{resume\_skill\_match} + 0.30 \times \text{assessment\_score} + 0.20 \times \min(\text{exp} / \text{min\_exp}, 1.0)$ (weights from `EvaluationCriteria` in `engine.py`).
    - Decomposes every score into matched skills, missing skills, and exact mathematical point contributions.
 3. **Decision X-Ray (Counterfactual Proxy-Sensitivity Testing)**:
    - Evaluates whether perturbing audit-only attributes while holding qualifications constant alters the recommendation.
@@ -56,6 +56,20 @@ RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
 5. **Override Auditor & Decision Divergence**:
    - Evaluates recruiter overrides against system recommendations across proxy groups using **Fisher's exact test** ($p < 0.05$ flags statistical disparity).
    - Tracks **Decision Divergence** (whether recruiter decisions change after identity exposure).
+
+6. **Named Actors**:
+   - Every audit event records who acted: a named HR user, the candidate, or the system.
+   - Actions by someone signed in carry their name and email. Without signing in, a typed name is stored as *self-declared*, and an action with no name is recorded as "Unidentified HR user".
+7. **Tamper-Evident Audit Ledger** (`repositories/ledger.py`):
+   - Each event is sealed into a SHA-256 hash chain in the same transaction. The database refuses updates and deletes on it, and verification also catches timeline events that were edited, removed or added behind the application.
+   - The latest hash is printed in every audit report. Checking a saved hash later exposes a ledger that was rebuilt or cut short. **Without a saved hash, someone with full database access could rebuild the chain undetected.**
+8. **Impact Ratios** (`fairness.py`):
+   - Selection and scoring rates by group, using the arithmetic published for New York City's Local Law 144. A ratio under 0.80 asks for human review. Groups under 5 people are hidden.
+   - This is an internal check, not an independent bias audit, and never feeds back into scoring.
+9. **Candidate Explanation & Human Review** (`explanation.py`):
+   - After applying, candidates see how each part of their result was reached and what would change it, computed by re-running the real scoring engine. They can ask a person to look again.
+10. **No Invented Data**:
+    - When a resume does not state skills or work dates, none are credited and the file is flagged for a person. Uploaded verification documents are never marked verified until someone says they read them.
 
 ---
 
@@ -112,6 +126,10 @@ npm run dev
    - Switch to the **`Override Auditor`** tab $\rightarrow$ click **`[ Run Audit Test ]`**.
    - Inspect the **$2 \times 2$ Contingency Table**, override-away rates, and **Fisher's exact test $p$-value** ($p = 0.000583$).
    - Show the **Identity Reveal Audit** tracking post-reveal decision changes.
+8. **Step 8: Accountability**
+   - Type a name in the header first, so your actions carry it. Open the **`Accountability`** tab.
+   - Show the ledger verdict, who did what, and the impact ratios. Copy the latest hash.
+   - Optional: edit a row of `candidate_timeline` with any SQLite tool, press **`Check again`**, and the changed event is named.
    - Conclude with the core workflow: **HIDE → RANK → EXPLAIN → CHALLENGE → REVEAL → AUDIT**.
 
 ---
@@ -127,9 +145,35 @@ npm run dev
 
 ---
 
-## 5. Production & Company Handover Integration
+## 5. Configuration & Handover
 
-This application is ready for production and company deployment. All API keys and environment configurations are kept fully secure and isolated.
+**Not ready for real candidate data yet.** Once an account exists, the HR workspace requires signing in and every endpoint checks the person's role (`access.py`). Candidates need no account: applying gives them a private link, and only that link opens their application or acts on it. The database stores its hash, not the link, and a recruiter can replace a lost one from the candidate inspector, which is recorded in the timeline. Before the first account exists, someone on the local machine can still open demo candidates without a link. Requests are limited per account, or per network address for anyone not signed in: 300 a minute overall, 40 AI or bulk requests per 10 minutes, and 60 applications an hour (`limits.py`). Counts are kept in one server process, so run a single worker. If a reverse proxy sits on another machine, start uvicorn with `--forwarded-allow-ips` set to the proxy's address, or everyone will share one limit. Serve over HTTPS before deploying.
+
+### Accounts
+
+Until the first account exists, GlassBox runs as an open local demo and only sensitive actions are limited to this machine (`security.py`). Creating an account turns sign-in on for good.
+
+| Role | Can do | Cannot do |
+|---|---|---|
+| `admin` | Everything below except individual declarations; also the scoring formula and demo data | Read one person's declared community or disability |
+| `recruiter` | Hire: roles, uploads, decisions, reveals, verification | Close a candidate's review request, see group rates |
+| `reviewer` | Read decisions and group rates, answer review requests | See revealed names, change decisions |
+| `compliance` | Read group rates and individual declarations | See revealed names, change decisions |
+
+There is no public sign-up. Create accounts on the server; the password is typed at a hidden prompt:
+
+```bash
+python manage_users.py add you@example.com "Your Name" --role admin
+python manage_users.py list
+```
+
+`role you@example.com reviewer` changes a role at once. `password`, `suspend` and `restore` take an email and end that person's sessions where needed. Sessions last 12 hours. The console and API must share a hostname (both `localhost`, or both `127.0.0.1`) for the sign-in cookie to be sent.
+
+### Tests
+Each suite is a standalone script using its own temporary database:
+```bash
+python tests/test_accountability.py
+```
 
 ### Prerequisites
 - **Python**: Version 3.10 or 3.11
@@ -141,7 +185,7 @@ The application relies on a `.env` file at the backend root directory (`CoC/`) t
 - `GEMINI_API_KEY`: Google Gemini API credentials (obtained from [Google AI Studio](https://aistudio.google.com/)).
 - `GEMINI_MODEL`: Specifies which Google Gemini model to query (defaults to `gemini-1.5-flash`). Supported models include `gemini-1.5-flash`, `gemini-1.5-pro`, and `gemini-3.6-flash`.
 - `DATABASE_URL`: Location of the SQLite local database file (defaults to `sqlite:///clearhire.db`).
-- `ALLOWED_ORIGINS`: Comma-separated allowed CORS domains (defaults to `*` to allow all connections).
+- `ALLOWED_ORIGINS`: Comma-separated allowed CORS domains (defaults to the local frontend, `http://localhost:5173` and `http://127.0.0.1:5173`).
 - `VITE_API_BASE_URL` (Frontend): Client environment variable pointing to the running backend URL (defaults to `http://localhost:8000`).
 
 ### Installation & API Setup Sequence

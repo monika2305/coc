@@ -5,7 +5,6 @@ Enforces that the LLM functions strictly as an evidence extraction and understan
 """
 import os
 import json
-import re
 from typing import Optional, Dict, Any, List
 from dotenv import load_dotenv
 
@@ -15,9 +14,10 @@ from ai.schemas import (
     ResumeAnalysisResponse, ResumeSkillEvidence, ResumeExperienceItem, ResumeProjectItem
 )
 from ai.prompts import JD_ANALYSIS_PROMPT, RESUME_ANALYSIS_PROMPT, SKILL_INTELLIGENCE_PROMPT, FEEDBACK_LEARNING_PROMPT
+from protected_attributes import ProtectedAttributeLeak, assert_merit_only
 
 # Load backend environment variables from root .env
-load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"), override=True)
+load_dotenv(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"), override=False)
 
 class AIServiceUnavailableError(Exception):
     """Raised when the LLM API is unconfigured, unreachable, or returns an invalid response."""
@@ -127,6 +127,9 @@ def analyze_job_description(job_title: str, job_description: str) -> JDAnalysisR
             message="Job description successfully analyzed by Gemini AI."
         )
 
+    except ProtectedAttributeLeak:
+        # A protected-attribute breach is a hard failure, not an API problem.
+        raise
     except json.JSONDecodeError as e:
         raise AIServiceUnavailableError(f"Gemini API returned invalid JSON: {str(e)}")
     except Exception as e:
@@ -156,6 +159,9 @@ def analyze_resume(
             resume_text=sanitized_text or ""
         )
 
+        # Protected-attribute firewall: the fully rendered prompt is the last
+        # point before data leaves the process for Gemini.
+        assert_merit_only(prompt, context="Gemini (resume analysis prompt)")
         response = model.generate_content(prompt)
         if not response or not response.text:
             raise AIServiceUnavailableError("Gemini API returned an empty response.")
@@ -205,6 +211,9 @@ def analyze_resume(
             message="Resume analyzed and structured candidate profile extracted."
         )
 
+    except ProtectedAttributeLeak:
+        # A protected-attribute breach is a hard failure, not an API problem.
+        raise
     except json.JSONDecodeError as e:
         raise AIServiceUnavailableError(f"Gemini API returned invalid JSON: {str(e)}")
     except Exception as e:
@@ -233,6 +242,7 @@ def generate_skill_intelligence(
             candidate_evidence=candidate_evidence or "General software development background."
         )
 
+        assert_merit_only(prompt, context="Gemini (skill intelligence prompt)")
         response = model.generate_content(prompt)
         if not response or not response.text:
             raise AIServiceUnavailableError("Gemini API returned an empty response.")
@@ -251,6 +261,9 @@ def generate_skill_intelligence(
             model_used=model_name
         )
 
+    except ProtectedAttributeLeak:
+        # A protected-attribute breach is a hard failure, not an API problem.
+        raise
     except json.JSONDecodeError as e:
         raise AIServiceUnavailableError(f"Gemini API returned invalid JSON: {str(e)}")
     except Exception as e:

@@ -6,7 +6,7 @@ semantic matching between Job Requirements and Candidate Competencies.
 100% offline. Zero paid APIs. Runs locally on CPU.
 """
 
-from typing import List, Dict, Tuple, Set, Any, Optional
+from typing import List, Dict, Tuple, Any, Optional
 import numpy as np
 import re
 

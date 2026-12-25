@@ -6360,6 +6360,9 @@ def resolve_human_review(candidate_id: str, payload: ReviewResolutionIn):
 # recommendation once they have seen it, and an override count cannot show that.
 DECIDE_FIRST_PER_SIDE = 3
 DECIDE_FIRST_MIN_DISAGREEMENTS = 10
+# Scores this near the cut-off get no recommendation: applicants can even be tied
+# across it, and disagreeing with a coin toss says nothing about anyone.
+DECIDE_FIRST_CLOSE_MARGIN = 0.02
 
 
 class FirstChoiceIn(BaseModel):
@@ -6387,21 +6390,34 @@ def start_decide_first(job_id: str):
     records = load_candidate_records_dict()
     candidates = load_candidates_from_db(job["id"])
     ranked = rank_candidates(candidates, jd, load_evaluation_criteria()) if candidates else []
+    if len(ranked) <= RECOMMENDED_TOP:
+        conn.close()
+        raise HTTPException(409, "This job needs more than %d applicants to have a cut-off." % RECOMMENDED_TOP)
+    cutoff = (ranked[RECOMMENDED_TOP - 1]["final_score"] + ranked[RECOMMENDED_TOP]["final_score"]) / 2
+
+    def is_close(r):
+        return abs(r["final_score"] - cutoff) <= DECIDE_FIRST_CLOSE_MARGIN + 1e-9
+
     # Someone whose name is already known cannot be judged blind.
     ranked = [r for r in ranked if not records[r["candidate_id"]]["identity"]["identity_revealed"]]
-    sides = [[r for r in ranked if (r["rank"] <= RECOMMENDED_TOP) == side] for side in (True, False)]
+    sides = [[r for r in ranked if (r["rank"] <= RECOMMENDED_TOP) == side and not is_close(r)]
+             for side in (True, False)]
     if not all(sides):
         conn.close()
-        raise HTTPException(409, "This job needs more than %d applicants who are still anonymous."
-                            % RECOMMENDED_TOP)
-    chosen = [r for side in sides for r in random.sample(side, min(DECIDE_FIRST_PER_SIDE, len(side)))]
+        raise HTTPException(409, "There are not enough anonymous applicants with clear scores for a round.")
+    # At most one close call, in place of a clear one from either side.
+    close = [r for r in ranked if is_close(r)]
+    chosen = random.sample(close, min(1, len(close)))
+    random.shuffle(sides)
+    for side, wanted in zip(sides, (DECIDE_FIRST_PER_SIDE, DECIDE_FIRST_PER_SIDE - len(chosen))):
+        chosen += random.sample(side, min(wanted, len(side)))
     random.shuffle(chosen)
 
     cases = []
     for i, r in enumerate(chosen):
         case_id = secrets.token_urlsafe(12)
         repositories.decide_first.add_case(conn, ctx, case_id, job["id"], r["candidate_id"], r["rank"],
-                                           r["final_score"], r["rank"] <= RECOMMENDED_TOP)
+                                           r["final_score"], r["rank"] <= RECOMMENDED_TOP, is_close(r))
         rec = records[r["candidate_id"]]
         cases.append({
             "case_id": case_id,
@@ -6431,13 +6447,15 @@ def record_first_choice(case_id: str, payload: FirstChoiceIn):
         raise HTTPException(409, "You already decided on this applicant.")
     conn.commit()
     conn.close()
-    recommended = bool(case["ai_recommended"])
+    close_call = bool(case["close_call"])
+    recommended = None if close_call else bool(case["ai_recommended"])
     return {
         "blind_label": "Candidate #%s" % case["candidate_id"].replace("C", ""),
         "rank": case["ai_rank"],
         "score": case["ai_score"],
         "ai_recommended": recommended,
-        "agreed": recommended == (payload.choice == repositories.decide_first.ADVANCE),
+        "close_call": close_call,
+        "agreed": None if close_call else recommended == (payload.choice == repositories.decide_first.ADVANCE),
     }
 
 
@@ -6466,11 +6484,13 @@ def decide_first_summary(job_id: str):
         conn.close()
         raise HTTPException(404, "Job opening not found.")
     counts = repositories.decide_first.count_outcomes(conn, default_org_context(), job["id"])
+    close_calls = repositories.decide_first.count_close_calls(conn, default_org_context(), job["id"])
     conn.close()
     kept, missed, trusted = (counts.get(k, 0) for k in ("KEPT", "MISSED_EVIDENCE", "TRUSTED_SCORE"))
     disagreed = kept + missed + trusted
     return {
         "decided": disagreed + counts.get("AGREED", 0), "disagreed": disagreed,
+        "close_calls": close_calls,
         "kept": kept, "missed_evidence": missed, "trusted_score": trusted,
         "enough_to_judge": disagreed >= DECIDE_FIRST_MIN_DISAGREEMENTS,
         "minimum": DECIDE_FIRST_MIN_DISAGREEMENTS,

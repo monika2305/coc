@@ -176,6 +176,7 @@ export default function GovernancePanel({ jobId, notify, can }) {
             <>
               <p className="text-sm text-soft">
                 Recruiters decided on {sway.decided} applicants before seeing the score, and disagreed with it on {sway.disagreed}.
+                {sway.close_calls > 0 && ` ${sway.close_calls} more ${sway.close_calls === 1 ? "was" : "were"} too close to call, so not counted.`}
               </p>
               <dl className="grid sm:grid-cols-3 gap-4">
                 {[["Kept their choice", sway.kept], ["Switched after finding evidence", sway.missed_evidence], ["Switched because of the score", sway.trusted_score]].map(([name, n]) => (

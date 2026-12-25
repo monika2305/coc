@@ -67,7 +67,9 @@ check("A4 case ids do not contain the candidate id",
       all(len(case_id) >= 16 and case_id != r["candidate_id"] for case_id, r in stored.items()))
 people = rows("SELECT name, email, phone, college FROM candidate_audit")
 check("A5 nobody is identified", not any(v and v in text for p in people for v in p.values()))
-check("A6 half are recommended", sum(r["ai_recommended"] for r in stored.values()) == 3)
+clear = [r for r in stored.values() if not r["close_call"]]
+check("A6 clear applicants from both sides, and one close call",
+      len(clear) == 5 and sum(r["ai_recommended"] for r in clear) in (2, 3), stored)
 orders = {tuple(stored_row["ai_recommended"] for stored_row in
                 (rows("SELECT * FROM decide_first_cases WHERE case_id = ?", c["case_id"])[0]
                  for c in hr.post(JOB).json()["cases"])) for _ in range(12)}
@@ -80,6 +82,8 @@ ranking = {r["candidate_id"]: r for r in hr.get("/rank?job_id=job_001").json()["
 before = rows("SELECT * FROM candidate_selection"), rows("SELECT * FROM override_events")
 plan = ["AGREED", "KEPT", "MISSED_EVIDENCE", "TRUSTED_SCORE"]
 seen = []
+close_case = next(c for c in body["cases"] if stored[c["case_id"]]["close_call"])
+body["cases"].remove(close_case)
 for case, want in zip(body["cases"], plan):
     row = stored[case["case_id"]]
     matching = "ADVANCE" if row["ai_recommended"] else "DECLINE"
@@ -109,10 +113,24 @@ check("B7 nobody is hired, rejected or overridden by it",
 check("B8 the ranking is unchanged",
       ranking == {r["candidate_id"]: r for r in hr.get("/rank?job_id=job_001").json()["results"]})
 
+res = hr.post("/decide-first/%s/choice" % close_case["case_id"], json={"choice": "ADVANCE"}).json()
+check("B9 a close call gives no recommendation", res["close_call"] is True and res["agreed"] is None
+      and res["ai_recommended"] is None, res)
+check("B10 and has nothing to switch to",
+      hr.post("/decide-first/%s/outcome" % close_case["case_id"], json={"outcome": "KEPT"}).status_code == 409)
+scores = [r["final_score"] for r in sorted(ranking.values(), key=lambda r: r["rank"])]
+cutoff = (scores[7] + scores[8]) / 2
+every = rows("SELECT * FROM decide_first_cases")
+check("B11 close means within 2 points of the cut-off",
+      all(bool(r["close_call"]) == (abs(r["ai_score"] - cutoff) <= 0.02 + 1e-9) for r in every))
+check("B12 equal scores never get opposite recommendations", scores[7] == scores[8] and not any(
+    a["ai_score"] == b["ai_score"] and a["ai_recommended"] != b["ai_recommended"]
+    for a in every for b in every if not a["close_call"] and not b["close_call"]))
+
 print("== C. the record")
 entries = rows("SELECT * FROM audit_ledger WHERE event_type LIKE 'DECIDED%' ORDER BY seq")
 check("C1 each choice and each change of mind is in the ledger",
-      [e["event_type"] for e in entries].count("DECIDED_BEFORE_SCORE") == 4
+      [e["event_type"] for e in entries].count("DECIDED_BEFORE_SCORE") == 5
       and [e["event_type"] for e in entries].count("DECIDED_AFTER_SCORE") == 3)
 case2 = [e for e in entries if json.loads(e["detail"])["case"] == body["cases"][1]["case_id"]]
 check("C2 the first choice is sealed before the answer to it",
@@ -122,6 +140,7 @@ check("C4 the ledger is intact", hr.get("/audit-ledger/verify").json()["intact"]
 summary = hr.get(JOB).json()
 check("C5 the summary counts each kind once",
       [summary[k] for k in ("decided", "disagreed", "kept", "missed_evidence", "trusted_score")] == [4, 3, 1, 1, 1], summary)
+check("C5b the close call is counted separately", summary["close_calls"] == 1, summary)
 check("C6 three disagreements are not enough to judge", summary["enough_to_judge"] is False)
 
 print("== D. who may")
@@ -143,6 +162,14 @@ check("D3 another organization cannot see or answer a case",
 conn.close()
 
 print("== E. edges")
+import sqlite3  # noqa: E402
+old = sqlite3.connect(":memory:")
+old.execute("CREATE TABLE decide_first_cases (organization_id TEXT, case_id TEXT)")
+old.execute("INSERT INTO decide_first_cases VALUES ('o', 'c')")
+for _ in range(2):
+    repositories.apply_decide_first_schema(old.cursor())
+check("E0 a table from the first version is upgraded in place",
+      old.execute("SELECT close_call FROM decide_first_cases").fetchall() == [(0,)])
 conn = api.get_conn()
 conn.execute("UPDATE candidate_audit SET identity_revealed = 1 WHERE candidate_id != 'C01'")
 conn.commit()
@@ -152,7 +179,7 @@ check("E2 an unknown job is not found", hr.post("/job/nope/decide-first").status
 check("E3 loading the demo clears it",
       signed_in("admin").post("/seed-sample").status_code == 200 and rows("SELECT * FROM decide_first_cases") == [])
 check("E4 an old case then says the round ended",
-      hr.post("/decide-first/%s/choice" % body["cases"][5]["case_id"], json={"choice": "ADVANCE"}).status_code == 404)
+      hr.post("/decide-first/%s/choice" % body["cases"][4]["case_id"], json={"choice": "ADVANCE"}).status_code == 404)
 
 print("\n%d checks, %d failed" % (checks, failures))
 sys.exit(1 if failures else 0)

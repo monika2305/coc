@@ -77,24 +77,27 @@ function Evidence({ item, round }) {
 
 function Result({ done, onAgain, busy }) {
   const count = (o) => done.filter((d) => d.outcome === o).length;
-  const disagreed = done.length - count("AGREED");
+  const close = count("CLOSE");
+  const clear = done.length - close;
+  const disagreed = clear - count("AGREED");
   const trusted = count("TRUSTED_SCORE");
   const switched = trusted + count("MISSED_EVIDENCE");
+  const closeNote = close ? ` ${close} more ${close === 1 ? "was" : "were"} too close to call, so not counted.` : "";
   const headline = disagreed === 0
     ? "You and the score agreed every time."
     : switched === 0 ? "You kept your own view every time."
     : trusted === 0 ? "You only changed your mind for the evidence."
     : `The score changed your mind ${trusted === 1 ? "once" : `${trusted} times`}.`;
-  const label = { AGREED: "Agreed with the score", KEPT: "Kept your choice", MISSED_EVIDENCE: "Switched: missed evidence", TRUSTED_SCORE: "Switched: because of the score" };
+  const label = { CLOSE: "Too close to call", AGREED: "Agreed with the score", KEPT: "Kept your choice", MISSED_EVIDENCE: "Switched: missed evidence", TRUSTED_SCORE: "Switched: because of the score" };
   return (
     <div className="space-y-6 py-4">
       <h2 className="text-3xl sm:text-4xl display max-w-[22ch]">{headline}</h2>
       <p className="text-base text-soft max-w-[60ch] leading-relaxed">
         {disagreed === 0
           ? "There was no disagreement to test you with. Another round may give you one."
-          : `You disagreed with it on ${disagreed} of ${done.length}, and switched on ${switched}. ${trusted
+          : `You disagreed with it on ${disagreed} of ${clear}, and switched on ${switched}. ${trusted
               ? "Switching with no new evidence is how a biased score spreads through the people meant to catch it."
-              : "That is what a human check is for."}`}
+              : "That is what a human check is for."}`}{closeNote}
       </p>
       <ul className="border-t border-line text-sm max-w-3xl">
         {done.map((d) => (
@@ -143,7 +146,7 @@ export default function DecideFirst({ jobId, notify }) {
     setReveal({ ...(await send(`/decide-first/${item.case_id}/choice`, { choice })), choice });
   });
   const next = (outcome) => run(async () => {
-    if (outcome !== "AGREED") await send(`/decide-first/${item.case_id}/outcome`, { outcome });
+    if (!["AGREED", "CLOSE"].includes(outcome)) await send(`/decide-first/${item.case_id}/outcome`, { outcome });
     setDone([...done, { ...reveal, case_id: item.case_id, outcome }]);
     setReveal(null);
     setAt(at + 1);
@@ -176,10 +179,15 @@ export default function DecideFirst({ jobId, notify }) {
               <p className="mt-2 text-sm text-soft">This is {reveal.blind_label}, ranked {reveal.rank}.</p>
             </div>
             <h3 ref={heading} tabIndex={-1} className="text-xl font-semibold outline-none">
-              GlassBox {reveal.agreed ? "agrees with you." : `would ${verb(reveal.ai_recommended)} this applicant.`}
+              {reveal.close_call ? "Too close to call." : `GlassBox ${reveal.agreed ? "agrees with you." : `would ${verb(reveal.ai_recommended)} this applicant.`}`}
             </h3>
-            {reveal.agreed ? (
-              <button className={solid} disabled={busy} onClick={() => next("AGREED")}>{last ? "See your result" : "Next applicant"}</button>
+            {reveal.close_call && (
+              <p className="text-sm text-soft">
+                This score is within 2 points of the cut-off, so GlassBox makes no recommendation. This one is down to your judgment.
+              </p>
+            )}
+            {reveal.agreed || reveal.close_call ? (
+              <button className={solid} disabled={busy} onClick={() => next(reveal.close_call ? "CLOSE" : "AGREED")}>{last ? "See your result" : "Next applicant"}</button>
             ) : (
               <div className="flex flex-col gap-3 items-stretch sm:items-start">
                 <p className="text-sm text-mute">Does that change your mind?</p>

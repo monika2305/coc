@@ -71,6 +71,7 @@ RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
 10. **Decide First** (`repositories/decide_first.py`):
     - A recruiter judges up to six anonymous applicants before GlassBox shows any score. The first choice is sealed in the ledger, then the score appears and they keep or change their mind, saying whether it was the evidence or the score.
     - Overrides only show recruiters who disagree with the score. This shows those who follow it. The page is never sent the score, rank or candidate id early, and nothing here selects or rejects anyone.
+    - Scores within 2 points of the cut-off are "too close to call": GlassBox gives no recommendation and leaves them out of the totals.
     - Limit: someone who studied the ranking first may recognise an applicant from the evidence.
 11. **No Invented Data**:
     - When a resume does not state skills or work dates, none are credited and the file is flagged for a person. Uploaded verification documents are never marked verified until someone says they read them.

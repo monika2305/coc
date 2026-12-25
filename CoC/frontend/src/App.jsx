@@ -1,4 +1,5 @@
 import LandingPage from './components/LandingPage';
+import DecideFirst from './components/DecideFirst';
 import GovernancePanel from './components/GovernancePanel';
 import CandidateExplanation from './components/CandidateExplanation';
 import PrivateLink from './components/PrivateLink';
@@ -2765,6 +2766,7 @@ export default function App() {
             <nav aria-label="Results" className="flex gap-7 overflow-x-auto border-b border-line text-sm whitespace-nowrap">
               {[
                 ["ranking", `Ranking (${rankingData?.results?.length ?? 0})`],
+                ...(session.can("hire") ? [["decide-first", "Decide first"]] : []),
                 ["selected-candidates", `Selected (${selectedCandidateIds.size})`, () => fetchSelections(activeJob?.id)],
                 ["semantic-heatmap", "Skill heatmap", () => fetchSemanticHeatmap(activeJob?.id)],
                 ["auditor", "Override auditor", fetchBiasFingerprint],
@@ -2781,6 +2783,7 @@ export default function App() {
               ))}
             </nav>
 
+            {activeTab === "decide-first" && <DecideFirst key={activeJob?.id} jobId={activeJob?.id} notify={showNotification} />}
             {activeTab === "governance" && <GovernancePanel jobId={activeJob?.id} notify={showNotification} can={session.can} />}
 
             {activeTab === "ranking" && (

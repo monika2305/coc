@@ -82,6 +82,7 @@ _TABLE = {
         GET  /audit-ledger
         GET  /audit-ledger/verify
         GET  /review-requests
+        GET  /job/{job_id}/decide-first
         GET  /ai/feedback
         POST /ai/learning-analysis
         POST /ai/evaluate-system
@@ -101,6 +102,9 @@ _TABLE = {
         POST /candidate/selection/toggle
         POST /candidate/selection/update-status
         POST /override
+        POST /job/{job_id}/decide-first
+        POST /decide-first/{case_id}/choice
+        POST /decide-first/{case_id}/outcome
         POST /conflict/{conflict_id}/review
     """,
     IDENTITY: """

@@ -87,6 +87,14 @@ export default function GovernancePanel({ jobId, notify, can }) {
     else notify("Enter the entry number and hash printed in the report.", "error");
   };
 
+  const saveLog = async () => {
+    const res = await apiFetch(`${API_BASE}/audit-ledger/export`);
+    if (!res.ok) return notify("The log could not be saved.", "error");
+    const url = URL.createObjectURL(await res.blob());
+    Object.assign(document.createElement("a"), { href: url, download: `glassbox-audit-log-${new Date().toISOString().slice(0, 10)}.json` }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
   const resolve = async (candidateId) => {
     const res = await apiFetch(`${API_BASE}/candidate/${candidateId}/review-request/resolve`, {
       method: "POST",
@@ -104,7 +112,10 @@ export default function GovernancePanel({ jobId, notify, can }) {
       <section className={card}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h3 className={title}>Audit ledger</h3>
-          <button className={button} onClick={load}>Check again</button>
+          <div className="flex gap-2">
+            <button className={button} onClick={load}>Check again</button>
+            <button className={button} onClick={saveLog}>Save the log</button>
+          </div>
         </div>
         {check && (
           <div className={`p-3 rounded-lg text-sm ${check.intact ? "bg-good-tint text-good" : "bg-bad-tint text-bad"}`} role="status">
@@ -118,6 +129,9 @@ export default function GovernancePanel({ jobId, notify, can }) {
         {check?.head && (
           <p className="text-xs text-mute break-all">Latest entry {check.head.seq}: <code>{check.head.hash}</code></p>
         )}
+        <p className="text-sm text-mute">
+          Keep a saved copy somewhere else. Anyone can <a href="/check-log" target="_blank" rel="noreferrer" className="underline text-soft">check it on their own device</a>, without trusting this server.
+        </p>
         <details className="text-xs text-soft">
           <summary className="cursor-pointer font-medium">Check against a saved audit report</summary>
           <form onSubmit={verifyAnchor} className="flex flex-wrap gap-2 mt-2">

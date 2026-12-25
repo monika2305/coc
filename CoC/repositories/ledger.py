@@ -143,6 +143,13 @@ def list_entries(conn, ctx, limit=50):
         (org_id, int(limit))).fetchall()
 
 
+def export_entries(conn, ctx):
+    """Every entry exactly as it was hashed, oldest first, so anyone can recheck it."""
+    org_id = require_org(ctx)
+    return [dict(r) for r in conn.execute(
+        "SELECT * FROM audit_ledger WHERE organization_id = ? ORDER BY seq", (org_id,))]
+
+
 def list_since_clear(conn, ctx, event_type):
     """Entries of one type since the workspace was last cleared, oldest first."""
     org_id = require_org(ctx)

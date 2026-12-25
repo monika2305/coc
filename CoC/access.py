@@ -83,6 +83,7 @@ _TABLE = {
         GET  /identity-audit
         GET  /audit-ledger
         GET  /audit-ledger/verify
+        GET  /audit-ledger/export
         GET  /review-requests
         GET  /job/{job_id}/decide-first
         GET  /ai/feedback

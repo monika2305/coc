@@ -81,7 +81,12 @@ RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
 12. **Applicants Keep Control** (`repositories/erasure.py`):
     - Before applying, they are told what software does and what a person does. From their private link they can replace a wrong resume, ask for a human review, or erase everything held about them.
     - Erasing also removes the text from the database file. What stays, under the application number only: a recruiter's decision with its reason, and the ledger's step names and hashes. The erasure is a ledger entry, so history deleted any other way still shows.
-13. **No Invented Data**:
+13. **A Log You Can Check Without Us** (`frontend/src/checkLog.js`):
+    - The whole audit log can be saved as a file. The public `/check-log` page recalculates every seal in the reader's own browser, with nothing sent to the server.
+    - Limit: a log rebuilt from scratch passes unless it is compared with a hash saved earlier, such as the one printed in each audit report. The page says so.
+14. **Worth a Second Look** (`SecondLook.jsx`):
+    - People who ranked low but scored 90% or more on the test, at least 30 points above their resume score, are pointed out above the ranking. No score or rank changes.
+15. **No Invented Data**:
     - When a resume does not state skills or work dates, none are credited and the file is flagged for a person. Uploaded verification documents are never marked verified until someone says they read them.
 
 ---

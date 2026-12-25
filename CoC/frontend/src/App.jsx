@@ -1,8 +1,6 @@
-import LandingPage from './components/LandingPage';
-import DecideFirst from './components/DecideFirst';
 import Modal from './components/Modal';
+import SecondLook from './components/SecondLook';
 import GuidedTour from './components/GuidedTour';
-import GovernancePanel from './components/GovernancePanel';
 import HowYouAreJudged from './components/HowYouAreJudged';
 import CandidateExplanation from './components/CandidateExplanation';
 import EraseApplication from './components/EraseApplication';
@@ -11,7 +9,7 @@ import AccountMenu from './components/AccountMenu';
 import { SignInPage } from './components/SignInForm';
 import { API_BASE, apiFetch, applicationLink, applicationToken, APPLICATION_PATH, DENIED, refusal } from './api';
 import { useSession } from './session';
-import { useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import {
   Eye,
   Lock,
@@ -41,6 +39,11 @@ import {
   Shield,
   BarChart3
 } from 'lucide-react';
+
+// Loaded when opened, so an applicant on a phone doesn't download the whole site.
+const LandingPage = lazy(() => import('./components/LandingPage'));
+const DecideFirst = lazy(() => import('./components/DecideFirst'));
+const GovernancePanel = lazy(() => import('./components/GovernancePanel'));
 
 /**
  * Semantic Match Heatmap cell styling.
@@ -2908,8 +2911,10 @@ export default function App() {
               ))}
             </nav>
 
+            <Suspense fallback={<p className="text-sm text-mute" role="status">Loading</p>}>
             {activeTab === "decide-first" && <DecideFirst key={activeJob?.id} jobId={activeJob?.id} notify={showNotification} onDecided={() => markTour("decide")} />}
             {activeTab === "governance" && <GovernancePanel jobId={activeJob?.id} notify={showNotification} can={session.can} />}
+            </Suspense>
 
             {activeTab === "ranking" && (
               <div className="flex flex-col gap-4">
@@ -2995,6 +3000,8 @@ export default function App() {
                     </div>
                   )}
                 </div>
+
+                <SecondLook ranked={rankingData?.results || []} isRecommended={(c) => c.rank <= 8} isCloseCall={isCloseCall} onOpen={handleOpenInspector} />
 
                 <div className="bg-panel border border-line rounded-xl overflow-hidden">
                   <div className="overflow-x-auto">
@@ -5944,7 +5951,7 @@ export default function App() {
                 <span className="text-mute ml-2 tabular-nums">Rank #{decisionModalCandidate.rank} &bull; Score {Math.round(decisionModalCandidate.final_score * 100)}%</span>
               </div>
               <span className={`px-2 py-0.5 rounded text-xs font-semibold ${decisionModalCandidate.close_call ? "bg-warn-tint text-warn" : decisionModalCandidate.ai_recommended ? "bg-good-tint text-good" : "bg-bad-tint text-bad"}`}>
-                {decisionModalCandidate.close_call ? "Too close to call" : `AI: ${decisionModalCandidate.ai_recommended ? "Advance" : "Reject"}`}
+                {decisionModalCandidate.close_call ? "Too close to call" : decisionModalCandidate.ai_recommended ? "Recommended" : "Not recommended"}
               </span>
             </div>
 

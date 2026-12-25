@@ -31,7 +31,7 @@ load_dotenv(override=False)
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.responses import RedirectResponse, StreamingResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 import pymupdf  # Local PDF resume parser
@@ -6272,6 +6272,16 @@ def get_audit_ledger(limit: int = Query(50, ge=1, le=500)):
         "subject": r["subject"], "actor": r["actor_label"], "actor_kind": r["actor_kind"],
         "detail": json.loads(r["detail"]), "entry_hash": r["entry_hash"],
     } for r in rows]}
+
+
+@app.get("/audit-ledger/export")
+def export_audit_ledger():
+    """The whole ledger, to keep outside GlassBox. The /check-log page rechecks it offline."""
+    conn = get_conn()
+    entries = repositories.ledger.export_entries(conn, default_org_context())
+    conn.close()
+    return JSONResponse({"format": "glassbox-audit-log", "version": 1, "entries": entries},
+                        headers={"Content-Disposition": 'attachment; filename="glassbox-audit-log.json"'})
 
 
 @app.get("/audit-ledger/verify")

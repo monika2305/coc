@@ -3702,6 +3702,11 @@ def rank(job_id: Optional[str] = None):
 
     ranked_results = rank_candidates(candidates, jd, criteria)
     cand_records = load_candidate_records_dict()
+    conn = get_conn()
+    ctx = default_org_context()
+    identities = {r["candidate_id"]: repositories.candidates.get_candidate_identity(conn, ctx, r["candidate_id"])
+                  for r in ranked_results}
+    conn.close()
 
     enriched = []
     for r in ranked_results:
@@ -3722,10 +3727,7 @@ def rank(job_id: Optional[str] = None):
         blind_label = f"Candidate #{cid_num}"
 
         # Check if candidate has been explicitly revealed in audit vault
-        conn = get_conn()
-        audit_row = repositories.candidates.get_candidate_identity(
-            conn, default_org_context(), r["candidate_id"])
-        conn.close()
+        audit_row = identities[r["candidate_id"]]
         is_revealed = bool(audit_row["identity_revealed"]) if audit_row else False
         revealed_name = audit_row["name"] if (audit_row and is_revealed) else None
 

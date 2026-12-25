@@ -9,7 +9,7 @@ import AccountMenu from './components/AccountMenu';
 import { SignInPage } from './components/SignInForm';
 import { API_BASE, apiFetch, applicationLink, applicationToken, APPLICATION_PATH, DENIED, refusal } from './api';
 import { useSession } from './session';
-import { lazy, Suspense, useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import {
   Eye,
   Lock,
@@ -1804,9 +1804,16 @@ export default function App() {
   };
 
   // People with the same score share a place: the order among them means nothing.
-  const sameScore = (cand) => (rankingData?.results || []).filter((c) => Math.abs(c.final_score - cand.final_score) < 1e-6);
-  const isTied = (cand) => sameScore(cand).length > 1;
-  const tiedRank = (cand) => Math.min(...sameScore(cand).map((c) => c.rank));
+  const ranksByScore = useMemo(() => {
+    const byScore = new Map();
+    for (const c of rankingData?.results || []) {
+      const score = c.final_score.toFixed(6);
+      byScore.set(score, [...(byScore.get(score) || []), c.rank]);
+    }
+    return byScore;
+  }, [rankingData]);
+  const isTied = (cand) => ranksByScore.get(cand.final_score.toFixed(6)).length > 1;
+  const tiedRank = (cand) => Math.min(...ranksByScore.get(cand.final_score.toFixed(6)));
 
   // For display only. close_call_ids() in api.py decides what is recorded.
   const isCloseCall = (candidate) => {

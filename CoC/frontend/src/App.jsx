@@ -1420,6 +1420,7 @@ export default function App() {
         total_decisions: 0,
         total_agreements: 0,
         total_overrides: 0,
+        total_close_calls: 0,
         total_screened_blind: 0,
         total_identities_revealed: 0,
         post_reveal_overrides: 0,
@@ -1699,8 +1700,16 @@ export default function App() {
     }
   };
 
+  // Matches close_call_ids() in api.py, which decides what is actually recorded.
+  const isCloseCall = (candidate) => {
+    const ranked = rankingData?.results || [];
+    if (ranked.length <= 8) return false;
+    const cutoff = (ranked[7].final_score + ranked[8].final_score) / 2;
+    return Math.abs(candidate.final_score - cutoff) <= 0.02 + 1e-9;
+  };
+
   const handleOpenDecisionDialog = (candidate, defaultChoice) => {
-    setDecisionModalCandidate(candidate);
+    setDecisionModalCandidate({ ...candidate, close_call: isCloseCall(candidate) });
     setRecruiterChoice(defaultChoice);
     if (defaultChoice === true) {
       setOverrideReason("Additional verified project evidence / portfolio");
@@ -1724,9 +1733,10 @@ export default function App() {
     if (!decisionModalCandidate) return;
 
     const isMismatch = Boolean(decisionModalCandidate.consistency && !decisionModalCandidate.consistency.is_consistent);
-    const isOverride = recruiterChoice !== Boolean(decisionModalCandidate.ai_recommended);
+    const closeCall = decisionModalCandidate.close_call;
+    const isOverride = !closeCall && recruiterChoice !== Boolean(decisionModalCandidate.ai_recommended);
     const needsReason = (recruiterChoice === true && (isMismatch || isOverride)) || (recruiterChoice === false && isOverride);
-    const finalReason = needsReason ? overrideReason : "Agreed with system recommendation";
+    const finalReason = needsReason ? overrideReason : closeCall ? "" : "Agreed with system recommendation";
     const hasGap = decisionModalCandidate.audit_attributes?.employment_gap_months > 0;
     const proxyGroup = hasGap ? "has_gap" : "no_gap";
     const isRevealed = revealedIds.has(decisionModalCandidate.candidate_id);
@@ -4012,7 +4022,7 @@ export default function App() {
             {/* TAB 2: OVERRIDE AUDITOR */}
             {activeTab === "auditor" && (
               <div className="flex flex-col gap-6">
-                <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
                   <div className="p-4 rounded-xl bg-panel border border-line">
                     <div className="text-xs text-mute">Total Evaluated</div>
                     <div className="text-2xl font-bold tabular-nums text-ink mt-1">
@@ -4029,6 +4039,12 @@ export default function App() {
                     <div className="text-xs text-mute">Human Overrides</div>
                     <div className="text-2xl font-bold tabular-nums text-warn mt-1">
                       {identityAudit?.total_overrides ?? 0}
+                    </div>
+                  </div>
+                  <div className="p-4 rounded-xl bg-panel border border-line">
+                    <div className="text-xs text-mute">Too Close To Call</div>
+                    <div className="text-2xl font-bold tabular-nums text-ink mt-1">
+                      {identityAudit?.total_close_calls ?? 0}
                     </div>
                   </div>
                   <div className="p-4 rounded-xl bg-panel border border-line">
@@ -5800,8 +5816,8 @@ export default function App() {
                 />
                 <span className="text-mute ml-2 tabular-nums">Rank #{decisionModalCandidate.rank} &bull; Score {Math.round(decisionModalCandidate.final_score * 100)}%</span>
               </div>
-              <span className={`px-2 py-0.5 rounded text-xs font-semibold ${decisionModalCandidate.ai_recommended ? "bg-good-tint text-good" : "bg-bad-tint text-bad"}`}>
-                AI: {decisionModalCandidate.ai_recommended ? "Advance" : "Reject"}
+              <span className={`px-2 py-0.5 rounded text-xs font-semibold ${decisionModalCandidate.close_call ? "bg-warn-tint text-warn" : decisionModalCandidate.ai_recommended ? "bg-good-tint text-good" : "bg-bad-tint text-bad"}`}>
+                {decisionModalCandidate.close_call ? "Too close to call" : `AI: ${decisionModalCandidate.ai_recommended ? "Advance" : "Reject"}`}
               </span>
             </div>
 
@@ -5846,8 +5862,15 @@ export default function App() {
               </div>
             )}
 
+            {decisionModalCandidate.close_call && (
+              <p className="p-3 bg-well border border-line text-xs text-soft">
+                This score is within 2 points of the cut-off, so GlassBox makes no recommendation. Your decision is
+                recorded, but not counted as agreeing or disagreeing with the AI.
+              </p>
+            )}
+
             {/* REASON PROMPT WHEN ACCEPTING: ONLY ASK IF EVIDENCE MISMATCH OR OVERRIDING AI REJECT */}
-            {recruiterChoice === true && (Boolean(!decisionModalCandidate.ai_recommended) || Boolean(decisionModalCandidate.consistency && !decisionModalCandidate.consistency.is_consistent)) ? (
+            {recruiterChoice === true && ((!decisionModalCandidate.close_call && !decisionModalCandidate.ai_recommended) || Boolean(decisionModalCandidate.consistency && !decisionModalCandidate.consistency.is_consistent)) ? (
               <div className="space-y-2 p-3.5 rounded-xl bg-well border border-line text-xs">
                 <span className="font-semibold text-ink block">Stated Reason for Accepting Despite {decisionModalCandidate.consistency && !decisionModalCandidate.consistency.is_consistent ? "Evidence Mismatch" : "AI Rejection"} (Audit Log):</span>
                 <select
@@ -5863,7 +5886,7 @@ export default function App() {
                   <option value="Other verified recruiter justification">Other verified recruiter justification</option>
                 </select>
               </div>
-            ) : recruiterChoice === true ? (
+            ) : recruiterChoice === true && !decisionModalCandidate.close_call ? (
               <div className="p-3 rounded-xl bg-good-tint border border-good-line text-xs text-good flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-good shrink-0" />
                 <span>Decision agrees with system recommendation &bull; No justification required.</span>
@@ -5871,7 +5894,7 @@ export default function App() {
             ) : null}
 
             {/* REASON PROMPT WHEN DECLINING: ONLY ASK IF OVERRIDING AI ADVANCE */}
-            {recruiterChoice === false && Boolean(decisionModalCandidate.ai_recommended) ? (
+            {recruiterChoice === false && !decisionModalCandidate.close_call && Boolean(decisionModalCandidate.ai_recommended) ? (
               <div className="space-y-2 p-3.5 rounded-xl bg-bad-tint border border-bad-line text-xs">
                 <span className="font-semibold text-bad block">Stated Reason for Declining an AI-Recommended Candidate (Audit Log):</span>
                 <select
@@ -5887,7 +5910,7 @@ export default function App() {
                   <option value="Other recruiter evaluation criteria">Other recruiter evaluation criteria</option>
                 </select>
               </div>
-            ) : recruiterChoice === false ? (
+            ) : recruiterChoice === false && !decisionModalCandidate.close_call ? (
               <div className="p-3 rounded-xl bg-bad-tint border border-bad-line text-xs text-bad flex items-center gap-2">
                 <CheckCircle2 className="w-4 h-4 text-bad shrink-0" />
                 <span>Decision agrees with AI recommendation (Reject) &bull; No justification required.</span>

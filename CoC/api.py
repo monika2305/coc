@@ -598,6 +598,7 @@ def init_db():
         ("override_events", "job_id TEXT DEFAULT 'job_001'"),
         ("override_events", "reason TEXT DEFAULT ''"),
         ("override_events", "revealed_at_decision INTEGER DEFAULT 0"),
+        ("override_events", "close_call INTEGER NOT NULL DEFAULT 0"),
         ("assessment_submissions", "job_id TEXT DEFAULT 'job_001'"),
         ("candidate_timeline", "job_id TEXT DEFAULT 'job_001'"),
     ]:
@@ -3615,6 +3616,30 @@ def get_job_assessment(job_id: str):
 
 # How many of the best-ranked candidates GlassBox recommends advancing.
 RECOMMENDED_TOP = 8
+# Scores this near the cut-off get no recommendation: applicants can even be tied
+# across it, and disagreeing with a coin toss says nothing about anyone.
+CLOSE_CALL_MARGIN = 0.02
+NO_RECOMMENDATION = "Too close to call: no recommendation made"
+
+
+def close_call_ids(ranked) -> set:
+    """Candidates too near the cut-off to recommend for or against. Empty without a cut-off."""
+    if len(ranked) <= RECOMMENDED_TOP:
+        return set()
+    cutoff = (ranked[RECOMMENDED_TOP - 1]["final_score"] + ranked[RECOMMENDED_TOP]["final_score"]) / 2
+    return {r["candidate_id"] for r in ranked if abs(r["final_score"] - cutoff) <= CLOSE_CALL_MARGIN + 1e-9}
+
+
+def is_close_call(candidate_id: str) -> bool:
+    """Worked out here from the real ranking, never taken from the browser."""
+    conn = get_conn()
+    row = repositories.candidates.get_candidate(conn, default_org_context(), candidate_id)
+    conn.close()
+    jd = load_jd_for_job(row["job_id"]) if row else None
+    if not jd:
+        return False
+    return candidate_id in close_call_ids(
+        rank_candidates(load_candidates_from_db(row["job_id"]), jd, load_evaluation_criteria()))
 
 
 @app.get("/rank")
@@ -3923,7 +3948,8 @@ def _compile_audit_report(job_id: str) -> Dict[str, Any]:
                 "revealed_at_decision": bool(o["revealed_at_decision"]),
                 "created_at": o["created_at"],
                 # An override is a recruiter decision that departs from the recommendation.
-                "is_override": bool(o["ai_recommended"]) != bool(o["recruiter_decision"]),
+                "is_override": not o["close_call"] and bool(o["ai_recommended"]) != bool(o["recruiter_decision"]),
+                "close_call": bool(o["close_call"]),
             }
             for o in overrides_by_candidate.get(cid, [])
         ]
@@ -3984,13 +4010,14 @@ def _compile_audit_report(job_id: str) -> Dict[str, Any]:
         })
 
     # --- job-level summary --------------------------------------------------
+    counted_rows = [o for o in override_rows if not o["close_call"]]
     override_count = sum(
-        1 for o in override_rows if bool(o["ai_recommended"]) != bool(o["recruiter_decision"])
+        1 for o in counted_rows if bool(o["ai_recommended"]) != bool(o["recruiter_decision"])
     )
 
     # Reuse engine.override_bias_test() -- the statistics are not reimplemented.
     group_counts = {}
-    for o in override_rows:
+    for o in counted_rows:
         if o["proxy_group"]:
             group_counts[o["proxy_group"]] = group_counts.get(o["proxy_group"], 0) + 1
 
@@ -4007,7 +4034,7 @@ def _compile_audit_report(job_id: str) -> Dict[str, Any]:
                 reason=o["reason"] or "",
                 revealed_at_decision=bool(o["revealed_at_decision"]),
             )
-            for o in override_rows
+            for o in counted_rows
         ]
         try:
             # scipy returns numpy scalars (e.g. numpy.bool_ for is_significant),
@@ -4029,6 +4056,7 @@ def _compile_audit_report(job_id: str) -> Dict[str, Any]:
             "total_candidates": len(candidates),
             "total_override_events": len(override_rows),
             "overrides_occurred": override_count,
+            "close_calls": len(override_rows) - len(counted_rows),
             "identities_revealed": sum(1 for c in candidates if c["identity_revealed"]),
             "verifications_requested": sum(1 for c in candidates if c["verification"]["requested"]),
             "linkedin_confirmed": sum(
@@ -4121,6 +4149,7 @@ def _audit_report_html(report: Dict[str, Any]) -> str:
         ("Total candidates", "total_candidates"),
         ("Override events recorded", "total_override_events"),
         ("Overrides (decision differed from recommendation)", "overrides_occurred"),
+        ("Too close to call (not counted as overrides)", "close_calls"),
         ("Identities revealed", "identities_revealed"),
         ("Verifications requested", "verifications_requested"),
         ("LinkedIn sign-in confirmed", "linkedin_confirmed"),
@@ -4176,7 +4205,7 @@ def _audit_report_html(report: Dict[str, Any]) -> str:
             for o in c["overrides"]:
                 parts.append(
                     f'<tr><td>{e(o["created_at"])}</td>'
-                    f'<td>{"Advance" if o["ai_recommended"] else "Do not advance"}</td>'
+                    f'<td>{"Too close to call" if o["close_call"] else "Advance" if o["ai_recommended"] else "Do not advance"}</td>'
                     f'<td>{"Advance" if o["recruiter_decision"] else "Do not advance"}'
                     f'{" (override)" if o["is_override"] else ""}</td>'
                     f'<td>{e(o["proxy_group"])}</td><td>{e(o["reason"])}</td></tr>'
@@ -4501,8 +4530,12 @@ def xray(candidate_id: str):
 @app.post("/override")
 def log_override(event: OverrideIn):
     """Logs recruiter decision, reason, proxy group tag, and post-reveal state."""
-    is_override = bool(event.recruiter_decision) != bool(event.ai_recommended)
-    saved_reason = event.reason if is_override else "Agreed with system recommendation"
+    close_call = is_close_call(event.candidate_id)
+    is_override = not close_call and bool(event.recruiter_decision) != bool(event.ai_recommended)
+    if close_call:
+        saved_reason = event.reason or NO_RECOMMENDATION
+    else:
+        saved_reason = event.reason if is_override else "Agreed with system recommendation"
 
     conn = get_conn()
     ctx = default_org_context()
@@ -4511,11 +4544,12 @@ def log_override(event: OverrideIn):
         candidate_id=event.candidate_id, ai_rank=event.ai_rank,
         ai_recommended=event.ai_recommended, recruiter_decision=event.recruiter_decision,
         proxy_group=event.proxy_group, reason=saved_reason,
-        revealed_at_decision=event.revealed_at_decision)
-    
+        revealed_at_decision=event.revealed_at_decision, close_call=close_call)
+
     # Log timeline event
     action = "Advanced" if event.recruiter_decision else "Rejected"
-    override_text = f" (Override: {saved_reason})" if is_override else " (Concurred with recommendation)"
+    override_text = (f" ({NO_RECOMMENDATION})" if close_call
+                     else f" (Override: {saved_reason})" if is_override else " (Concurred with recommendation)")
     repositories.timeline.log_event(
         conn, ctx, event.candidate_id, "Recruiter Decision", "Logged", f"Recruiter decision: {action}{override_text}.")
 
@@ -4526,6 +4560,7 @@ def log_override(event: OverrideIn):
         "status": "logged",
         "candidate_id": event.candidate_id,
         "is_override": is_override,
+        "close_call": close_call,
         "recruiter_decision": event.recruiter_decision,
         "reason": saved_reason,
     }
@@ -4588,7 +4623,10 @@ def _insufficient_override_audit_payload(group_a, group_b, interpretation: Optio
 
 
 def _load_override_events() -> List[OverrideEvent]:
-    """Load override_events as engine OverrideEvent objects (same mapping as /override-audit)."""
+    """The decisions the bias test may count, as engine OverrideEvent objects.
+
+    Close calls are left out: with no real recommendation there was nothing to override.
+    """
     conn = get_conn()
     rows = repositories.overrides.list_events(conn, default_org_context())
     conn.close()
@@ -4601,28 +4639,14 @@ def _load_override_events() -> List[OverrideEvent]:
             proxy_group=r["proxy_group"],
             reason=r["reason"] or "",
             revealed_at_decision=bool(r["revealed_at_decision"])
-        ) for r in rows
+        ) for r in rows if not r["close_call"]
     ]
 
 
 @app.post("/override-audit")
 def override_audit(req: OverrideAuditRequest):
     """Runs Fisher's exact test on recruiter override patterns across proxy groups."""
-    conn = get_conn()
-    rows = repositories.overrides.list_events(conn, default_org_context())
-    conn.close()
-
-    events = [
-        OverrideEvent(
-            candidate_id=r["candidate_id"],
-            ai_rank=r["ai_rank"],
-            ai_recommended=bool(r["ai_recommended"]),
-            recruiter_decision=bool(r["recruiter_decision"]),
-            proxy_group=r["proxy_group"],
-            reason=r["reason"] or "",
-            revealed_at_decision=bool(r["revealed_at_decision"])
-        ) for r in rows
-    ]
+    events = _load_override_events()
 
     if not events:
         return _insufficient_override_audit_payload(req.proxy_group_a, req.proxy_group_b)
@@ -4659,17 +4683,19 @@ def identity_reveal_audit():
 
     # Overrides that happened post identity reveal
     raw_post_reveal_overrides = repositories.overrides.count_events(
-        conn, ctx, "revealed_at_decision = 1 AND ai_recommended != recruiter_decision")
+        conn, ctx, "close_call = 0 AND revealed_at_decision = 1 AND ai_recommended != recruiter_decision")
 
     # Logical invariant enforcement: post_reveal_overrides cannot exceed total_identities_revealed
     post_reveal_overrides = min(raw_post_reveal_overrides, total_revealed)
 
     total_overrides_away = repositories.overrides.count_events(
-        conn, ctx, "ai_recommended = 1 AND recruiter_decision = 0")
+        conn, ctx, "close_call = 0 AND ai_recommended = 1 AND recruiter_decision = 0")
 
     total_events = repositories.overrides.count_events(conn, ctx)
-    agreements = repositories.overrides.count_events(conn, ctx, "ai_recommended = recruiter_decision")
-    overrides_total = repositories.overrides.count_events(conn, ctx, "ai_recommended != recruiter_decision")
+    agreements = repositories.overrides.count_events(conn, ctx, "close_call = 0 AND ai_recommended = recruiter_decision")
+    overrides_total = repositories.overrides.count_events(
+        conn, ctx, "close_call = 0 AND ai_recommended != recruiter_decision")
+    close_calls = repositories.overrides.count_events(conn, ctx, "close_call = 1")
 
     conn.close()
 
@@ -4679,6 +4705,7 @@ def identity_reveal_audit():
         "total_decisions": total_events,
         "total_agreements": agreements,
         "total_overrides": overrides_total,
+        "total_close_calls": close_calls,
         "total_screened_blind": total_screened,
         "total_identities_revealed": total_revealed,
         "post_reveal_overrides": post_reveal_overrides,
@@ -6360,9 +6387,6 @@ def resolve_human_review(candidate_id: str, payload: ReviewResolutionIn):
 # recommendation once they have seen it, and an override count cannot show that.
 DECIDE_FIRST_PER_SIDE = 3
 DECIDE_FIRST_MIN_DISAGREEMENTS = 10
-# Scores this near the cut-off get no recommendation: applicants can even be tied
-# across it, and disagreeing with a coin toss says nothing about anyone.
-DECIDE_FIRST_CLOSE_MARGIN = 0.02
 
 
 class FirstChoiceIn(BaseModel):
@@ -6393,20 +6417,16 @@ def start_decide_first(job_id: str):
     if len(ranked) <= RECOMMENDED_TOP:
         conn.close()
         raise HTTPException(409, "This job needs more than %d applicants to have a cut-off." % RECOMMENDED_TOP)
-    cutoff = (ranked[RECOMMENDED_TOP - 1]["final_score"] + ranked[RECOMMENDED_TOP]["final_score"]) / 2
-
-    def is_close(r):
-        return abs(r["final_score"] - cutoff) <= DECIDE_FIRST_CLOSE_MARGIN + 1e-9
-
+    close_ids = close_call_ids(ranked)
     # Someone whose name is already known cannot be judged blind.
     ranked = [r for r in ranked if not records[r["candidate_id"]]["identity"]["identity_revealed"]]
-    sides = [[r for r in ranked if (r["rank"] <= RECOMMENDED_TOP) == side and not is_close(r)]
+    sides = [[r for r in ranked if (r["rank"] <= RECOMMENDED_TOP) == side and r["candidate_id"] not in close_ids]
              for side in (True, False)]
     if not all(sides):
         conn.close()
         raise HTTPException(409, "There are not enough anonymous applicants with clear scores for a round.")
     # At most one close call, in place of a clear one from either side.
-    close = [r for r in ranked if is_close(r)]
+    close = [r for r in ranked if r["candidate_id"] in close_ids]
     chosen = random.sample(close, min(1, len(close)))
     random.shuffle(sides)
     for side, wanted in zip(sides, (DECIDE_FIRST_PER_SIDE, DECIDE_FIRST_PER_SIDE - len(chosen))):
@@ -6417,7 +6437,8 @@ def start_decide_first(job_id: str):
     for i, r in enumerate(chosen):
         case_id = secrets.token_urlsafe(12)
         repositories.decide_first.add_case(conn, ctx, case_id, job["id"], r["candidate_id"], r["rank"],
-                                           r["final_score"], r["rank"] <= RECOMMENDED_TOP, is_close(r))
+                                           r["final_score"], r["rank"] <= RECOMMENDED_TOP,
+                                           r["candidate_id"] in close_ids)
         rec = records[r["candidate_id"]]
         cases.append({
             "case_id": case_id,

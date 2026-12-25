@@ -20,17 +20,17 @@ from .base import require_org
 
 
 def insert_event(conn, ctx, *, candidate_id, ai_rank, ai_recommended, recruiter_decision,
-                 proxy_group, reason, revealed_at_decision):
+                 proxy_group, reason, revealed_at_decision, close_call=False):
     """Record one recruiter decision for this organization."""
     org_id = require_org(ctx)
     cursor = conn.cursor()
     cursor.execute(
         """INSERT INTO override_events
            (organization_id, candidate_id, ai_rank, ai_recommended, recruiter_decision,
-            proxy_group, reason, revealed_at_decision)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            proxy_group, reason, revealed_at_decision, close_call)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (org_id, candidate_id, ai_rank, int(ai_recommended), int(recruiter_decision),
-         proxy_group, reason, int(revealed_at_decision or False)),
+         proxy_group, reason, int(revealed_at_decision or False), int(close_call)),
     )
     return cursor.lastrowid
 

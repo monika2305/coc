@@ -73,7 +73,7 @@ RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
     - A recruiter judges up to six anonymous applicants before GlassBox shows any score. The first choice is sealed in the ledger, then the score appears and they keep or change their mind, saying whether it was the evidence or the score.
     - Overrides only show recruiters who disagree with the score. This shows those who follow it. The page is never sent the score, rank or candidate id early, and nothing here selects or rejects anyone.
     - Scores within 2 points of the cut-off are "too close to call": GlassBox gives no recommendation and leaves them out of the totals. The Override Auditor follows the same rule: those decisions are recorded, but never tested as overrides.
-    - For every recorded decision, the server looks up the recommendation, rank, group and reveal state itself. The browser sends only the choice and the reason. If someone decides on the same person again, only the latest decision is tested; the earlier ones stay in the log.
+    - For every recorded decision, the server looks up the recommendation, rank, group and reveal state itself. The browser sends only the choice and the reason. If someone decides on the same person again, only the latest decision is tested, and a selection that is undone is not tested at all. All of them stay in the log.
     - Limit: someone who studied the ranking first may recognise an applicant from the evidence.
 11. **Hidden Text Is Never Credited** (`resume_files.py`):
     - Resumes (PDF or Word) are read the way a person sees them. White, transparent, tiny, covered or off-page text is kept apart, earns nothing, and the recruiter and the applicant are both told how many words were hidden. It is a reason to look, not an accusation: templates can contain it.
@@ -88,6 +88,8 @@ RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
     - People who ranked low but scored 90% or more on the test, at least 30 points above their resume score, are pointed out above the ranking. No score or rank changes.
 15. **No Invented Data**:
     - A resume is checked for the skills the job itself lists, as well as the common ones. "SQL" is never taken as proof of MySQL, or C++ as proof of C.
+    - Applicants are told which required skills were not found, and can correct their resume before a decision is made.
+    - The test has questions for 14 common software and data skills. If a job asks for anything else, recruiters are told which of its skills the test does not cover.
     - Limit: this finds that a skill is named, not that the sentence is true. "No experience with PyTorch" still names PyTorch, so read the evidence.
     - When a resume does not state skills or work dates, none are credited and the file is flagged for a person. Uploaded verification documents are never marked verified until someone says they read them.
 

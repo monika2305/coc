@@ -1813,6 +1813,9 @@ export default function App() {
 
   const testCoverage = jobsList.find((j) => j.id === activeJob?.id)?.test_coverage;
 
+  const skillsRead = new Set((candidateExtractedData?.skills_detected || []).map((s) => s.toLowerCase()));
+  const skillsNotFound = (candidateJob?.required_skills || []).filter((s) => !skillsRead.has(s.trim().toLowerCase()));
+
   // People with the same score share a place: the order among them means nothing.
   const ranksByScore = useMemo(() => {
     const byScore = new Map();
@@ -2289,7 +2292,7 @@ export default function App() {
                         />
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3 text-xs">
+                      <div className="grid sm:grid-cols-2 gap-3 text-xs">
                         <div>
                           <span className="text-mute block mb-1">Detected Skills:</span>
                           <div className="flex flex-wrap gap-1">
@@ -2305,6 +2308,16 @@ export default function App() {
                           <span className="font-semibold text-ink">{candidateExtractedData.years_experience} years</span>
                         </div>
                       </div>
+
+                      {skillsNotFound.length > 0 && (
+                        <div className="border-l-2 border-warn pl-3 text-sm text-soft">
+                          <p className="font-semibold text-ink">Not found in your resume: {skillsNotFound.join(", ")}</p>
+                          <p className="mt-1">
+                            This role asks for {skillsNotFound.length === 1 ? "it" : "them"}. If you do have {skillsNotFound.length === 1 ? "this skill" : "any of these"},
+                            say where you used it in your resume, then press &ldquo;Replace my resume&rdquo;. A person will read what you write, so only add what is true.
+                          </p>
+                        </div>
+                      )}
 
                       <div className="pt-3 border-t border-line flex justify-end">
                         <button

@@ -341,6 +341,10 @@ export default function App() {
   const [heatmapError, setHeatmapError] = useState(null);
   const [heatmapCell, setHeatmapCell] = useState(null); // { candidate_id, blind_label, cell, rect }
   const heatmapPopoverRef = useRef(null);
+  // The job on screen now. A slow reply about another job must not land under this one's title.
+  const jobOnScreen = useRef(null);
+  jobOnScreen.current = activeJob?.id;
+  const isStale = (jobId) => Boolean(jobId && jobOnScreen.current && jobId !== jobOnScreen.current);
 
   // Close the cell popover on Escape, a click outside it, or any scroll
   // (it is fixed-positioned against the cell's on-screen rect).
@@ -1100,6 +1104,7 @@ export default function App() {
       const res = await apiFetch(url);
       if (!res.ok) throw new Error("Failed to fetch ranking");
       const data = await res.json();
+      if (isStale(jobId)) return;
       setRankingData(data);
       if (data.job_title) setJobTitle(data.job_title);
       if (data.required_skills) setRequiredSkills(data.required_skills);
@@ -1136,7 +1141,7 @@ export default function App() {
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!isStale(jobId)) setLoading(false);
     }
   };
 
@@ -1150,6 +1155,7 @@ export default function App() {
       const res = await apiFetch(`${API_BASE}/job/${targetJob}/selections`);
       if (res.ok) {
         const data = await res.json();
+        if (isStale(jobId)) return;
         const selections = data.selections || [];
         setSelectedCandidates(selections);
         setSelectedCandidateIds(new Set(selections.filter(s => s.status !== 'REJECTED').map(s => s.candidate_id)));
@@ -1474,12 +1480,14 @@ export default function App() {
     setJobTitle(job.title);
     setRequiredSkills(job.required_skills);
     setMinExperience(job.min_experience);
-    await fetchRanking(job.id);
-    await fetchOverrides();
-    await fetchIdentityAudit();
-    await fetchSelections(job.id);
+    // Open the page first: the server can take several seconds, and nothing
+    // from the last job may stay on screen meanwhile.
+    setRankingData(null);
+    setSelectedCandidates([]);
+    setSelectedCandidateIds(new Set());
     setStage("results");
     setActiveTab("ranking");
+    await Promise.all([fetchRanking(job.id), fetchOverrides(), fetchIdentityAudit(), fetchSelections(job.id)]);
   };
 
   const handleResetDemoData = async () => {
@@ -1802,6 +1810,8 @@ export default function App() {
       setRevealingCandidateId(null);
     }
   };
+
+  const testCoverage = jobsList.find((j) => j.id === activeJob?.id)?.test_coverage;
 
   // People with the same score share a place: the order among them means nothing.
   const ranksByScore = useMemo(() => {
@@ -2860,17 +2870,7 @@ export default function App() {
             <div className="flex flex-col gap-4">
                 <select
                   value={activeJob?.job_code || "GH-2026-001"}
-                  onChange={async (e) => {
-                    const selJob = jobsList.find(j => j.job_code === e.target.value) || jobsList[0];
-                    if (selJob) {
-                      setActiveJob(selJob);
-                      setJobTitle(selJob.title);
-                      setRequiredSkills(selJob.required_skills);
-                      setMinExperience(selJob.min_experience);
-                      await fetchRanking(selJob.id);
-                      showNotification(`Switched role to: ${selJob.title} (${selJob.job_code})`, "info");
-                    }
-                  }}
+                  onChange={(e) => handleViewApplications(jobsList.find((j) => j.job_code === e.target.value) || jobsList[0])}
                   aria-label="Job opening"
                   className="display min-w-0 max-w-full text-xl sm:text-3xl bg-page border-b border-line-strong hover:border-ink py-2 pr-2 cursor-pointer"
                 >
@@ -2902,9 +2902,20 @@ export default function App() {
               </div>
             </div>
 
+            {testCoverage?.not_tested.length > 0 && (
+              <details className="text-sm text-soft">
+                <summary className="cursor-pointer w-fit text-warn">The test does not cover {testCoverage.not_tested.length} of this job&rsquo;s skills</summary>
+                <p className="mt-2 max-w-3xl">
+                  It has no questions on {testCoverage.not_tested.join(", ")}.
+                  {testCoverage.asked_instead.length > 0 && ` It asks about ${testCoverage.asked_instead.join(", ")} instead, which this job doesn’t list.`}
+                  {" "}The test is part of every score, so weigh it with care.
+                </p>
+              </details>
+            )}
+
             <nav aria-label="Results" className="flex gap-7 overflow-x-auto border-b border-line text-sm whitespace-nowrap">
               {[
-                ["ranking", `Ranking (${rankingData?.results?.length ?? 0})`],
+                ["ranking", rankingData ? `Ranking (${rankingData.results?.length ?? 0})` : "Ranking"],
                 ...(session.can("hire") ? [["decide-first", "Decide first"]] : []),
                 ["selected-candidates", `Selected (${selectedCandidateIds.size})`, () => fetchSelections(activeJob?.id)],
                 ["semantic-heatmap", "Skill heatmap", () => fetchSemanticHeatmap(activeJob?.id)],
@@ -2946,7 +2957,7 @@ export default function App() {
 
                     <div className="flex items-center gap-4">
                       <span className="tabular-nums text-xs text-mute">
-                        {rankingData?.results?.length ?? 0} Candidates Evaluated &bull; <strong className="text-accent">{selectedCandidateIds.size} Selected</strong>
+                        {rankingData ? `${rankingData.results?.length ?? 0} Candidates Evaluated` : "Ranking"} &bull; <strong className="text-accent">{selectedCandidateIds.size} Selected</strong>
                       </span>
                       {selectedCandidateIds.size > 0 && (
                         <button
@@ -3028,6 +3039,17 @@ export default function App() {
                         </tr>
                       </thead>
                       <tbody className="block md:table-row-group divide-y divide-line">
+                        {!rankingData && (
+                          <tr>
+                            <td colSpan={6} className="p-8 text-center text-sm text-soft" role="status">
+                              {loading ? "Ranking the applicants. This can take a few seconds." : (
+                                <>The ranking could not be loaded.{" "}
+                                  <button type="button" onClick={() => fetchRanking(activeJob?.id)} className="text-accent underline">Try again</button>
+                                </>
+                              )}
+                            </td>
+                          </tr>
+                        )}
                         {rankingData && (rankingData.results?.length ?? 0) === 0 && (
                           <tr>
                             <td colSpan={6} className="py-12 px-6 text-center">

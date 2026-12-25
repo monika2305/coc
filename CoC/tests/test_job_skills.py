@@ -95,5 +95,36 @@ lost = {c: (before[c]["final_score"], after[c]["final_score"]) for c in before i
 check("C1 nobody's score drops when their resume has not changed", not lost, lost)
 check("C2 someone read correctly the first time stays the same", after[everything]["final_score"] == before[everything]["final_score"])
 
+print("== D. the test and the job")
+import assessment_bank as bank  # noqa: E402
+
+check("D1 a skill of one letter is not found inside another", [bank._bank_skill_for(s) for s in ("R", "C", "AWS", "PostgreSQL")]
+      == [None, None, "Cloud/AWS", "SQL"])
+jobs = {j["id"]: j["test_coverage"] for j in hr.get("/jobs").json()["jobs"]}
+check("D2 both sample jobs are tested on what they ask for", not any(j["not_tested"] or j["asked_instead"] for j in jobs.values()), jobs)
+mixed = bank.assessment_coverage(["Python", "Welding"])
+check("D3 recruiters are told what the test leaves out, and what it asks that the job does not",
+      mixed["not_tested"] == ["Welding"] and "React" in mixed["asked_instead"] and "Python" not in mixed["asked_instead"], mixed)
+nurse = bank.assessment_coverage(["Nursing", "First Aid"])
+check("D4 for a job outside software, that is everything", nurse["not_tested"] == ["Nursing", "First Aid"] and "Python" in nurse["asked_instead"], nurse)
+check("D5 every question can be answered", all(
+    len(set(q["options"])) == 4 and 0 <= q["correct_index"] < 4 and q["skill"] == skill
+    for skill, asked in bank.QUESTION_BANK.items() for q in asked))
+asked = [a[0] for a in bank.QUESTION_BANK.values()]  # the first is the one applicants get
+
+
+def guessing(pick):
+    """The share someone gets right by option length alone."""
+    return sum(pick(range(4), key=lambda i: len(q["options"][i])) == q["correct_index"] for q in asked) / len(asked)
+
+
+check("D7 always picking the longest answer scores no better than chance", guessing(max) <= 0.3, guessing(max))
+check("D8 nor does always picking the shortest", guessing(min) <= 0.3, guessing(min))
+check("D9 no answer stands out by its length", all(
+    max(map(len, q["options"])) <= 1.35 * min(map(len, q["options"])) for q in asked),
+    [q["id"] for q in asked if max(map(len, q["options"])) > 1.35 * min(map(len, q["options"]))])
+check("D6 no two questions share an id", len({q["id"] for a in bank.QUESTION_BANK.values() for q in a})
+      == sum(len(a) for a in bank.QUESTION_BANK.values()))
+
 print("\n%d checks, %d failed" % (checks, failures))
 sys.exit(1 if failures else 0)

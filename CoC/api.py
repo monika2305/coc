@@ -48,7 +48,7 @@ from conflict_detector import (
     sync_conflicts_to_db,
     get_candidate_conflicts_from_db
 )
-from assessment_bank import generate_assessment_for_jd, public_questions, score_assessment_submission
+from assessment_bank import assessment_coverage, generate_assessment_for_jd, public_questions, score_assessment_submission
 import resume_stability
 from protected_attributes import (
     CandidateProtectedAttributes,
@@ -1887,6 +1887,7 @@ def list_jobs():
             "final_interview_count": final_interview_count,
             "rejected_count": rejected_count,
             "decisions_count": decision_count,
+            "test_coverage": assessment_coverage(json.loads(r["required_skills"]) if r["required_skills"] else []),
             "created_at": r["created_at"]
         })
     conn.close()

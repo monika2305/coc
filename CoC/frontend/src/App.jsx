@@ -4053,6 +4053,11 @@ export default function App() {
                     </div>
                   </div>
                 </div>
+                {identityAudit?.total_replaced_decisions > 0 && (
+                  <p className="text-sm text-mute">
+                    Only the latest decision on each person is counted. Earlier decisions replaced: {identityAudit.total_replaced_decisions}. They stay in the audit log.
+                  </p>
+                )}
 
                 <div className="bg-panel border border-line rounded-xl p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div>

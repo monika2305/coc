@@ -3932,6 +3932,10 @@ def _compile_audit_report(job_id: str) -> Dict[str, Any]:
         timeline_by_candidate.setdefault(t["candidate_id"], []).append(t)
 
     overrides_by_candidate = {}
+    latest_ids = {}
+    for o in override_rows:
+        latest_ids[o["candidate_id"]] = max(o["row_id"], latest_ids.get(o["candidate_id"], 0))
+    latest_ids = set(latest_ids.values())
     for o in override_rows:
         overrides_by_candidate.setdefault(o["candidate_id"], []).append(o)
 
@@ -3965,6 +3969,7 @@ def _compile_audit_report(job_id: str) -> Dict[str, Any]:
                 # An override is a recruiter decision that departs from the recommendation.
                 "is_override": not o["close_call"] and bool(o["ai_recommended"]) != bool(o["recruiter_decision"]),
                 "close_call": bool(o["close_call"]),
+                "replaced": o["row_id"] not in latest_ids,
             }
             for o in overrides_by_candidate.get(cid, [])
         ]
@@ -4025,7 +4030,8 @@ def _compile_audit_report(job_id: str) -> Dict[str, Any]:
         })
 
     # --- job-level summary --------------------------------------------------
-    counted_rows = [o for o in override_rows if not o["close_call"]]
+    latest_rows = [o for o in override_rows if o["row_id"] in latest_ids]
+    counted_rows = [o for o in latest_rows if not o["close_call"]]
     override_count = sum(
         1 for o in counted_rows if bool(o["ai_recommended"]) != bool(o["recruiter_decision"])
     )
@@ -4071,7 +4077,8 @@ def _compile_audit_report(job_id: str) -> Dict[str, Any]:
             "total_candidates": len(candidates),
             "total_override_events": len(override_rows),
             "overrides_occurred": override_count,
-            "close_calls": len(override_rows) - len(counted_rows),
+            "close_calls": len(latest_rows) - len(counted_rows),
+            "replaced_decisions": len(override_rows) - len(latest_rows),
             "identities_revealed": sum(1 for c in candidates if c["identity_revealed"]),
             "verifications_requested": sum(1 for c in candidates if c["verification"]["requested"]),
             "linkedin_confirmed": sum(
@@ -4165,6 +4172,7 @@ def _audit_report_html(report: Dict[str, Any]) -> str:
         ("Override events recorded", "total_override_events"),
         ("Overrides (decision differed from recommendation)", "overrides_occurred"),
         ("Too close to call (not counted as overrides)", "close_calls"),
+        ("Replaced by a later decision (not counted)", "replaced_decisions"),
         ("Identities revealed", "identities_revealed"),
         ("Verifications requested", "verifications_requested"),
         ("LinkedIn sign-in confirmed", "linkedin_confirmed"),
@@ -4222,7 +4230,7 @@ def _audit_report_html(report: Dict[str, Any]) -> str:
                     f'<tr><td>{e(o["created_at"])}</td>'
                     f'<td>{"Too close to call" if o["close_call"] else "Advance" if o["ai_recommended"] else "Do not advance"}</td>'
                     f'<td>{"Advance" if o["recruiter_decision"] else "Do not advance"}'
-                    f'{" (override)" if o["is_override"] else ""}</td>'
+                    f'{" (override)" if o["is_override"] else ""}{" (replaced later)" if o["replaced"] else ""}</td>'
                     f'<td>{e(o["proxy_group"])}</td><td>{e(o["reason"])}</td></tr>'
                 )
             parts.append("</table>")
@@ -4637,10 +4645,11 @@ def _insufficient_override_audit_payload(group_a, group_b, interpretation: Optio
 def _load_override_events() -> List[OverrideEvent]:
     """The decisions the bias test may count, as engine OverrideEvent objects.
 
+    Only the latest decision on each person counts, or repeating one would skew the test.
     Close calls are left out: with no real recommendation there was nothing to override.
     """
     conn = get_conn()
-    rows = repositories.overrides.list_events(conn, default_org_context())
+    rows = repositories.overrides.list_latest_decisions(conn, default_org_context())
     conn.close()
     return [
         OverrideEvent(
@@ -4695,19 +4704,22 @@ def identity_reveal_audit():
 
     # Overrides that happened post identity reveal
     raw_post_reveal_overrides = repositories.overrides.count_events(
-        conn, ctx, "close_call = 0 AND revealed_at_decision = 1 AND ai_recommended != recruiter_decision")
+        conn, ctx, "close_call = 0 AND revealed_at_decision = 1 AND ai_recommended != recruiter_decision",
+        latest_only=True)
 
     # Logical invariant enforcement: post_reveal_overrides cannot exceed total_identities_revealed
     post_reveal_overrides = min(raw_post_reveal_overrides, total_revealed)
 
     total_overrides_away = repositories.overrides.count_events(
-        conn, ctx, "close_call = 0 AND ai_recommended = 1 AND recruiter_decision = 0")
+        conn, ctx, "close_call = 0 AND ai_recommended = 1 AND recruiter_decision = 0", latest_only=True)
 
-    total_events = repositories.overrides.count_events(conn, ctx)
-    agreements = repositories.overrides.count_events(conn, ctx, "close_call = 0 AND ai_recommended = recruiter_decision")
+    total_events = repositories.overrides.count_events(conn, ctx, latest_only=True)
+    replaced = repositories.overrides.count_events(conn, ctx) - total_events
+    agreements = repositories.overrides.count_events(
+        conn, ctx, "close_call = 0 AND ai_recommended = recruiter_decision", latest_only=True)
     overrides_total = repositories.overrides.count_events(
-        conn, ctx, "close_call = 0 AND ai_recommended != recruiter_decision")
-    close_calls = repositories.overrides.count_events(conn, ctx, "close_call = 1")
+        conn, ctx, "close_call = 0 AND ai_recommended != recruiter_decision", latest_only=True)
+    close_calls = repositories.overrides.count_events(conn, ctx, "close_call = 1", latest_only=True)
 
     conn.close()
 
@@ -4718,6 +4730,7 @@ def identity_reveal_audit():
         "total_agreements": agreements,
         "total_overrides": overrides_total,
         "total_close_calls": close_calls,
+        "total_replaced_decisions": replaced,
         "total_screened_blind": total_screened,
         "total_identities_revealed": total_revealed,
         "post_reveal_overrides": post_reveal_overrides,

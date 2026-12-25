@@ -17,6 +17,12 @@ from . import ledger
 from .base import require_org
 
 
+# One person is one observation: deciding on them again replaces the earlier
+# decision in every statistic. The earlier one stays in the table and the ledger.
+_LATEST = ("row_id IN (SELECT MAX(row_id) FROM override_events"
+           " GROUP BY organization_id, job_id, candidate_id)")
+
+
 def insert_event(conn, ctx, *, candidate_id, ai_rank, ai_recommended, recruiter_decision,
                  proxy_group, reason, revealed_at_decision, close_call=False,
                  job_id="job_001"):
@@ -49,6 +55,14 @@ def list_events(conn, ctx, job_id=None, newest_first=False):
     ).fetchall()
 
 
+def list_latest_decisions(conn, ctx):
+    """The latest decision on each candidate for each job. This is what gets tested."""
+    org_id = require_org(ctx)
+    return conn.execute(
+        "SELECT * FROM override_events WHERE organization_id = ? AND %s ORDER BY row_id ASC" % _LATEST,
+        (org_id,)).fetchall()
+
+
 def list_events_for_job_ordered_by_time(conn, ctx, job_id):
     """Override events for one job, oldest first, for the audit report."""
     org_id = require_org(ctx)
@@ -60,7 +74,7 @@ def list_events_for_job_ordered_by_time(conn, ctx, job_id):
     ).fetchall()
 
 
-def count_events(conn, ctx, where_sql="", params=()):
+def count_events(conn, ctx, where_sql="", params=(), latest_only=False):
     """Count override events in this organization, with an optional extra filter.
 
     ``where_sql`` is a fragment supplied by this codebase only (never by a
@@ -69,6 +83,8 @@ def count_events(conn, ctx, where_sql="", params=()):
     """
     org_id = require_org(ctx)
     sql = "SELECT COUNT(*) AS c FROM override_events WHERE organization_id = ?"
+    if latest_only:
+        sql += " AND " + _LATEST
     if where_sql:
         sql += " AND " + where_sql
     row = conn.execute(sql, (org_id,) + tuple(params)).fetchone()

@@ -139,5 +139,47 @@ conn.close()
 decide(last, True)
 check("E5 it is filed under the job the candidate applied to", hr.get("/overrides").json()[0]["job_id"] == "job_002")
 
+print("== F. one person, one observation")
+hr.delete("/overrides")
+conn = api.get_conn()
+conn.execute("DELETE FROM override_events")
+conn.execute("UPDATE candidate_core SET job_id = 'job_001'")
+conn.commit()
+conn.close()
+for r, advance, months in zip(sure, (False, False, True, True), (8, 8, 0, 0)):
+    set_gap(r["candidate_id"], months)
+    decide(r, advance)
+
+
+def figures():
+    page = hr.get("/job/job_001/audit-report/preview").json()
+    return (hr.post("/override-audit", json={}).json(), hr.get("/override-audit/summary").json()["group_rates"],
+            {k: v for k, v in hr.get("/identity-audit").json().items() if k != "total_replaced_decisions"},
+            page["bias_test"], page["summary"]["overrides_occurred"])
+
+
+once = figures()
+check("F1 the test runs", once[0]["p_value"] is not None and once[4] == 2, once[0])
+for _ in range(5):
+    decide(sure[0], False)
+check("F2 repeating a decision changes no figure", figures() == once, figures())
+check("F3 every decision is still kept", len(hr.get("/overrides").json()) == 9
+      and hr.get("/identity-audit").json()["total_replaced_decisions"] == 5)
+shown = next(c for c in hr.get("/job/job_001/audit-report/preview").json()["candidates"]
+             if c["candidate_id"] == sure[0]["candidate_id"])["overrides"]
+check("F4 the report marks the earlier ones", [o["replaced"] for o in shown] == [True] * 5 + [False], shown)
+decide(sure[0], True)
+now = hr.get("/identity-audit").json()
+check("F5 changing your mind counts the new decision only",
+      (now["total_agreements"], now["total_overrides"], now["total_decisions"]) == (3, 1, 4), now)
+conn = api.get_conn()
+conn.execute("INSERT INTO organizations (id, name) VALUES ('org_b', 'B')")
+conn.execute("INSERT INTO override_events (organization_id, candidate_id, job_id, ai_rank, ai_recommended, "
+             "recruiter_decision, proxy_group) VALUES ('org_b', ?, 'job_001', 1, 1, 0, 'x')", (sure[0]["candidate_id"],))
+conn.commit()
+conn.close()
+check("F6 another organization's decision on the same id replaces nothing",
+      hr.get("/identity-audit").json() == now)
+
 print("\n%d checks, %d failed" % (checks, failures))
 sys.exit(1 if failures else 0)

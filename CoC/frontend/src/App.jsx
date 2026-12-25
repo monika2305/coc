@@ -1700,7 +1700,7 @@ export default function App() {
     }
   };
 
-  // Matches close_call_ids() in api.py, which decides what is actually recorded.
+  // For display only. close_call_ids() in api.py decides what is recorded.
   const isCloseCall = (candidate) => {
     const ranked = rankingData?.results || [];
     if (ranked.length <= 8) return false;
@@ -1736,10 +1736,7 @@ export default function App() {
     const closeCall = decisionModalCandidate.close_call;
     const isOverride = !closeCall && recruiterChoice !== Boolean(decisionModalCandidate.ai_recommended);
     const needsReason = (recruiterChoice === true && (isMismatch || isOverride)) || (recruiterChoice === false && isOverride);
-    const finalReason = needsReason ? overrideReason : closeCall ? "" : "Agreed with system recommendation";
-    const hasGap = decisionModalCandidate.audit_attributes?.employment_gap_months > 0;
-    const proxyGroup = hasGap ? "has_gap" : "no_gap";
-    const isRevealed = revealedIds.has(decisionModalCandidate.candidate_id);
+    const finalReason = needsReason ? overrideReason : "";
 
     try {
       const res = await apiFetch(`${API_BASE}/override`, {
@@ -1747,12 +1744,8 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           candidate_id: decisionModalCandidate.candidate_id,
-          ai_rank: decisionModalCandidate.rank,
-          ai_recommended: Boolean(decisionModalCandidate.ai_recommended),
           recruiter_decision: Boolean(recruiterChoice),
-          proxy_group: proxyGroup,
           reason: finalReason,
-          revealed_at_decision: isRevealed,
         }),
       });
       if (res.ok) {

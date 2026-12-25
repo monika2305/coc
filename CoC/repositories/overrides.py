@@ -10,27 +10,26 @@ counts.
 The Fisher's exact analysis itself lives in ``engine.override_bias_test`` and is
 untouched; this module only decides which events are eligible to be counted.
 
-Note on ``job_id``: the insert deliberately does not set it, so the column
-default applies exactly as it did before tenancy. Setting it here would change
-which job an override belongs to, and therefore which job's audit it appears
-in, which is a behavioural change rather than a tenancy fix.
+Note on ``job_id``: a caller that leaves it out gets the column default, as
+before tenancy. ``POST /override`` always passes the job the candidate applied to.
 """
 from . import ledger
 from .base import require_org
 
 
 def insert_event(conn, ctx, *, candidate_id, ai_rank, ai_recommended, recruiter_decision,
-                 proxy_group, reason, revealed_at_decision, close_call=False):
+                 proxy_group, reason, revealed_at_decision, close_call=False,
+                 job_id="job_001"):
     """Record one recruiter decision for this organization."""
     org_id = require_org(ctx)
     cursor = conn.cursor()
     cursor.execute(
         """INSERT INTO override_events
            (organization_id, candidate_id, ai_rank, ai_recommended, recruiter_decision,
-            proxy_group, reason, revealed_at_decision, close_call)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            proxy_group, reason, revealed_at_decision, close_call, job_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (org_id, candidate_id, ai_rank, int(ai_recommended), int(recruiter_decision),
-         proxy_group, reason, int(revealed_at_decision or False), int(close_call)),
+         proxy_group, reason, int(revealed_at_decision or False), int(close_call), job_id),
     )
     return cursor.lastrowid
 

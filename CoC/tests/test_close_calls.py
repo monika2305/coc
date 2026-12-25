@@ -1,4 +1,4 @@
-"""Decisions on scores near the cut-off are recorded but never counted as overrides.
+"""What an override record says comes from the server, and close calls are never overrides.
 
     python tests/test_close_calls.py
 """
@@ -52,31 +52,39 @@ check("A4 exactly 2 points away counts as close, 3 does not",
       api.close_call_ids(edge) == {"6", "7", "8", "9"}, api.close_call_ids(edge))
 
 
-def decide(r, advance, group, reason="A reason"):
-    return hr.post("/override", json={
-        "candidate_id": r["candidate_id"], "ai_rank": r["rank"], "ai_recommended": r["ai_recommended"],
-        "recruiter_decision": advance, "proxy_group": group, "reason": reason}).json()
+def decide(r, advance, reason="A reason", **extra):
+    return hr.post("/override", json={"candidate_id": r["candidate_id"], "recruiter_decision": advance,
+                                      "reason": reason, **extra}).json()
+
+
+def set_gap(candidate_id, months):
+    conn = api.get_conn()
+    conn.execute("UPDATE candidate_audit SET employment_gap_months = ? WHERE candidate_id = ?", (months, candidate_id))
+    conn.commit()
+    conn.close()
 
 
 print("== B. recording")
 near = [r for r in ranked if r["candidate_id"] in close]
 sure = [r for r in ranked if r["candidate_id"] not in close and r["ai_recommended"]]
 for r, advance, group in zip(sure, (False, False, True, True), ("has_gap", "has_gap", "no_gap", "no_gap")):
-    res = decide(r, advance, group)
+    set_gap(r["candidate_id"], 8 if group == "has_gap" else 0)
+    res = decide(r, advance)
     check("B1 a clear score is judged as before", res["is_override"] is not advance and res["close_call"] is False, res)
 baseline = hr.post("/override-audit", json={}).json(), hr.get("/override-audit/summary").json(), hr.get("/identity-audit").json()
 eighth = next(r for r in near if r["rank"] == 8)
 ninth = next(r for r in near if r["rank"] == 9)
-results = [decide(eighth, False, "has_gap", ""), decide(ninth, False, "no_gap", "")]
+results = [decide(eighth, False, ""), decide(ninth, False, "")]
 check("B2 rejecting 8th and 9th is recorded the same way",
       all(r["close_call"] and not r["is_override"] and r["reason"] == api.NO_RECOMMENDATION for r in results), results)
-check("B3 a stated reason is kept", decide(near[0], True, "has_gap", "Strong portfolio")["reason"] == "Strong portfolio")
+check("B3 a stated reason is kept", decide(near[0], True, "Strong portfolio")["reason"] == "Strong portfolio")
 line = hr.get("/candidate/%s/timeline" % eighth["candidate_id"]).text
 check("B4 the timeline says so", "Too close to call" in line and "Override:" not in line and "Concurred" not in line)
 check("B5 the browser cannot relabel a clear case",
-      hr.post("/override", json={"candidate_id": sure[0]["candidate_id"], "ai_rank": 1, "ai_recommended": True,
-                                 "recruiter_decision": False, "close_call": True, "reason": "x"}).json()["close_call"] is False)
-check("B6 an unknown candidate is not a close call", api.is_close_call("C999") is False)
+      decide(sure[0], False, close_call=True)["close_call"] is False)
+check("B6 an unknown candidate cannot be decided on",
+      hr.post("/override", json={"candidate_id": "C999", "recruiter_decision": True}).status_code == 404
+      and len(hr.get("/overrides").json()) == 8)
 
 print("== C. the auditor")
 conn = api.get_conn()
@@ -105,6 +113,31 @@ api.init_db()
 api.init_db()
 check("D1 upgraded in place, earlier decisions still counted",
       len(hr.get("/overrides").json()) == 7 and hr.get("/identity-audit").json()["total_close_calls"] == 0)
+
+print("== E. the browser cannot write the facts")
+first, last = ranked[0], ranked[-1]
+set_gap(first["candidate_id"], 8)
+decide(first, False, "", ai_rank=20, ai_recommended=False, proxy_group="no_gap",
+       revealed_at_decision=True, job_id="job_002")
+saved = hr.get("/overrides").json()[0]
+check("E1 false values are ignored", (saved["ai_rank"], saved["ai_recommended"], saved["proxy_group"],
+      saved["revealed_at_decision"], saved["job_id"]) == (1, 1, "has_gap", 0, "job_001"), saved)
+check("E2 an override with no reason says so", saved["reason"] == "No reason given", saved)
+conn = api.get_conn()
+conn.execute("UPDATE candidate_audit SET identity_revealed = 1 WHERE candidate_id = ?", (last["candidate_id"],))
+conn.commit()
+conn.close()
+decide(last, False, "Checked the mismatch", revealed_at_decision=False)
+saved = hr.get("/overrides").json()[0]
+check("E3 a real reveal is recorded even if the browser denies it", saved["revealed_at_decision"] == 1, saved)
+check("E4 a reason given while agreeing is kept", saved["reason"] == "Checked the mismatch"
+      and "Checked the mismatch" in hr.get("/candidate/%s/timeline" % last["candidate_id"]).text, saved)
+conn = api.get_conn()
+conn.execute("UPDATE candidate_core SET job_id = 'job_002' WHERE id = ?", (last["candidate_id"],))
+conn.commit()
+conn.close()
+decide(last, True)
+check("E5 it is filed under the job the candidate applied to", hr.get("/overrides").json()[0]["job_id"] == "job_002")
 
 print("\n%d checks, %d failed" % (checks, failures))
 sys.exit(1 if failures else 0)

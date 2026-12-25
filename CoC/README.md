@@ -13,7 +13,7 @@
 
 ## 1. Product Story & Key Features
 
-Glass Box is engineered from first principles as an auditable, blind screening decision layer with **zero external or paid APIs**.
+Glass Box is engineered from first principles as an auditable, blind screening decision layer. Scoring and ranking never call an outside service. Gemini is optional: it reads job descriptions, helps screen recruiter feedback and summarises it, and GlassBox still runs without a key.
 
 ```
 JOB DESCRIPTION
@@ -56,6 +56,7 @@ RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
 5. **Override Auditor & Decision Divergence**:
    - Evaluates recruiter overrides against system recommendations across proxy groups using **Fisher's exact test** ($p < 0.05$ flags statistical disparity).
    - Tracks **Decision Divergence** (whether recruiter decisions change after identity exposure).
+   - Going against a recommendation needs a reason in the recruiter's own words. The server refuses without one.
 
 6. **Named Actors**:
    - Every audit event records who acted: a named HR user, the candidate, or the system.
@@ -77,7 +78,10 @@ RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
 11. **Hidden Text Is Never Credited** (`resume_files.py`):
     - Resumes (PDF or Word) are read the way a person sees them. White, transparent, tiny, covered or off-page text is kept apart, earns nothing, and the recruiter and the applicant are both told how many words were hidden. It is a reason to look, not an accusation: templates can contain it.
     - Limit: text hidden under a photograph, or white text over a dark picture that a scan covers, may not be caught.
-12. **No Invented Data**:
+12. **Applicants Keep Control** (`repositories/erasure.py`):
+    - Before applying, they are told what software does and what a person does. From their private link they can replace a wrong resume, ask for a human review, or erase everything held about them.
+    - Erasing also removes the text from the database file. What stays, under the application number only: a recruiter's decision with its reason, and the ledger's step names and hashes. The erasure is a ledger entry, so history deleted any other way still shows.
+13. **No Invented Data**:
     - When a resume does not state skills or work dates, none are credited and the file is flagged for a person. Uploaded verification documents are never marked verified until someone says they read them.
 
 ---
@@ -110,38 +114,20 @@ npm run dev
 
 ---
 
-## 3. The Signature 2-Minute Demo (For Judges)
+## 3. The Two-Minute Demo
 
-1. **Step 1: Open Landing Page** (`http://localhost:5173`)
-   - Show the Glass Box landing page: *"See through the hiring decision."*
-   - Click **Load Demo** as an admin. It loads 32 invented candidates: 20 for the Senior Backend Engineer job and 12 for the Machine Learning Engineer job. Everyone starts blind.
-2. **Step 2: Blind Screening Dashboard**
-   - Point out the active status: **`🔒 BLIND SCREENING ACTIVE`**.
-   - Show candidates listed blindly as **`Candidate #01`**, **`Candidate #02`**, etc. (Names, contact info, and photos are masked).
-   - Highlight that ranking is based **strictly on job-relevant skills & experience**.
-3. **Step 3: Decision Inspector**
-   - Click **`[ Inspect ]`** on **Candidate #02** (Rank #3, 91% Match).
-   - Read **Where this comes from**: each line of evidence names its source (written for the demo, picked out by keyword rules, uploaded, or Gemini), and the window names what matched it to the skills.
-   - Show the exact breakdown: Skills Match (88%), Experience (100%), and extracted resume evidence snippets.
-4. **Step 4: Decision X-Ray**
-   - Inside the inspector, click **`[ Open Decision X-Ray ]`**.
-   - Show the **Controlled Perturbation Matrix**: perturbing Employment Gap (`18m` $\rightarrow$ `0m`) and College Tier (`Tier 3` $\rightarrow$ `Tier 1`) results in $\Delta \text{score} = 0$ and $\Delta \text{rank} = 0$.
-   - Highlight the **`PROXY-STABLE`** verdict banner.
-5. **Step 5: Controlled Identity Reveal**
-   - Click **`[ Reveal Identity ]`** $\rightarrow$ Candidate #02 is revealed as **Marcus Vance** (`marcus.vance@example.com`, Detroit, MI).
-6. **Step 6: Recruiter Decision & Override Logging**
-   - Click **`[ Reject Candidate ]`** $\rightarrow$ the system alerts: *"You are overriding the system recommendation."*
-   - Select reason *"Resume or interview discrepancy"* and click **`Confirm Decision`**.
-7. **Step 7: Override Auditor & Decision Divergence**
-   - Switch to the **`Override Auditor`** tab $\rightarrow$ click **`[ Run Audit Test ]`**.
-   - Inspect the **$2 \times 2$ Contingency Table**, override-away rates, and **Fisher's exact test $p$-value** ($p = 0.000583$).
-   - Show the **Identity Reveal Audit** tracking post-reveal decision changes.
-8. **Step 8: Accountability**
-   - Type a name in the header first, so your actions carry it. Open the **`Accountability`** tab.
-   - Show the ledger verdict, who did what, and the impact ratios. Copy the latest hash.
-   - Open **`Decide first`** and judge a few applicants before seeing their scores. The choices appear in the ledger.
-   - Optional: edit a row of `candidate_timeline` with any SQLite tool, press **`Check again`**, and the changed event is named.
-   - Conclude with the core workflow: **HIDE → RANK → EXPLAIN → CHALLENGE → REVEAL → AUDIT**.
+1. **Landing page**: scroll from "Rejected" to the reason. Let someone else play "You decide" before you explain it.
+2. **HR workspace**: choose **Recruiter** and press **Start the tour** at the bottom. It walks through the rest, and each step is ticked by doing it:
+   - judge an applicant before seeing the score
+   - open the top applicant, read the lines behind the score, then reveal who they are
+   - reject them anyway, and write down why
+   - find that decision in the audit log
+3. **Catch a trick**: open a job's application link, choose **Try one with hidden keywords**, and send it. GlassBox reports the hidden words and gives no credit for them.
+4. **Finish on Accountability**: the log check, the impact ratios, and an honest list of what hiring rules ask for and what GlassBox does not cover.
+
+Optional: edit a row of `candidate_timeline` with any SQLite tool, press **Check again**, and the changed event is named.
+
+To start fresh, sign in as **Admin** and press **Load Demo**. It loads 32 invented applicants: 20 for the backend job and 12 for the machine learning job.
 
 ---
 

@@ -1,5 +1,6 @@
 import LandingPage from './components/LandingPage';
 import DecideFirst from './components/DecideFirst';
+import Modal from './components/Modal';
 import GuidedTour from './components/GuidedTour';
 import GovernancePanel from './components/GovernancePanel';
 import HowYouAreJudged from './components/HowYouAreJudged';
@@ -1956,9 +1957,9 @@ export default function App() {
               <div className="w-12 h-12 rounded-full bg-good-tint border border-good-line flex items-center justify-center mx-auto text-good">
                 <Check className="w-6 h-6" />
               </div>
-              <h3 className="text-xl font-semibold text-ink">Application Submitted Successfully</h3>
+              <h3 className="text-xl font-semibold text-ink">Application sent</h3>
               <p className="text-xs text-mute max-w-md mx-auto leading-relaxed">
-                Thank you for applying for <strong>{candidateJob?.title}</strong>. Your resume and assessment evidence have been securely compiled and queued for blind recruiter screening.
+                Thank you for applying for <strong>{candidateJob?.title}</strong>. A recruiter will read your resume and answers without seeing who you are.
               </p>
               {applicationToken() && <PrivateLink token={applicationToken()} />}
               {currentCandidateId && <CandidateExplanation candidateId={currentCandidateId} />}
@@ -2902,7 +2903,7 @@ export default function App() {
                     <div className="flex flex-wrap items-center gap-3">
                                             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-good-tint border border-good-line text-good tabular-nums text-xs font-semibold">
                         <Lock className="w-3.5 h-3.5 text-good" />
-                        <span>Blind Screening &mdash; Identities Protected in Secure Vault</span>
+                        <span>Blind screening: names and contact details are hidden</span>
                       </div>
                       <button
                         onClick={() => setShowBlindScreeningExplanation(!showBlindScreeningExplanation)}
@@ -2935,7 +2936,7 @@ export default function App() {
                     <div className="p-5 bg-well border border-line rounded-xl text-xs flex flex-col md:flex-row items-stretch gap-6 relative transition-all duration-300">
                       {/* Before: Raw Resume */}
                       <div className="flex-1 p-4 bg-panel border border-line rounded-xl flex flex-col gap-2 relative">
-                        <span className="text-xs font-bold text-bad uppercase tracking-wider block mb-1">Before: Raw Candidate Resume (PII Exposed)</span>
+                        <span className="text-xs font-bold text-bad uppercase tracking-wider block mb-1">Before: the resume as sent</span>
                         <div className="space-y-1.5 tabular-nums text-xs text-mute">
                           <div><span className="text-ink font-semibold">Name:</span> <span className="line-through text-bad bg-bad-tint px-1 rounded">Alex Rivera</span></div>
                           <div><span className="text-ink font-semibold">Email:</span> <span className="line-through text-bad bg-bad-tint px-1 rounded">alex.rivera@example.com</span></div>
@@ -2961,7 +2962,7 @@ export default function App() {
                       {/* After: Secure Masked Profile */}
                       <div className="flex-1 p-4 bg-panel border border-line rounded-xl flex flex-col gap-2 relative">
                         <div className="flex items-center justify-between gap-2 mb-1">
-                          <span className="text-xs font-bold text-good uppercase tracking-wider">After: Secure Vault Profile</span>
+                          <span className="text-xs font-bold text-good uppercase tracking-wider">After: what the recruiter sees</span>
                           <span className="text-xs uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-good-tint text-good border border-good-line">IDENTITY MASKED</span>
                         </div>
                         <div className="space-y-1.5 tabular-nums text-xs text-ink">
@@ -4521,7 +4522,7 @@ export default function App() {
       {/* ✏️ EDIT ROLE / DESCRIPTION MODAL                                          */}
       {/* ========================================================================= */}
       {editingJob && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <Modal label="Edit role" onClose={() => setEditingJob(null)}>
           <div className="bg-panel border border-line rounded-2xl max-w-3xl w-full p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <div className="flex items-center gap-2">
@@ -4686,14 +4687,14 @@ export default function App() {
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* ========================================================================= */}
       {/* CLOSE-MATCH EVIDENCE DIFF                                                */}
       {/* ========================================================================= */}
       {comparePair && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <Modal label="Compare two candidates" onClose={closeCompare}>
           <div className="bg-panel border border-line rounded-2xl max-w-5xl w-full p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between border-b border-line pb-3">
               <div className="flex items-center gap-3">
@@ -4913,14 +4914,14 @@ export default function App() {
               </>
             )}
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* ========================================================================= */}
       {/* 🔍 DECISION INSPECTOR MODAL WITH REAL RE-ANALYZE WITH AI                 */}
       {/* ========================================================================= */}
       {inspectCandidate && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <Modal label="Decision inspector" onClose={() => setInspectCandidate(null)}>
           <div className="bg-panel border border-line rounded-2xl max-w-4xl w-full p-6 shadow-2xl flex flex-col gap-5 max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between border-b border-line pb-4">
               <div className="flex items-center gap-3">
@@ -5037,7 +5038,7 @@ export default function App() {
                     className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-panel hover:bg-hover text-accent border border-accent inline-flex items-center gap-1.5 transition"
                   >
                     <Unlock className="w-3.5 h-3.5" />
-                    <span>{revealingCandidateId === inspectCandidate.candidate_id ? "Unmasking..." : "Reveal Identity"}</span>
+                    <span>{revealingCandidateId === inspectCandidate.candidate_id ? "Revealing" : "Reveal Identity"}</span>
                   </button>)
                 )}
               </div>
@@ -5264,7 +5265,7 @@ export default function App() {
                             {match.reason && (
                               <div className="mb-2 text-xs text-mute">
                                 <span className="font-semibold text-soft">Interpretation: </span>
-                                <span>{listedOnly ? `The resume lists ${match.requirement} without an example of using it.` : match.reason}</span>
+                                <span>{listedOnly ? `The resume lists ${match.requirement} without an example of using it.` : match.reason.replace("Candidate evidence demonstrates verified competency in", "The line above supports")}</span>
                               </div>
                             )}
 
@@ -5896,14 +5897,14 @@ export default function App() {
               </div>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* ========================================================================= */}
       {/* ✍️ RECRUITER DECISION MODAL                                               */}
       {/* ========================================================================= */}
       {decisionModalCandidate && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <Modal label="Record your decision" onClose={() => setDecisionModalCandidate(null)}>
           <div className="bg-panel border border-line rounded-2xl max-w-lg w-full p-6 shadow-2xl flex flex-col gap-4">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <h3 className="text-base font-semibold text-ink flex items-center gap-2">
@@ -6016,14 +6017,14 @@ export default function App() {
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* ========================================================================= */}
       {/* 🛡️ REQUEST PROFESSIONAL VERIFICATION MODAL                                */}
       {/* ========================================================================= */}
       {requestingVerificationCandidate && isVerificationRequestModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <Modal label="Request verification" onClose={() => setIsVerificationRequestModalOpen(false)}>
           <div className="bg-panel border border-line rounded-2xl max-w-lg w-full p-6 shadow-2xl flex flex-col gap-4">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <h3 className="text-base font-semibold text-ink flex items-center gap-2">
@@ -6077,14 +6078,14 @@ export default function App() {
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* ========================================================================= */}
       {/* 📱 CANDIDATE CONSENT & MOCK LINKEDIN OAUTH SCREEN (MOBILE WORKSPACE MOCK) */}
       {/* ========================================================================= */}
       {activeVerificationRequest && isCandidateConsentModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <Modal label="Candidate verification" onClose={closeVerificationScreen}>
           <div className="bg-panel border border-line rounded-2xl max-w-xl w-full p-6 shadow-2xl flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <div className="flex items-center gap-2">
@@ -6246,7 +6247,7 @@ export default function App() {
 
                       <div className="border border-dashed border-line hover:bg-hover rounded-xl p-4 text-center flex flex-col items-center justify-center gap-1.5 transition">
                         <FileText className="w-6 h-6 text-mute" />
-                        <span className="text-xs font-medium text-ink">Upload supporting verification certificate (PDF)</span>
+                        <span className="text-xs font-medium text-ink">Supporting certificate (demo: adds a sample file)</span>
                         <div className="flex items-center gap-2 pt-1">
                           <button
                             disabled={uploadingDoc}
@@ -6263,7 +6264,7 @@ export default function App() {
                             }}
                             className="px-3 py-1 rounded bg-panel hover:bg-hover text-ink border border-line text-xs font-medium transition"
                           >
-                            {uploadingDoc ? "Uploading..." : "Mock Upload PDF Certificate"}
+                            {uploadingDoc ? "Uploading..." : "Add a sample certificate"}
                           </button>
                         </div>
                       </div>
@@ -6297,7 +6298,7 @@ export default function App() {
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

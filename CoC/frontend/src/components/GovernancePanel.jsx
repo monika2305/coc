@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { API_BASE, apiFetch } from '../api';
+import HiringRules from './HiringRules';
 
 const card = "bg-panel border border-line rounded-xl p-5 space-y-4";
 const title = "text-base font-semibold text-ink";
@@ -216,6 +217,8 @@ export default function GovernancePanel({ jobId, notify, can }) {
           <p className="text-xs text-mute">{impact.disclaimer}</p>
         </section>
       )}
+
+      <HiringRules />
     </div>
   );
 }

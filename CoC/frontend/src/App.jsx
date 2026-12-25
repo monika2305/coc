@@ -131,8 +131,20 @@ Requirements & Qualifications:
 const percent = (value) => (value == null ? "Not available" : `${Math.round(value * 100)}%`);
 // The matcher writes "Proficiency in X" when a skill is listed with nothing behind it.
 // That is not resume text, so it is never quoted as if it were.
-const LISTED_ONLY = /(^|: )Proficiency in [^.]*\.?$/;
+const LISTED_ONLY = /(^|: )Proficiency in [^.]*\.?$|^Candidate profile confirms verified competency in |^Direct skill confirmed: |^Skill: |^Proficient in |^General engineering background$/;
 const quotable = (text) => (text && !LISTED_ONLY.test(text.trim()) ? text : "");
+
+const SOURCES = {
+  demo: "Written by hand for this demo",
+  rules: "Picked from the resume by keyword rules",
+  uploaded: "Supplied in an uploaded data file",
+  resume: "Quoted from the resume",
+};
+const sourceOf = (line, sources) => {
+  const code = sources?.lines[line.trim()] || sources?.resume_text;
+  if (!code) return "Source not recorded";
+  return code.startsWith("gemini:") ? `Extracted by Gemini (${code.slice(7)})` : SOURCES[code] || "Source not recorded";
+};
 
 export default function App() {
   // Navigation & Route State
@@ -229,7 +241,8 @@ export default function App() {
   const [xrayLoading, setXrayLoading] = useState(false);
   const [candidateTimeline, setCandidateTimeline] = useState([]);
 
-  // AI Re-Analysis State
+  const [evidenceSources, setEvidenceSources] = useState(null);
+  // Resume Re-Read State
   const [reanalyzing, setReanalyzing] = useState(false);
   const [reanalysisResult, setReanalysisResult] = useState(null);
   const [reanalysisError, setReanalysisError] = useState(null);
@@ -1601,6 +1614,7 @@ export default function App() {
     setXrayActive(false);
     setXrayData(null);
     setCandidateEvidenceData(null);
+    setEvidenceSources(null);
     setReanalysisResult(null);
     setReanalysisError(null);
 
@@ -1610,6 +1624,7 @@ export default function App() {
         const data = await res.json();
         setCandidateEvidenceData(data);
       }
+      await fetchEvidenceSources(cand.candidate_id);
     } catch (e) {
       console.error(e);
     }
@@ -1625,7 +1640,12 @@ export default function App() {
     }
   };
 
-  // RE-ANALYZE WITH AI HANDLER
+  const fetchEvidenceSources = async (candidateId) => {
+    const res = await apiFetch(`${API_BASE}/candidate/${candidateId}/evidence-sources`);
+    setEvidenceSources(res.ok ? await res.json() : null);
+  };
+
+  // RE-READ RESUME HANDLER
   const handleReanalyzeCandidateWithAI = async (candidateId) => {
     setReanalyzing(true);
     setReanalysisError(null);
@@ -1636,7 +1656,7 @@ export default function App() {
         method: "POST",
       });
       if (!res.ok) {
-        throw new Error(await refusal(res, "AI re-analysis service returned an error"));
+        throw new Error(await refusal(res, "The resume could not be read again"));
       }
       const data = await res.json();
       setReanalysisResult(data);
@@ -1657,6 +1677,7 @@ export default function App() {
         const evData = await evRes.json();
         setCandidateEvidenceData(evData);
       }
+      await fetchEvidenceSources(candidateId);
 
       // Refresh timeline
       const timeRes = await apiFetch(`${API_BASE}/candidate/${candidateId}/timeline`);
@@ -1670,8 +1691,8 @@ export default function App() {
 
       showNotification(data.message, data.has_changes ? "success" : "info");
     } catch (err) {
-      setReanalysisError("AI re-analysis failed. Existing analysis has been preserved.");
-      showNotification("AI re-analysis failed. Existing analysis has been preserved.", "error");
+      setReanalysisError("The resume could not be read again. Nothing was changed.");
+      showNotification("The resume could not be read again. Nothing was changed.", "error");
     } finally {
       setReanalyzing(false);
     }
@@ -4883,7 +4904,7 @@ export default function App() {
                     </p>
                   )}
                   <p className="text-xs text-mute mt-0.5">
-                    AI extracts unstructured evidence &bull; GlassBox decides deterministically &bull; X-Ray challenges proxies
+                    Evidence, the fixed formula behind the score, and tests that challenge it
                   </p>
                 </div>
               </div>
@@ -4904,7 +4925,7 @@ export default function App() {
                     : "bg-panel text-soft hover:bg-hover border border-line"
                 }`}
               >
-                1. AI Evidence
+                1. Evidence
               </button>
               <button
                 onClick={() => setInspectorActiveTab("decision-logic")}
@@ -4977,25 +4998,25 @@ export default function App() {
                 {/* Compact Architecture Header */}
                 <div className="bg-well p-5 rounded-2xl border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs uppercase tracking-wider text-accent font-bold">
-                        AI EVIDENCE MATCHING ARCHITECTURE
-                      </span>
-                    </div>
-                    <div className="text-sm font-bold text-ink mt-1 flex flex-wrap items-center gap-2">
-                      <span className="px-2 py-0.5 rounded bg-panel border border-line text-accent">
-                        Gemini 3.6 Flash
-                      </span>
-                      <span className="text-xs text-mute font-normal font-sans">Evidence extraction</span>
-                      <span className="text-accent font-bold">+</span>
-                      <span className="px-2 py-0.5 rounded bg-panel border border-line text-accent">
-                        SentenceTransformer
-                      </span>
-                      <span className="text-xs text-mute font-normal font-sans">Semantic verification</span>
-                    </div>
-                    <p className="text-xs text-mute mt-1.5 font-medium">
-                      LLM extracts factual evidence. Semantic matching verifies relevance. GlassBox deterministically scores the candidate.
-                    </p>
+                    <span className="text-xs uppercase tracking-wider text-accent font-bold">Where this comes from</span>
+                    {evidenceSources ? (
+                      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+                        <dt className="text-mute">Evidence</dt>
+                        <dd className="text-ink">
+                          {[...new Set((candidateEvidenceData?.ai_evidence?.semantic_matches || [])
+                            .filter((m) => m.state !== "MISSING" && quotable(m.candidate_evidence))
+                            .map((m) => sourceOf(m.candidate_evidence, evidenceSources)))].join("; ") || "None quoted"}
+                        </dd>
+                        <dt className="text-mute">Matched to skills by</dt>
+                        <dd className="text-ink">
+                          {evidenceSources.matcher.measures_meaning
+                            ? `${evidenceSources.matcher.name}, a small language model on this server that compares meaning`
+                            : "Basic word matching. A skill the resume lists counts as 90%, so these figures don\u2019t compare meaning"}
+                        </dd>
+                        <dt className="text-mute">Score</dt>
+                        <dd className="text-ink">Fixed formula, using the matches below</dd>
+                      </dl>
+                    ) : <p className="mt-2 text-sm text-mute">Source not loaded.</p>}
                   </div>
 
                   <div className="flex items-center gap-3 shrink-0">
@@ -5006,7 +5027,7 @@ export default function App() {
                       title="Re-evaluate resume against current JD requirements"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${reanalyzing ? 'animate-spin' : ''}`} />
-                      <span>{reanalyzing ? "Re-analyzing with AI…" : "Re-analyze with AI"}</span>
+                      <span>{reanalyzing ? "Reading resume…" : "Read resume again"}</span>
                     </button>)}
                   </div>
                 </div>
@@ -5023,7 +5044,7 @@ export default function App() {
                         <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                           <div className="flex items-center gap-2">
                             <CheckCircle2 className="w-4 h-4 text-good" />
-                            <span className="text-xs font-bold uppercase tracking-wider">AI Re-Analysis Complete</span>
+                            <span className="text-xs font-bold uppercase tracking-wider">Resume read again</span>
                           </div>
                           <span className="text-xs tabular-nums font-semibold">
                             {reanalysisResult.has_score_change ? (
@@ -5053,7 +5074,7 @@ export default function App() {
                           <CheckCircle2 className="w-4 h-4 text-good" />
                           <div>
                             <span className="text-xs font-bold uppercase tracking-wider text-ink">
-                              AI Re-Analysis Complete &bull; No material change detected.
+                              Resume read again &bull; Nothing changed
                             </span>
                             <p className="text-xs text-mute mt-0.5">
                               JD requirements and candidate profile evidence remain identical.
@@ -5095,7 +5116,7 @@ export default function App() {
                       Semantic Requirement Evidence &amp; Verification
                     </div>
                     <span className="text-xs text-mute tabular-nums">
-                      AI interprets evidence &bull; GlassBox calculates final score
+                      A fixed formula calculates the final score
                     </span>
                   </div>
 
@@ -5117,7 +5138,10 @@ export default function App() {
                         }
                       }
 
-                      if (LISTED_ONLY.test(evidenceText.trim())) evidenceText = "Listed as a skill. No supporting text was found in the resume.";
+                      const listedOnly = LISTED_ONLY.test(evidenceText.trim());
+                      if (listedOnly) evidenceText = "Listed as a skill. No supporting text was found in the resume.";
+
+                      const quoted = state !== "MISSING" && !listedOnly && evidenceText === match.candidate_evidence;
 
                       return (
                         <div key={idx} className="p-4 rounded-2xl bg-panel border border-line flex flex-col justify-between gap-3 hover:border-line-strong transition">
@@ -5137,7 +5161,7 @@ export default function App() {
                               </div>
 
                               <div className="flex items-center gap-2 tabular-nums">
-                                <span className="text-xs text-mute">Semantic Similarity:</span>
+                                <span className="text-xs text-mute">{evidenceSources?.matcher.measures_meaning === false ? "Word match:" : "Semantic similarity:"}</span>
                                 <span className="text-sm font-extrabold text-accent">{matchPct == null ? "Not measured" : `${matchPct}%`}</span>
                               </div>
                             </div>
@@ -5180,7 +5204,7 @@ export default function App() {
                                 </p>
                               ) : (
                                 <p className="text-xs sm:text-sm text-ink bg-well p-3 rounded-lg border-l-3 border-accent italic leading-relaxed">
-                                  &ldquo;{evidenceText}&rdquo;
+                                  {quoted ? <>&ldquo;{evidenceText}&rdquo;</> : evidenceText}
                                 </p>
                               )}
                             </div>
@@ -5189,7 +5213,7 @@ export default function App() {
                             {match.reason && (
                               <div className="mb-2 text-xs text-mute">
                                 <span className="font-semibold text-soft">Interpretation: </span>
-                                <span>{match.reason}</span>
+                                <span>{listedOnly ? `The resume lists ${match.requirement} without an example of using it.` : match.reason}</span>
                               </div>
                             )}
 
@@ -5209,7 +5233,7 @@ export default function App() {
                           {/* Footer Actions: Source Tag + Feedback Connection */}
                           <div className="pt-2 border-t border-line flex flex-wrap items-center justify-between gap-2 text-xs">
                             <span className="text-xs tabular-nums text-mute">
-                              Source: AI-extracted resume evidence
+                              {quoted ? `Source: ${sourceOf(evidenceText, evidenceSources)}` : "No line of evidence to source"}
                             </span>
 
                             {session.can("hire") && (<button

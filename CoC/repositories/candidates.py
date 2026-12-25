@@ -135,29 +135,22 @@ def unreveal_all_identities(conn, ctx) -> int:
 
 
 def update_extracted_profile(conn, ctx, candidate_id, *, skills, years_experience,
-                             evidence_snippets, raw_resume_text=None) -> int:
+                             evidence_snippets, evidence_sources="{}") -> int:
     """Replace the parsed merit fields for a candidate in this organization.
 
     Used by re-analysis and by AI resume analysis. The values are produced by
     the existing extraction pipeline and passed straight through -- no scoring,
-    weighting or ranking decision is made here.
+    weighting or ranking decision is made here. Replacing the evidence without
+    saying where it came from leaves its source unrecorded.
     """
     org_id = require_org(ctx)
     cursor = conn.cursor()
-    if raw_resume_text is None:
-        cursor.execute(
-            """UPDATE candidate_core
-               SET skills = ?, years_experience = ?, evidence_snippets = ?
-               WHERE organization_id = ? AND id = ?""",
-            (skills, years_experience, evidence_snippets, org_id, candidate_id),
-        )
-    else:
-        cursor.execute(
-            """UPDATE candidate_core
-               SET skills = ?, years_experience = ?, evidence_snippets = ?, raw_resume_text = ?
-               WHERE organization_id = ? AND id = ?""",
-            (skills, years_experience, evidence_snippets, raw_resume_text, org_id, candidate_id),
-        )
+    cursor.execute(
+        """UPDATE candidate_core
+           SET skills = ?, years_experience = ?, evidence_snippets = ?, evidence_sources = ?
+           WHERE organization_id = ? AND id = ?""",
+        (skills, years_experience, evidence_snippets, evidence_sources, org_id, candidate_id),
+    )
     return cursor.rowcount
 
 
@@ -224,7 +217,7 @@ UNSET = object()
 def create_candidate(conn, ctx, candidate_id, *, skills, years_experience, evidence_snippets,
                      assessment_score, assessment_skill_evidence, raw_resume_text=UNSET,
                      parsing_integrity_status=UNSET, parsing_integrity_reasons=UNSET,
-                     job_id=UNSET, replace=False):
+                     job_id=UNSET, evidence_sources=UNSET, replace=False):
     """Insert a candidate's merit row for this organization.
 
     ``replace=True`` maps to INSERT OR REPLACE, which the JSON bulk path uses so
@@ -238,7 +231,7 @@ def create_candidate(conn, ctx, candidate_id, *, skills, years_experience, evide
     for name, value in (("raw_resume_text", raw_resume_text),
                         ("parsing_integrity_status", parsing_integrity_status),
                         ("parsing_integrity_reasons", parsing_integrity_reasons),
-                        ("job_id", job_id)):
+                        ("job_id", job_id), ("evidence_sources", evidence_sources)):
         if value is not UNSET:
             cols.append(name)
             vals.append(value)

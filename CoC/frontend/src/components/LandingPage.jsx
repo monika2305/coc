@@ -34,7 +34,7 @@ export default function LandingPage({ onNavigate }) {
             <div className="max-w-6xl mx-auto">
               <h2 className="heading max-w-[18ch]">AI interprets. Rules decide. Humans remain accountable.</h2>
               <p className="mt-6 max-w-[52ch] text-lg leading-relaxed text-[#CDD2D0]">
-                Gemini reads resumes for evidence. It never sets a score, a ranking or a hiring decision.
+                Gemini reads job descriptions and suggests the skills to look for. It never sets a score, a ranking or a hiring decision.
               </p>
             </div>
           </div>

@@ -118,6 +118,7 @@ npm run dev
    - Highlight that ranking is based **strictly on job-relevant skills & experience**.
 3. **Step 3: Decision Inspector**
    - Click **`[ Inspect ]`** on **Candidate #02** (Rank #3, 91% Match).
+   - Read **Where this comes from**: each line of evidence names its source (written for the demo, picked out by keyword rules, uploaded, or Gemini), and the window names what matched it to the skills.
    - Show the exact breakdown: Skills Match (88%), Experience (100%), and extracted resume evidence snippets.
 4. **Step 4: Decision X-Ray**
    - Inside the inspector, click **`[ Open Decision X-Ray ]`**.

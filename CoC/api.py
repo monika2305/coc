@@ -76,6 +76,7 @@ from ai.schemas import SkillIntelligenceRequest, FeedbackSubmissionRequest
 # Authentication does not exist yet, so handlers act for the single default
 # organization and say so by calling default_org_context(); those call sites are
 # exactly the ones that will take a real authenticated organization later.
+import evidence_sources
 import repositories
 from repositories import OrgContext, TenantScopeError, default_org_context
 
@@ -582,6 +583,7 @@ def init_db():
     for col_def in [
         ("candidate_core", "job_id TEXT DEFAULT 'job_001'"),
         ("candidate_core", "evidence_snippets TEXT DEFAULT '[]'"),
+        ("candidate_core", "evidence_sources TEXT DEFAULT '{}'"),
         ("candidate_core", "assessment_score REAL DEFAULT 0.85"),
         ("candidate_core", "assessment_skill_evidence TEXT DEFAULT '{}'"),
         ("candidate_core", "raw_resume_text TEXT DEFAULT ''"),
@@ -1614,14 +1616,15 @@ def _seed_candidate(conn, ctx, c, job_id):
     cursor.execute(
         """INSERT INTO candidate_core
            (organization_id, id, job_id, skills, years_experience, evidence_snippets, assessment_score,
-            assessment_skill_evidence, raw_resume_text)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            assessment_skill_evidence, raw_resume_text, evidence_sources)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (ctx.organization_id, c["id"], job_id, json.dumps(c["skills"]), c["years_experience"], json.dumps(c.get("evidence_snippets", [])),
          float(c["assessment_score"]), json.dumps(c.get("assessment_skill_evidence", {})),
          # Demo resume text, where the dataset supplies it. Skills, experience
          # and assessment scores still come from the dataset, so merit values
          # and rankings are unchanged by this column.
-         c.get("resume_text", ""))
+         c.get("resume_text", ""),
+         evidence_sources.record(c.get("evidence_snippets", []), evidence_sources.DEMO, evidence_sources.DEMO))
     )
     cursor.execute(
         """INSERT INTO candidate_audit
@@ -2040,11 +2043,12 @@ async def candidate_apply(
         """INSERT INTO candidate_core
            (organization_id, id, job_id, skills, years_experience, evidence_snippets, assessment_score,
             assessment_skill_evidence, raw_resume_text,
-            parsing_integrity_status, parsing_integrity_reasons)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            parsing_integrity_status, parsing_integrity_reasons, evidence_sources)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (ctx.organization_id, candidate_id, job_id, json.dumps(cand_parsed["skills"]), cand_parsed["years_experience"],
          json.dumps(cand_parsed["evidence_snippets"]), 0.0, "{}", extracted_text,
-         integrity["status"], json.dumps(integrity["reasons"]))
+         integrity["status"], json.dumps(integrity["reasons"]),
+         evidence_sources.record(cand_parsed["evidence_snippets"], evidence_sources.TEXT_RULES, evidence_sources.RESUME))
     )
     cursor.execute(
         """INSERT INTO candidate_audit
@@ -2627,7 +2631,8 @@ async def ai_analyze_resume_endpoint(
     # 4. If candidate exists in DB, persist structured evidence into candidate_core
     if cand_id:
         conn = get_conn()
-        cursor = conn.cursor()
+        stored = repositories.candidates.get_candidate(conn, default_org_context(), cand_id)
+        stored_sources = stored["evidence_sources"] if stored else None
         extracted_skills = [s.name for s in ai_response.skills]
         evidence_snippets = [p.evidence for p in ai_response.projects if p.evidence] + [s.evidence for s in ai_response.skills if s.evidence]
         total_exp = sum(e.duration_years for e in ai_response.experience) if ai_response.experience else 3.0
@@ -2635,7 +2640,10 @@ async def ai_analyze_resume_endpoint(
         repositories.candidates.update_extracted_profile(
             conn, default_org_context(), cand_id,
             skills=json.dumps(extracted_skills), years_experience=total_exp,
-            evidence_snippets=json.dumps(evidence_snippets))
+            evidence_snippets=json.dumps(evidence_snippets),
+            evidence_sources=evidence_sources.merge(
+                stored_sources, [], evidence_snippets,
+                evidence_sources.gemini(os.getenv("GEMINI_MODEL", "gemini-1.5-flash")), _clean_evidence_snippets))
         conn.commit()
         conn.close()
 
@@ -2957,6 +2965,26 @@ def get_stability_audit(candidate_id: str):
         "disclaimer": ("Measures stability under the presentation perturbations tested here only. "
                        "A review signal for humans, not a finding of bias or misconduct."),
     }
+
+
+def evidence_matcher() -> Dict[str, Any]:
+    """What is really comparing evidence with skills on this server right now."""
+    if get_embedding_model() == "TFIDF_FALLBACK":
+        return {"name": "Basic word matching", "measures_meaning": False}
+    return {"name": "all-MiniLM-L6-v2", "measures_meaning": True}
+
+
+@app.get("/candidate/{candidate_id}/evidence-sources")
+def get_evidence_sources(candidate_id: str):
+    """Where each line of evidence came from, and what matched it to the skills."""
+    conn = get_conn()
+    row = repositories.candidates.get_candidate(conn, default_org_context(), candidate_id)
+    conn.close()
+    if not row:
+        raise HTTPException(404, f"Candidate {candidate_id} not found.")
+    lines = evidence_sources.load(row["evidence_sources"])
+    return {"resume_text": lines.pop(evidence_sources.RESUME_TEXT, None), "lines": lines,
+            "matcher": evidence_matcher()}
 
 
 @app.get("/candidate/{candidate_id}/evidence")
@@ -3301,7 +3329,7 @@ def _clean_evidence_snippets(snippets: List[str]) -> List[str]:
 def reanalyze_candidate_ai(candidate_id: str):
     """
     Re-analyzes an existing candidate's resume against the CURRENT Job Description
-    using our LLM/Local AI pipeline, recalculates deterministic GlassBox scores,
+    using local text rules and the skill matcher (Gemini is not used), recalculates deterministic GlassBox scores,
     detects material changes (+/-), and logs an auditable timeline event.
     """
     conn = get_conn()
@@ -3431,13 +3459,15 @@ def reanalyze_candidate_ai(candidate_id: str):
     has_changes = len(material_changes) > 0 or has_score_change
 
     # 6. Update database & candidate core record
-    cursor = conn.cursor()
+    kept_snippets = _clean_evidence_snippets(new_snippets if new_snippets else old_snippets)
     repositories.candidates.update_extracted_profile(
         conn, ctx, candidate_id,
         skills=json.dumps(new_skills if new_skills else old_skills),
         years_experience=new_exp,
-        evidence_snippets=json.dumps(
-            _clean_evidence_snippets(new_snippets if new_snippets else old_snippets)))
+        evidence_snippets=json.dumps(kept_snippets),
+        evidence_sources=evidence_sources.merge(
+            c_row["evidence_sources"], old_snippets, kept_snippets,
+            evidence_sources.TEXT_RULES, _clean_evidence_snippets))
 
     # 7. Audit Trail Logging
     change_summary = "; ".join(material_changes) if material_changes else "No material changes detected."
@@ -3449,10 +3479,10 @@ def reanalyze_candidate_ai(candidate_id: str):
         added_skills=json.dumps(added_skills),
         missing_requirements=json.dumps([m for m in material_changes if m.startswith("-")]),
         material_changes=json.dumps(material_changes),
-        model_used="SentenceTransformers all-MiniLM-L6-v2 + Gemini")
+        model_used=f"Text rules + {evidence_matcher()['name']}")
 
     repositories.timeline.log_event(
-        conn, ctx, candidate_id, "AI Re-Analysis Completed",
+        conn, ctx, candidate_id, "Resume Re-Read",
         "Updated" if has_changes else "Unchanged",
         f"Resume re-evaluated against current JD. Score: {int(round(prev_final_score*100))}% -> {int(round(new_final_score*100))}% (Δ {score_delta:+.3f}). {change_summary}")
 
@@ -3462,7 +3492,6 @@ def reanalyze_candidate_ai(candidate_id: str):
     has_score_change = abs(score_delta) >= 0.005
 
     # Build AI model metadata and aggregate confidence from semantic matches
-    ai_model_used = "SentenceTransformers all-MiniLM-L6-v2" if get_sentence_transformer() else "Deterministic-NLP-Fallback"
     overall_confidence = round(
         (sum(m.get("confidence", 0.0) for m in new_sem_matches) / len(new_sem_matches))
         if new_sem_matches else 0.0, 3
@@ -3480,12 +3509,12 @@ def reanalyze_candidate_ai(candidate_id: str):
         "previous_score_pct": f"{prev_final_score * 100:.1f}",
         "new_score_pct": f"{new_final_score * 100:.1f}",
         "material_changes": material_changes,
-        "ai_model": ai_model_used,
+        "ai_model": evidence_matcher()["name"],
         "overall_confidence": overall_confidence,
         "semantic_matches": semantic_evidence,
         "new_skills": new_skills if new_skills else old_skills,
         "years_experience": new_exp,
-        "message": "AI analysis updated." if has_changes else "No material changes detected. The candidate evidence and score remain unchanged."
+        "message": "Evidence updated." if has_changes else "No material changes detected. The candidate evidence and score remain unchanged."
     }
 
 
@@ -4829,6 +4858,8 @@ async def bulk_upload_candidates(
                         skills=json.dumps(item.get("skills", [])),
                         years_experience=float(item.get("years_experience", 0.0)),
                         evidence_snippets=json.dumps(item.get("evidence_snippets", [])),
+                        evidence_sources=evidence_sources.record(
+                            item.get("evidence_snippets", []), evidence_sources.UPLOADED),
                         assessment_score=float(item.get("assessment_score", 0.0)),
                         assessment_skill_evidence=json.dumps(item.get("assessment_skill_evidence", {})))
                     repositories.candidates.create_identity(
@@ -4881,6 +4912,8 @@ async def bulk_upload_candidates(
                 skills=json.dumps(cand_dict["skills"]),
                 years_experience=cand_dict["years_experience"],
                 evidence_snippets=json.dumps(cand_dict["evidence_snippets"]),
+                evidence_sources=evidence_sources.record(
+                    cand_dict["evidence_snippets"], evidence_sources.TEXT_RULES, evidence_sources.RESUME),
                 # Nobody uploaded in bulk has taken the assessment yet.
                 assessment_score=0.0, assessment_skill_evidence="{}",
                 parsing_integrity_status=integrity["status"],

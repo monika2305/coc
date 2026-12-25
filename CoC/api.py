@@ -3049,15 +3049,8 @@ def get_candidate_ai_evidence(candidate_id: str):
         "blind_label": f"Candidate #{candidate_id.replace('C', '')}",
         "is_revealed": bool(a_row["identity_revealed"]) if a_row else False,
         "ai_evidence": {
-            "summary": "AI extracted structured project competencies and matched them against role requirements.",
             "overall_confidence": round(sum(m["confidence"] for m in req_matches) / total_reqs, 2),
-            "model": "SentenceTransformers all-MiniLM-L6-v2 + Gemini Evidence Layer",
-            "semantic_matches": req_matches,
-            "detected_competencies": [
-                {"name": "Backend Development", "evidence": "FastAPI microservices & Python execution", "confidence": "High"},
-                {"name": "Database Architecture", "evidence": "SQL indexing & query optimization", "confidence": "High"},
-                {"name": "Cloud Deployment", "evidence": "AWS container orchestration", "confidence": "Medium"}
-            ]
+            "semantic_matches": req_matches
         },
         "decision_logic": {
             "formula": "Final Score = 0.50 × Skill/Evidence Match + 0.30 × Assessment Evidence + 0.20 × Experience Match",

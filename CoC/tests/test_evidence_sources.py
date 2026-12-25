@@ -101,6 +101,9 @@ with patch.object(api, "get_embedding_model", return_value="TFIDF_FALLBACK"):
           sources("C01")["matcher"] == {"name": "Basic word matching", "measures_meaning": False})
 check("C3 an unknown candidate is a 404", client.get("/candidate/C99/evidence-sources").status_code == 404)
 
+ai = client.get("/candidate/C01/evidence").json()["ai_evidence"]
+check("C4 the evidence data holds only what was worked out", set(ai) == {"overall_confidence", "semantic_matches"}, sorted(ai))
+
 print("== D. the screens")
 app = (ROOT / "frontend/src/App.jsx").read_text(encoding="utf-8")
 check("D1 no model name is typed into a screen", not any(w in app for w in ("Gemini 3", "Gemini 1", "SentenceTransformer", "AI-extracted")))

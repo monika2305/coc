@@ -1,23 +1,5 @@
 {
   "ai_evidence": {
-    "detected_competencies": [
-      {
-        "confidence": "High",
-        "evidence": "FastAPI microservices & Python execution",
-        "name": "Backend Development"
-      },
-      {
-        "confidence": "High",
-        "evidence": "SQL indexing & query optimization",
-        "name": "Database Architecture"
-      },
-      {
-        "confidence": "Medium",
-        "evidence": "AWS container orchestration",
-        "name": "Cloud Deployment"
-      }
-    ],
-    "model": "SentenceTransformers all-MiniLM-L6-v2 + Gemini Evidence Layer",
     "overall_confidence": 0.91,
     "semantic_matches": [
       {
@@ -92,8 +74,7 @@
         "requirement": "Machine Learning",
         "state": "MATCHED"
       }
-    ],
-    "summary": "AI extracted structured project competencies and matched them against role requirements."
+    ]
   },
   "blind_label": "Candidate #01",
   "candidate_id": "C01",

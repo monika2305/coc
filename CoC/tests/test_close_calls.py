@@ -214,7 +214,8 @@ check("F3 selecting someone you rejected keeps the rejection", r.status_code == 
       and any(not d["recruiter_decision"] and d["reason"] == "No example of SQL" for d in about(S)), about(S))
 check("F4 rejecting them later needs a reason too", set_status(S, "REJECTED").status_code == 422)
 check("F5 moving them on adds nothing twice", set_status(S, "FINAL_INTERVIEW").status_code == 200 and len(about(S)) == before + 1)
-check("F6 the log is intact", hr.get("/audit-ledger/verify").json()["intact"])
+check("F6 a made-up status is refused", set_status(S, "HIRED").status_code == 422)
+check("F7 the log is intact", hr.get("/audit-ledger/verify").json()["intact"])
 
 print("\n%d checks, %d failed" % (checks, failures))
 sys.exit(1 if failures else 0)

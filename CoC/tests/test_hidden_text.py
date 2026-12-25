@@ -168,5 +168,25 @@ last = client.get("/rank?job_id=job_001").json()["results"]
 check("D7 the bulk upload is covered", any(r["skills"] == ["Python"] and any("cannot see" in x for x in r["parsing_integrity_reasons"])
       and r["candidate_id"] != tricky["candidate_id"] for r in last), [r["candidate_id"] for r in last][-4:])
 
+print("== a page metres wide must not use up the memory")
+drawn, draw_page = [], pymupdf.Page.get_pixmap
+
+
+def measured(self, *args, **kwargs):
+    picture = draw_page(self, *args, **kwargs)
+    drawn.append(max(picture.width, picture.height))
+    return picture
+
+
+huge = pymupdf.open()
+page = huge.new_page(width=14400, height=14400)
+page.insert_text((200, 400), "Python for 4 years", fontsize=200)
+page.insert_text((200, 2000), "secret words", fontsize=200, color=(1, 1, 1))
+pymupdf.Page.get_pixmap = measured
+got = resume_files.read(huge.tobytes(), "cv.pdf")
+pymupdf.Page.get_pixmap = draw_page
+check("a huge page is drawn small, and still read properly", drawn and max(drawn) <= resume_files.MAX_PIXELS + 1
+      and "Python" in got.text and "secret" in got.hidden, (drawn, got))
+
 print("\n%d checks, %d failed" % (checks, failures))
 sys.exit(1 if failures else 0)

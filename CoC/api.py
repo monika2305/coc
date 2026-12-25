@@ -5358,12 +5358,13 @@ def update_candidate_selection_status(req: SelectionStatusRequest):
     else:
         j_id = repositories.jobs.first_job_id(conn, ctx)
 
-    if req.status in ("SELECTED", "FINAL_INTERVIEW", "REJECTED"):
-        try:
-            ensure_decision(conn, ctx, req.candidate_id, req.status != "REJECTED")
-        except HTTPException:
-            conn.close()
-            raise
+    try:
+        if req.status != "REJECTED" and req.status not in ADVANCED_STATUSES:
+            raise HTTPException(422, "Status must be REJECTED or one of " + ", ".join(ADVANCED_STATUSES))
+        ensure_decision(conn, ctx, req.candidate_id, req.status != "REJECTED")
+    except HTTPException:
+        conn.close()
+        raise
     repositories.selections.upsert_decision(
         conn, ctx, j_id, req.candidate_id, req.status, req.final_decision or req.status)
 
@@ -6355,7 +6356,7 @@ def shared_outcome(conn, ctx, candidate_id, selection) -> Optional[Dict[str, Any
     """What a recruiter told this applicant, unless the decision has changed since."""
     outcome = None
     for e in repositories.timeline.list_for_candidate(conn, ctx, candidate_id):
-        if e["step_name"] == "Recruiter Decision":
+        if e["step_name"] in ("Recruiter Decision", "Candidate Deselected"):
             outcome = None
         elif e["step_name"] == OUTCOME_SHARED:
             outcome = {"advanced": e["status"] == "Advanced", "message": e["description"], "at": e["created_at"]}

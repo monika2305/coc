@@ -18,6 +18,7 @@ MIN_READABLE_PT = 3.0      # smaller than this cannot be read on a page
 MIN_CONTRAST = 28          # out of 255, against what is really behind the text
 SCAN_COVER = 0.7           # a scan is one picture covering most of the page
 MAX_PAGES = 20
+MAX_PIXELS = 2400           # longest side of a drawn page; a PDF can declare one metres wide
 MAX_DOCX_XML = 20_000_000  # unpacked size; a small zip can expand enormously
 
 # Characters that take up no space, including the "tag" block that can spell out
@@ -69,7 +70,8 @@ def _pdf(content):
                 break
             data = page.get_text("dict", clip=pymupdf.INFINITE_RECT())
             scan = _is_scan(page)
-            picture = page.get_pixmap(dpi=108, alpha=False)
+            zoom = min(1.5, MAX_PIXELS / max(page.rect.width, page.rect.height, 1))
+            picture = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), alpha=False)
             pixels = np.frombuffer(picture.samples, np.uint8).reshape(picture.height, picture.stride)
             pixels = pixels[:, :picture.width * 3].reshape(picture.height, picture.width, 3).astype(int)
             for block in data["blocks"]:

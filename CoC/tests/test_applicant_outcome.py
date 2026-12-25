@@ -73,6 +73,12 @@ hr.post("/candidate/selection/update-status", json={"job_id": "job_001", "candid
                                                     "final_decision": "Declined in Review"})
 check("B3 it goes if they are rejected another way", seen()["outcome"] is None)
 
+decide(True, "Good news, we would like to talk.")
+hr.post("/candidate/selection/toggle", json={"candidate_id": cid, "job_id": "job_001"})
+before = seen()["outcome"]
+hr.post("/candidate/selection/toggle", json={"candidate_id": cid, "job_id": "job_001"})
+check("B4 and if they are taken off the list", before and seen()["outcome"] is None, (before, seen()["outcome"]))
+
 print("== C. a review is answered")
 applicant.post("/candidate/%s/review-request" % cid, json={"reason": "My SQL work was missed"}, headers=link)
 check("C1 no answer yet", seen()["review_answer"] is None and seen()["review_requested"])

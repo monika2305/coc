@@ -3,8 +3,10 @@
     python tests/test_limits.py
 """
 import os
+import sqlite3
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -30,7 +32,17 @@ def check(label, ok, detail=""):
 api.DB_PATH = Path(tempfile.mkdtemp()) / "limits.db"
 api.init_db()
 now = [1000.0]
-limits.clock = lambda: now[0]
+limits.clock = limits.wall = lambda: now[0]
+
+
+def reset():
+    limits.reset()
+    conn = api.get_conn()
+    conn.execute("DELETE FROM request_counts")
+    conn.commit()
+    conn.close()
+
+
 limits.LIMITS.update({"all": (12, 60), "ai": (3, 600), "apply": (2, 3600)})
 OPEN_PAGE = "/protected-attributes/allowed-values"
 
@@ -66,7 +78,7 @@ got = codes(client(), 13)
 check("B2 a stranger is", got == [200] * 12 + [429], got)
 
 print("== C. waiting")
-limits.reset()
+reset()
 a = client()
 codes(a, 12)
 refused = a.get(OPEN_PAGE, headers={"Origin": "http://localhost:5173"})
@@ -83,7 +95,7 @@ now[0] += 1
 check("C7 allowed after, though it kept trying", a.get(OPEN_PAGE).status_code == 200)
 
 print("== D. applying")
-limits.reset()
+reset()
 got = [apply(a).status_code for _ in range(3)]
 check("D1 a flood of applications is stopped", got == [200, 200, 429], got)
 check("D2 other pages still open", a.get(OPEN_PAGE).status_code == 200)
@@ -103,10 +115,10 @@ manage_users.getpass.getpass = lambda prompt: SECRET
 staff = {}
 for who in ("one", "two"):
     manage_users.main(["add", who + "@example.com", who, "--role", "recruiter"])
-    limits.reset()
+    reset()
     staff[who] = client()
     staff[who].post("/auth/sign-in", json={"email": who + "@example.com", "password": SECRET})
-limits.reset()
+reset()
 got = [staff["one"].post("/ai/match-candidate", json={}).status_code for _ in range(4)]
 check("F1 AI work is limited per person", 429 not in got[:3] and got[3] == 429, got)
 check("F2 a colleague at the same address is not", staff["two"].post("/ai/match-candidate", json={}).status_code != 429)
@@ -119,6 +131,46 @@ print("== G. memory")
 now[0] += 4000
 client("198.51.100.9").get(OPEN_PAGE)
 check("G1 old callers are forgotten", len(limits._calls) == 1, len(limits._calls))
+
+print("== H. several copies of the server")
+
+
+def shared(who, names=("ai",)):
+    return limits.reserve_shared(api.get_conn(), names, who)
+
+
+reset()
+got = [shared("address:a") for _ in range(4)]
+check("H1 copies count together", got == [0, 0, 0, 600], got)
+check("H2 someone else is unaffected", shared("address:b") == 0)
+now[0] += 599
+check("H3 refused just before", shared("address:a") == 1)
+now[0] += 1
+check("H4 allowed after, though it kept trying", shared("address:a") == 0)
+conn = api.get_conn()
+rows = [tuple(r) for r in conn.execute("SELECT caller, used FROM request_counts")]
+conn.close()
+check("H5 old counts are deleted and no address is stored", len(rows) == 1 and rows[0][1] == 1
+      and "address" not in rows[0][0], rows)
+reset()
+results = []
+crowd = [threading.Thread(target=lambda: results.append(shared("address:c"))) for _ in range(12)]
+[c.start() for c in crowd]
+[c.join() for c in crowd]
+check("H6 at the same moment, no extra ones get in", sorted(results)[:4] == [0, 0, 0, 600] and len(results) == 12, results)
+
+
+def broken():
+    raise sqlite3.OperationalError("away")
+
+
+gate = limits.LimitMiddleware(None, None, broken)
+got = [gate._wait(["all", "ai"], "address:d") for _ in range(4)]
+check("H7 without the database this process still counts", got[:3] == [0, 0, 0] and got[3] > 0, got)
+gate = limits.LimitMiddleware(None, None, api.get_conn)
+[gate._wait(["all", "ai"], "address:e") for _ in range(3)]
+limits.reset()  # a new copy, remembering nothing
+check("H8 a new copy of the server knows the count", gate._wait(["all", "ai"], "address:e") > 0)
 
 print("\n%d checks, %d failed" % (checks, failures))
 sys.exit(1 if failures else 0)

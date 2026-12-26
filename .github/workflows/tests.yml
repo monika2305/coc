@@ -1,0 +1,69 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: CoC
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: CoC/**/requirements.txt
+      - uses: actions/setup-node@v4   # one suite runs the browser's log checker
+        with:
+          node-version: "22"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: all-MiniLM-L6-v2
+      - name: Install
+        run: pip install -r requirements.txt -r tests/requirements.txt --extra-index-url https://download.pytorch.org/whl/cpu
+      - name: Get the language model
+        run: python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
+      - name: Fill a sample database for the migration test
+        env:
+          GLASSBOX_PREAUTH_ACCESS: open
+        run: |
+          python - <<'PY'
+          import api
+          from fastapi.testclient import TestClient
+          answer = TestClient(api.app).post("/seed-sample?both_jobs=true")
+          assert answer.status_code == 200, answer.text
+          PY
+      - name: Run every suite
+        env:
+          HF_HUB_OFFLINE: "1"
+        run: python tests/run_all.py
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: CoC/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: CoC/frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build

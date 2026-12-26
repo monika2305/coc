@@ -1,0 +1,9 @@
+# What the tests need beyond ../requirements.txt.
+# The ranking snapshots are compared byte for byte, and similarity scores come
+# from this model, so its libraries are pinned to the versions that made them.
+httpx2==2.13.1
+numpy==2.4.6
+sentence-transformers==6.0.0
+transformers==5.15.1
+tokenizers==0.22.2
+torch==2.12.0

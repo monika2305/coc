@@ -159,7 +159,8 @@ else:
 # Added before CORS so it runs inside it: a page can then read why it was refused.
 app.add_middleware(
     limits.LimitMiddleware,
-    sign_in_required=lambda: access.sign_in_required(lambda: get_conn(), lambda: default_org_context()))
+    sign_in_required=lambda: access.sign_in_required(lambda: get_conn(), lambda: default_org_context()),
+    shared_conn=lambda: get_conn() if on_server() else None)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
@@ -666,6 +667,9 @@ def _create_tables(conn):
 
     # Append-only, hash-chained audit ledger, and the timeline's actor column.
     repositories.apply_ledger_schema(cursor)
+
+    # Requests counted across copies of the server. Belongs to no organization.
+    limits.apply_schema(cursor)
 
     # Private application links. After the identity migration, which gives
     # candidate_core the key these refer to.

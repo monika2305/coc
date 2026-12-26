@@ -14,8 +14,20 @@ concurrency:
 
 jobs:
   backend:
+    name: backend (${{ matrix.database }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        database: [sqlite, postgres]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test-only
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: CoC
@@ -50,7 +62,7 @@ jobs:
       - name: Run every suite
         env:
           HF_HUB_OFFLINE: "1"
-        run: python tests/run_all.py
+        run: python tests/run_all.py ${{ matrix.database == 'postgres' && 'postgresql://postgres:test-only@localhost:5432/postgres' || '' }}
 
   frontend:
     runs-on: ubuntu-latest

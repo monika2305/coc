@@ -14,7 +14,7 @@ from .base import require_org
 # single opinion baked in here.
 _ORDERS = {
     "recent": "selected_at DESC, id DESC",
-    "oldest": "selected_at ASC",
+    "oldest": "selected_at ASC, id ASC",
     "natural": "id ASC",
 }
 

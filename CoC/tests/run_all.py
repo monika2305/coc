@@ -1,6 +1,7 @@
 """Run every test suite and the ranking snapshots, several at a time.
 
-    python tests/run_all.py
+    python tests/run_all.py                            # SQLite
+    python tests/run_all.py postgres://user:pw@host/db   # a Postgres server for testing
 
 Exits with an error if anything fails, and prints the output of what did.
 """
@@ -25,9 +26,18 @@ def run(command):
         return 1, (late.stdout or b"").decode("utf-8", "replace") + "\nStopped after %d seconds" % TIMEOUT
 
 
+# These inspect SQLite's own files and catalogue, or replace the database themselves.
+# test_postgres.py covers the same promises for Postgres.
+SQLITE_ONLY = {"test_foreign_keys", "test_identity_schema", "test_tenant_identity_migration"}
+
+
 def main():
     suites = {path.stem: [str(path)] for path in sorted(HERE.glob("test_*.py"))}
     suites["snapshots"] = [str(HERE / "snapshot_tool.py"), "verify"]
+    if len(sys.argv) > 1:
+        os.environ["GLASSBOX_TEST_POSTGRES"] = sys.argv[1]
+        suites = {name: command if name == "test_postgres" else [str(HERE / "on_postgres.py"), *command]
+                  for name, command in suites.items() if name not in SQLITE_ONLY}
     failed = []
     checks = 0
     with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:

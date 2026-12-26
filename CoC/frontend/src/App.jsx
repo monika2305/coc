@@ -2450,7 +2450,7 @@ export default function App() {
         <div className="flex flex-wrap items-center gap-2">
           <AccountMenu user={session.user} demo={session.demo} notify={showNotification} />
 
-          {session.can("admin") && (<button
+          {session.can("admin") && session.canClear && (<button
             onClick={handleLoadDemoDataset}
             disabled={loading}
             className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-ink border border-line transition disabled:opacity-50"
@@ -2459,7 +2459,7 @@ export default function App() {
             <span>Load Demo</span>
           </button>)}
 
-          {session.can("admin") && (<button
+          {session.can("admin") && session.canClear && (<button
             onClick={handleResetDemoData}
             className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-mute hover:text-bad border border-line transition"
             title="Clear all data"
@@ -2523,7 +2523,7 @@ export default function App() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-                    {session.can("admin") && (<button
+                    {session.can("admin") && session.canClear && (<button
                       onClick={handleLoadDemoDataset}
                       disabled={loading}
                       className="inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-solid hover:bg-solid-hover text-on-solid transition disabled:opacity-50"

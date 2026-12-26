@@ -110,6 +110,45 @@ check("C6 the audit trail says it was a demo account", "Demo recruiter (recruite
       in people["admin"].get("/audit-ledger?limit=500").text)
 check("C7 the ledger is intact", people["admin"].get("/audit-ledger/verify").json()["intact"])
 
+print("== F. when the data outlives a restart")
+check("F1 on a temporary disk the admin may clear it", people["admin"].get("/auth/me").json()["can_clear"])
+real_keeps, demo_mode.keeps_data = demo_mode.keeps_data, lambda: True
+check("F2 the page is told to hide the buttons", not people["admin"].get("/auth/me").json()["can_clear"])
+rows = count("candidate_core")
+for label, call in (
+        ("reset", lambda: people["admin"].post("/reset")),
+        ("reload", lambda: people["admin"].post("/seed-sample")),
+        ("clear overrides", lambda: people["admin"].delete("/overrides")),
+        ("replace everyone", lambda: people["admin"].post("/candidates/bulk", data={
+            "clear_existing": "true", "candidates_json": "[]"}))):
+    r = call()
+    check("F3 a visitor cannot " + label, r.status_code == 403 and "share" in r.text, (r.status_code, r.text))
+check("F4 and nothing was lost", count("candidate_core") == rows)
+demo_mode.keeps_data = real_keeps
+
+
+def aged(number, days):
+    conn = api.get_conn()
+    repositories.candidates.create_candidate(
+        conn, CTX, number, skills="[]", years_experience=1, evidence_snippets="[]",
+        assessment_score=0, assessment_skill_evidence="{}", job_id="job_001")
+    conn.execute("INSERT INTO candidate_timeline (organization_id, candidate_id, step_name, created_at) "
+                 "VALUES (?, ?, 'Applied', datetime('now', ?))", (CTX.organization_id, number, "-%d days" % days))
+    conn.commit()
+    conn.close()
+
+
+aged("C97", 6)
+aged("C98", 8)
+conn = api.get_conn()
+conn.execute("UPDATE candidate_timeline SET created_at = datetime('now', ?) WHERE candidate_id = 'C01'", ("-30 days",))
+conn.commit()
+conn.close()
+erased = demo_mode.erase_old_visitors(api.get_conn, CTX, api.sample_candidate_ids())
+check("F5 only a visitor's application over a week old is erased", erased == ["C98"], erased)
+check("F6 it is really gone, and a newer one is not", count("candidate_core") == rows + 1
+      and people["recruiter"].get("/candidate/C97/evidence").status_code == 200)
+
 print("== D. the cookie")
 plain = enter(visitor()).headers["set-cookie"].lower()
 proxied = enter(visitor(), headers={"X-Forwarded-Proto": "https"}).headers["set-cookie"].lower()

@@ -142,7 +142,7 @@ def build_router(get_conn, organization):
             demo = demo_mode.enabled(conn, organization())
         finally:
             conn.close()
-        return {"demo": demo, "signed_in": bool(user), "user": _public(user) if user else None,
+        return {"demo": demo, "can_clear": not (demo and demo_mode.keeps_data()), "signed_in": bool(user), "user": _public(user) if user else None,
                 "sign_in_required": bool(user) or access.sign_in_required(get_conn, organization),
                 "permissions": sorted(access.ROLES[user["role"]]) if user else []}
 

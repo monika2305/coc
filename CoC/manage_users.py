@@ -6,6 +6,7 @@
     python manage_users.py suspend you@example.com
     python manage_users.py restore you@example.com
     python manage_users.py list
+    python manage_users.py reload-demo
 
 Roles: admin runs the workspace; recruiter hires; reviewer checks decisions and
 answers candidates; compliance alone reads protected declarations.
@@ -53,7 +54,13 @@ def main(argv=None):
     for name in ("password", "suspend", "restore"):
         commands.add_parser(name).add_argument("email")
     commands.add_parser("list")
+    commands.add_parser("reload-demo", help="replace everything in the demo workspace with the sample data")
     args = parser.parse_args(argv)
+
+    if args.command == "reload-demo":
+        api.load_full_demo()
+        print("Done. The demo workspace holds only the sample data.")
+        return
 
     ctx = repositories.default_org_context()
     conn = api.get_conn()

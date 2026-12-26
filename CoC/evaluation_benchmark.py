@@ -4,8 +4,8 @@ from typing import Dict, List, Any
 from nlp_matcher import compute_detailed_semantic_evidence_matches
 
 # =========================================================================
-# INDEPENDENT HUMAN-VERIFIED GROUND TRUTH DATASET
-# (Derived purely from human analysis of candidate project evidence & JD)
+# REFERENCE LABELS FOR THE BENCHMARK
+# (A fixed set. This project does not record who assigned the labels.)
 # =========================================================================
 
 GROUND_TRUTH_REQUIREMENTS = [

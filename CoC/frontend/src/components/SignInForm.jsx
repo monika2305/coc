@@ -54,7 +54,7 @@ const DEMO_ROLES = [
   ["recruiter", "Recruiter", "Ranks candidates blind, reveals identities and records decisions."],
   ["reviewer", "Reviewer", "Answers candidates who ask for a human review. Cannot hire."],
   ["compliance", "Compliance", "Checks selection rates by group. Cannot see who a candidate is."],
-  ["admin", "Admin", "Runs the workspace and reloads the sample data."],
+  ["admin", "Admin", "Does the work of a recruiter and a reviewer. Cannot see anyone's declared community or disability."],
 ];
 
 function DemoRoles() {

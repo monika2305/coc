@@ -93,10 +93,11 @@ for table in left:
 conn.close()
 check("C2 only the recruiter's decision still mentions the number", {t for t, n in own.items() if n} == {"override_events"}, own)
 check("C3 no name, contact or resume text is left", not found, found)
-conn = api.get_conn()
-conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-conn.close()
-check("C3 not even in the database file itself", b"Quillfeather" not in api.DB_PATH.read_bytes())
+if not api.on_server():
+    conn = api.get_conn()
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    conn.close()
+    check("C3 not even in the database file itself", b"Quillfeather" not in api.DB_PATH.read_bytes())
 check("C4 the link is dead", applicant.get("/application", headers=link).status_code == 401)
 after = {r["candidate_id"]: r for r in hr.get("/rank", params={"job_id": "job_001"}).json()["results"]}
 check("C5 they leave the ranking and nobody else's score moves", cid not in after

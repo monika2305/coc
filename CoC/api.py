@@ -96,8 +96,14 @@ import security
 import sign_in
 
 # Database path configuration
-db_url_env = os.getenv("DATABASE_URL")
-if db_url_env:
+# A postgres:// address uses that server (postgres.py). Anything else is a SQLite file.
+db_url_env = (os.getenv("DATABASE_URL") or "").strip()
+DATABASE_SERVER = db_url_env if db_url_env.startswith(("postgres://", "postgresql://")) else None
+if DATABASE_SERVER:
+    import postgres
+
+    DB_PATH = None
+elif db_url_env:
     if db_url_env.startswith("sqlite:///"):
         DB_PATH = Path(db_url_env.replace("sqlite:///", ""))
     else:
@@ -174,7 +180,11 @@ app.include_router(sign_in.build_router(lambda: get_conn(), lambda: default_org_
 # SQLite Setup & Schema (Separating Decision Features from Identity/Audit)
 # ---------------------------------------------------------------------------
 
-def get_conn():
+def on_server() -> bool:
+    return bool(DATABASE_SERVER) and postgres.chosen(DATABASE_SERVER, DB_PATH)
+
+
+def get_conn(path=None):
     """The single SQLite connection factory for the whole application.
 
     Foreign key enforcement is enabled here because in SQLite it is a
@@ -190,7 +200,9 @@ def get_conn():
     and verifies integrity before committing -- see
     repositories.identity_migration.
     """
-    conn = sqlite3.connect(DB_PATH)
+    if path is None and on_server():
+        return postgres.connect(DATABASE_SERVER)
+    conn = sqlite3.connect(path or DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     # Overwrite whatever is deleted or replaced, so an erased application cannot be
@@ -200,7 +212,19 @@ def get_conn():
 
 
 def init_db():
+    if on_server():
+        # The tables are defined once, below. Build them empty in memory and copy them.
+        template = get_conn(":memory:")
+        _create_tables(template)
+        postgres.apply_schema(DATABASE_SERVER, template)
+        template.close()
+        return
     conn = get_conn()
+    _create_tables(conn)
+    conn.close()
+
+
+def _create_tables(conn):
     cursor = conn.cursor()
 
     # 1. Decision Features (Consumed by Multi-Source Ranker)
@@ -652,7 +676,6 @@ def init_db():
     cursor.execute("INSERT OR IGNORE INTO evaluation_criteria (id, weight_resume, weight_assessment, weight_experience, is_locked) VALUES (1, 0.50, 0.30, 0.20, 1)")
 
     conn.commit()
-    conn.close()
 
 
 init_db()
@@ -1537,6 +1560,7 @@ def _announce_security_posture():
 @app.on_event("startup")
 def _start_public_demo():
     message = demo_mode.start(get_conn, default_org_context(), load_full_demo)
+    demo_mode.erase_old_visitors(get_conn, default_org_context(), sample_candidate_ids())
     if message:
         print(message)
 
@@ -1599,12 +1623,12 @@ def health():
                 conn, default_org_context())
         finally:
             conn.close()
-        checks["database"] = {"ok": True, "detail": f"SQLite connection OK ({DB_PATH.name})"}
+        checks["database"] = {"ok": True, "detail": "Postgres connection OK" if on_server() else f"SQLite connection OK ({DB_PATH.name})"}
     except Exception as e:
         checks["database"] = {
             "ok": False,
             # Exception type only — the message can contain absolute paths.
-            "detail": f"SQLite unavailable ({type(e).__name__})",
+            "detail": f"{'Postgres' if on_server() else 'SQLite'} unavailable ({type(e).__name__})",
         }
 
     # Loader helpers touch the DB too; keep them from breaking the endpoint.
@@ -1642,7 +1666,7 @@ def health():
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "brand": "Glass Box",
         "team": "ArchiTechs",
-        "db_path": str(DB_PATH),
+        "db_path": "postgres" if on_server() else str(DB_PATH),
         "candidate_count": len(candidates),
         "override_event_count": override_count,
         "identities_revealed_count": revealed_count,
@@ -1653,10 +1677,25 @@ def health():
     }
 
 
+def refuse_clearing_shared_demo():
+    """One visitor to the public demo must not wipe what the others can see."""
+    user = access.current_user.get()
+    if user and demo_mode.is_demo_account(user) and demo_mode.keeps_data():
+        raise HTTPException(403, "Visitors share this demo, so its data cannot be cleared here.")
+
+
+def sample_candidate_ids():
+    ids = set()
+    for path in (SAMPLE_DATA_PATH, SAMPLE_DATA_ML_PATH):
+        ids.update(c["id"] for c in json.loads(path.read_text(encoding="utf-8"))["candidates"])
+    return ids
+
+
 @app.post("/seed-sample")
 def seed_sample(request: Request, both_jobs: bool = False):
     """Populates SQLite with the Controlled Synthetic Demonstration Dataset."""
     security.require_preauth_privilege(request, security.OP_SEED_DEMO)
+    refuse_clearing_shared_demo()
     return load_full_demo() if both_jobs else load_sample_data()
 
 
@@ -1833,6 +1872,7 @@ def reset_database(request: Request):
     that is not flagged as a demo one.
     """
     security.require_preauth_privilege(request, security.OP_RESET_DEMO)
+    refuse_clearing_shared_demo()
     conn = get_conn()
     ctx = default_org_context()
     try:
@@ -2437,7 +2477,7 @@ def erase_own_application(request: Request):
         conn.commit()
     finally:
         conn.close()
-    return {"status": "erased", "application": candidate_id}
+    return {"status": "erased", "application": candidate_id, "recovery_copies": on_server()}
 
 
 @app.get("/candidate/status/{candidate_id}")
@@ -4636,6 +4676,7 @@ def clear_overrides(request: Request):
     identities in one statement.
     """
     security.require_preauth_privilege(request, security.OP_CLEAR_OVERRIDES)
+    refuse_clearing_shared_demo()
     conn = get_conn()
     ctx = default_org_context()
     repositories.overrides.clear_events(conn, ctx)
@@ -4906,6 +4947,7 @@ async def bulk_upload_candidates(
         # Only the destructive variant is guarded. Plain ingestion adds candidates
         # and is left as it was; wiping an existing pool is the privileged part.
         security.require_preauth_privilege(request, security.OP_BULK_REPLACE)
+        refuse_clearing_shared_demo()
         # Clear all candidate history for this organization, not just the core
         # tables: generated IDs restart at C01, so leftovers would attach to the
         # new candidates. Job openings are kept -- candidates are uploaded
@@ -6237,8 +6279,8 @@ def get_verification_status(candidate_id: str, job_id: Optional[str] = "job_001"
         
     req_id = req["id"]
     linkedin = cursor.execute("SELECT * FROM linkedin_verifications WHERE verification_request_id = ?", (req_id,)).fetchone()
-    docs = cursor.execute("SELECT * FROM supporting_documents WHERE verification_request_id = ?", (req_id,)).fetchall()
-    events = cursor.execute("SELECT * FROM verification_audit_events WHERE verification_request_id = ? ORDER BY timestamp DESC", (req_id,)).fetchall()
+    docs = cursor.execute("SELECT * FROM supporting_documents WHERE verification_request_id = ? ORDER BY id", (req_id,)).fetchall()
+    events = cursor.execute("SELECT * FROM verification_audit_events WHERE verification_request_id = ? ORDER BY timestamp DESC, id", (req_id,)).fetchall()
     
     claims = []
     if req["status"] in ("Verified", "Human Review Required", "Unresolved"):

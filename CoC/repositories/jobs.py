@@ -32,7 +32,7 @@ def resolve_job_id(conn, ctx, job_ref, default=None):
 
 def list_jobs(conn, ctx, order_by_created_desc=True):
     org_id = require_org(ctx)
-    order = "created_at DESC" if order_by_created_desc else "id ASC"
+    order = "created_at DESC, id" if order_by_created_desc else "id ASC"
     return conn.execute(
         "SELECT * FROM job_openings WHERE organization_id = ? ORDER BY %s" % order,
         (org_id,),

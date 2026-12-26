@@ -5,6 +5,7 @@ import { API_BASE, apiFetch } from '../api';
 export default function EraseApplication() {
   const [state, setState] = useState("idle"); // idle | asking | working | done
   const [error, setError] = useState("");
+  const [copies, setCopies] = useState(false);
 
   const erase = async () => {
     setState("working");
@@ -12,6 +13,7 @@ export default function EraseApplication() {
     try {
       const res = await apiFetch(`${API_BASE}/application`, { method: "DELETE" });
       if (!res.ok) throw new Error();
+      setCopies(Boolean((await res.json()).recovery_copies));
       setState("done");
     } catch {
       setError("Nothing was deleted. Check your connection and try again.");
@@ -25,6 +27,7 @@ export default function EraseApplication() {
         <div className="max-w-md space-y-4">
           <h2 className="text-3xl display">Your application is erased</h2>
           <p className="text-soft">Your name, contact details, resume and answers are deleted, and your private link no longer works.</p>
+          {copies && <p className="text-sm text-mute">The database keeps short-lived recovery copies, which expire by themselves.</p>}
           <a href="/" className="inline-block underline underline-offset-4">Back to GlassBox</a>
         </div>
       </div>

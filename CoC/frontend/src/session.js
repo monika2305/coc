@@ -8,7 +8,7 @@ const RETRIES = 20;
  * server checks every request itself (access.py).
  */
 export function useSession() {
-  const [session, setSession] = useState({ ready: false, failed: false, demo: false, user: null, required: false, permissions: [] });
+  const [session, setSession] = useState({ ready: false, failed: false, demo: false, canClear: false, user: null, required: false, permissions: [] });
 
   const retry = useRef(0);
 
@@ -22,7 +22,7 @@ export function useSession() {
         if (prev.user && (prev.user.email !== body.user?.email || prev.user.role !== body.user?.role)) {
           window.location.reload();
         }
-        return { ready: true, failed: false, demo: Boolean(body.demo), user: body.user, required: body.sign_in_required, permissions: body.permissions };
+        return { ready: true, failed: false, demo: Boolean(body.demo), canClear: body.can_clear !== false, user: body.user, required: body.sign_in_required, permissions: body.permissions };
       });
     } catch {
       // A free host sleeps when idle and needs up to a minute to wake.

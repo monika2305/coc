@@ -7,3 +7,4 @@ python-multipart>=0.0.9
 google-generativeai>=0.8.0
 python-dotenv>=1.0.0
 requests>=2.31.0
+psycopg[binary,pool]>=3.2

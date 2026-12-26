@@ -77,7 +77,7 @@ def list_reanalysis(conn, ctx, candidate_id, limit=None):
     org_id = require_org(ctx)
     sql = """SELECT * FROM ai_reanalysis_audit
              WHERE organization_id = ? AND candidate_id = ?
-             ORDER BY created_at DESC"""
+             ORDER BY created_at DESC, id"""
     params = (org_id, candidate_id)
     if limit:
         sql += " LIMIT ?"

@@ -212,7 +212,7 @@ def get_candidate_conflicts_from_db(
                     WHEN 'MEDIUM' THEN 2 
                     WHEN 'LOW' THEN 3 
                     ELSE 4 
-                END, created_at DESC
+                END, created_at DESC, id
         """, (candidate_id, job_id)).fetchall()
     else:
         rows = cursor.execute("""
@@ -224,7 +224,7 @@ def get_candidate_conflicts_from_db(
                     WHEN 'MEDIUM' THEN 2 
                     WHEN 'LOW' THEN 3 
                     ELSE 4 
-                END, created_at DESC
+                END, created_at DESC, id
         """, (candidate_id,)).fetchall()
 
     return [dict(r) for r in rows]

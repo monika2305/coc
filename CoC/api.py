@@ -8,6 +8,7 @@ Run: uvicorn api:app --reload --port 8000
 Docs: http://localhost:8000/docs
 """
 
+import functools
 import json
 import sqlite3
 import math
@@ -31,7 +32,7 @@ load_dotenv(override=False)
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import RedirectResponse, StreamingResponse
+from fastapi.responses import RedirectResponse, StreamingResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 import pymupdf  # Local PDF resume parser
@@ -47,7 +48,7 @@ from conflict_detector import (
     sync_conflicts_to_db,
     get_candidate_conflicts_from_db
 )
-from assessment_bank import generate_assessment_for_jd, public_questions, score_assessment_submission
+from assessment_bank import assessment_coverage, generate_assessment_for_jd, public_questions, score_assessment_submission
 import resume_stability
 from protected_attributes import (
     CandidateProtectedAttributes,
@@ -78,6 +79,7 @@ from ai.schemas import SkillIntelligenceRequest, FeedbackSubmissionRequest
 # exactly the ones that will take a real authenticated organization later.
 import evidence_sources
 import repositories
+import resume_files
 from repositories import OrgContext, TenantScopeError, default_org_context
 
 # access.py decides what each role may call. security.py covers the time before the
@@ -191,6 +193,9 @@ def get_conn():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    # Overwrite whatever is deleted or replaced, so an erased application cannot be
+    # read back out of the file (repositories/erasure.py).
+    conn.execute("PRAGMA secure_delete = ON")
     return conn
 
 
@@ -602,6 +607,7 @@ def init_db():
         ("override_events", "reason TEXT DEFAULT ''"),
         ("override_events", "revealed_at_decision INTEGER DEFAULT 0"),
         ("override_events", "close_call INTEGER NOT NULL DEFAULT 0"),
+        ("override_events", "withdrawn INTEGER NOT NULL DEFAULT 0"),
         ("assessment_submissions", "job_id TEXT DEFAULT 'job_001'"),
         ("candidate_timeline", "job_id TEXT DEFAULT 'job_001'"),
     ]:
@@ -1243,11 +1249,15 @@ class SelectionStatusRequest(BaseModel):
     status: str
     final_decision: Optional[str] = None
 
+MIN_OVERRIDE_REASON = 10  # characters
+
+
 class OverrideIn(BaseModel):
     """Only what the recruiter decided and why. The server looks up the rest."""
     candidate_id: str
     recruiter_decision: bool
     reason: Optional[str] = Field("", max_length=1000)
+    applicant_message: Optional[str] = Field("", max_length=1000)  # the applicant reads this
 
 
 class OverrideAuditRequest(BaseModel):
@@ -1293,9 +1303,49 @@ def _skill_pattern(skill: str):
 _SKILL_PATTERNS = {skill: _skill_pattern(skill) for skill in KNOWN_SKILLS}
 
 
-def skills_in(text: str) -> List[str]:
-    """Known skills this text names, under any of their accepted names."""
-    return [skill for skill, pattern in _SKILL_PATTERNS.items() if pattern.search(text)]
+# Another name a job may use for exactly the same known skill. SKILL_ALIASES cannot
+# be read backwards for this: MySQL is SQL, but SQL is not evidence of MySQL.
+SAME_SKILL = {
+    "natural language processing": "NLP",
+    "aws": "Cloud/AWS",
+    "amazon web services": "Cloud/AWS",
+    "k8s": "Kubernetes",
+    "nodejs": "Node.js",
+    "postgres": "PostgreSQL",
+    "golang": "Go",
+}
+
+
+@functools.lru_cache(maxsize=1024)
+def _job_skill_pattern(skill: str):
+    """How a skill named by a job may be written in a resume."""
+    known = SAME_SKILL.get(skill.lower()) or next((k for k in KNOWN_SKILLS if k.lower() == skill.lower()), None)
+    if known:
+        return _SKILL_PATTERNS[known]
+    if len(skill) <= 2:
+        # R, C: exact capitals, and not the start of C++, C# or R&D.
+        return re.compile(r"(?<![\w&])%s(?![\w+#&])" % re.escape(skill))
+    words = [re.escape(w) for w in re.split(r"[\s/-]+", skill) if w]
+    if not words:
+        return re.compile(r"(?!)")  # only punctuation: names nothing
+    if len(words) > 1:  # "ML Pipelines" is also "ML pipeline" and "ML-pipelines"
+        words[-1] = re.sub(r"s$", "", words[-1]) + "s?"
+    return re.compile(r"(?<!\w)%s(?![\w+#])" % r"[\s/-]*".join(words), re.IGNORECASE)
+
+
+def skills_in(text: str, job_skills=()) -> List[str]:
+    """Skills this text names: the known ones, and any the job itself asks for.
+
+    Without the job's own list, someone who wrote "PyTorch" got no credit from a job
+    that requires PyTorch, only because it was not in KNOWN_SKILLS.
+    """
+    found = [skill for skill, pattern in _SKILL_PATTERNS.items() if pattern.search(text)]
+    have = {s.lower() for s in found}
+    for skill in (s.strip() for s in job_skills):
+        if skill and skill.lower() not in have and _job_skill_pattern(skill).search(text):
+            found.append(skill)
+            have.add(skill.lower())
+    return found
 
 
 # ---------------------------------------------------------------------------
@@ -1397,11 +1447,11 @@ def note_extraction_gaps(integrity: dict, gaps: List[str]) -> dict:
     return {**integrity, "status": "LOW_CONFIDENCE", "reasons": integrity["reasons"] + gaps}
 
 
-def extract_candidate_from_text(text: str, candidate_id: str, candidate_name: str = "") -> Dict[str, Any]:
+def extract_candidate_from_text(text: str, candidate_id: str, candidate_name: str = "", job_skills=()) -> Dict[str, Any]:
     lower_text = text.lower()
 
     # 1. Skill Extraction
-    found_skills = skills_in(text)
+    found_skills = skills_in(text, job_skills)
     # No recognised skills means none. This used to credit Python, SQL and
     # Communication to any resume the parser could not read.
 
@@ -1418,7 +1468,7 @@ def extract_candidate_from_text(text: str, candidate_id: str, candidate_name: st
     evidence = []
     for line in text.split("\n"):
         line_clean = line.strip()
-        if len(line_clean) > 20 and skills_in(line_clean):
+        if len(line_clean) > 20 and skills_in(line_clean, job_skills):
             evidence.append(line_clean[:120])
             if len(evidence) >= 4:
                 break
@@ -1838,6 +1888,7 @@ def list_jobs():
             "final_interview_count": final_interview_count,
             "rejected_count": rejected_count,
             "decisions_count": decision_count,
+            "test_coverage": assessment_coverage(json.loads(r["required_skills"]) if r["required_skills"] else []),
             "created_at": r["created_at"]
         })
     conn.close()
@@ -1854,6 +1905,7 @@ def get_job(job_id: str):
         conn.close()
         raise HTTPException(404, "Job opening not found.")
     cand_count = repositories.candidates.count_candidates(conn, ctx, r["id"])
+    criteria = load_evaluation_criteria()
     conn.close()
     return {
         "id": r["id"],
@@ -1865,7 +1917,10 @@ def get_job(job_id: str):
         "min_experience": float(r["min_experience"]),
         "status": r["status"] or "Open",
         "candidates_count": cand_count,
-        "created_at": r["created_at"]
+        "created_at": r["created_at"],
+        # Told to applicants before they apply.
+        "score_weights": {"skills": criteria.weight_resume, "assessment": criteria.weight_assessment,
+                          "experience": criteria.weight_experience},
     }
 
 
@@ -1989,6 +2044,7 @@ async def read_upload(upload: UploadFile) -> bytes:
 
 @app.post("/candidate/apply")
 async def candidate_apply(
+    request: Request,
     name: str = Form(...),
     email: str = Form(...),
     job_id: Optional[str] = Form("job_001"),
@@ -2003,10 +2059,12 @@ async def candidate_apply(
     """
     Candidate Submission:
     Parses resume locally, separates decision features from PII, logs timeline.
+
+    Sent again with the private link of an application for the same job, it
+    corrects that application instead of adding a second one.
     """
     conn = get_conn()
     ctx = default_org_context()
-    candidate_id = f"C{next_candidate_index(conn, ctx):02d}"
 
     # A client may send either the canonical job id (job_001) or the human job
     # code (GH-2026-001). Resolve to the canonical id so stored rows are always
@@ -2014,19 +2072,30 @@ async def candidate_apply(
     job_id = repositories.jobs.resolve_job_id(conn, ctx, job_id or "job_001",
                                               default=job_id or "job_001")
 
-    extracted_text = resume_text or ""
+    link_token = request.headers.get(access.APPLICATION_HEADER, "")
+    candidate_id = repositories.applicants.find_by_link(conn, ctx, passwords.token_id(link_token)) if link_token else None
+    if candidate_id and repositories.candidates.get_candidate(conn, ctx, candidate_id)["job_id"] != job_id:
+        candidate_id = None
+    correcting = candidate_id is not None
+    if correcting and (repositories.candidates.get_assessment_submission(conn, ctx, candidate_id)
+                       or repositories.selections.find_for_candidate(conn, ctx, candidate_id, job_id)
+                       or any(d["candidate_id"] == candidate_id
+                              for d in repositories.overrides.list_latest_decisions(conn, ctx))):
+        conn.close()
+        raise HTTPException(409, "Your application is already being considered, so the resume can no longer be changed. "
+                                 "Use \"Ask a person to look again\" if something is wrong.")
+    if not correcting:
+        candidate_id = f"C{next_candidate_index(conn, ctx):02d}"
+
+    extracted_text, hidden_text = resume_files.clean(resume_text or "")
     if resume_file:
-        content = await read_upload(resume_file)
-        if resume_file.filename.lower().endswith(".pdf"):
-            try:
-                doc = pymupdf.open(stream=content, filetype="pdf")
-                for page in doc:
-                    extracted_text += page.get_text() + "\n"
-                doc.close()
-            except Exception as e:
-                extracted_text = f"PDF parsing notice: {e}"
-        else:
-            extracted_text = content.decode("utf-8", errors="ignore")
+        try:
+            read = resume_files.read(await read_upload(resume_file), resume_file.filename)
+            extracted_text, hidden_text = extracted_text + read.text, read.hidden
+        except HTTPException:
+            raise
+        except Exception as e:
+            extracted_text = f"PDF parsing notice: {e}"
 
     # Flag suspect extraction BEFORE the text reaches skill/evidence parsing.
     # This only annotates; extraction itself is unchanged either way.
@@ -2034,41 +2103,46 @@ async def candidate_apply(
         extracted_text, resume_file.filename if resume_file else "pasted-text"
     )
 
-    cand_parsed = extract_candidate_from_text(extracted_text, candidate_id=candidate_id, candidate_name=name)
-    integrity = note_extraction_gaps(integrity, cand_parsed["extraction_gaps"])
+    jd = load_jd_for_job(job_id)
+    cand_parsed = extract_candidate_from_text(
+        extracted_text, candidate_id=candidate_id, candidate_name=name, job_skills=jd.required_skills if jd else ())
+    integrity = note_extraction_gaps(
+        integrity, [w for w in [resume_files.warning(hidden_text)] if w] + cand_parsed["extraction_gaps"])
     projects_detected = len(cand_parsed.get("evidence_snippets", []))
 
-    cursor = conn.cursor()
-    cursor.execute(
-        """INSERT INTO candidate_core
-           (organization_id, id, job_id, skills, years_experience, evidence_snippets, assessment_score,
-            assessment_skill_evidence, raw_resume_text,
-            parsing_integrity_status, parsing_integrity_reasons, evidence_sources)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (ctx.organization_id, candidate_id, job_id, json.dumps(cand_parsed["skills"]), cand_parsed["years_experience"],
-         json.dumps(cand_parsed["evidence_snippets"]), 0.0, "{}", extracted_text,
-         integrity["status"], json.dumps(integrity["reasons"]),
-         evidence_sources.record(cand_parsed["evidence_snippets"], evidence_sources.TEXT_RULES, evidence_sources.RESUME))
-    )
-    cursor.execute(
-        """INSERT INTO candidate_audit
-           (organization_id, candidate_id, job_id, name, email, phone, location, college, college_tier,
-            employment_gap_months, zip_code, identity_revealed)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
-        (ctx.organization_id, candidate_id, job_id, name, email, phone, location, college, college_tier,
-         employment_gap_months, "unknown")
-    )
+    core = {
+        "skills": json.dumps(cand_parsed["skills"]),
+        "years_experience": cand_parsed["years_experience"],
+        "evidence_snippets": json.dumps(cand_parsed["evidence_snippets"]),
+        "raw_resume_text": extracted_text,
+        "parsing_integrity_status": integrity["status"],
+        "parsing_integrity_reasons": json.dumps(integrity["reasons"]),
+        "evidence_sources": evidence_sources.record(
+            cand_parsed["evidence_snippets"], evidence_sources.TEXT_RULES, evidence_sources.RESUME),
+    }
+    identity = {
+        "name": name, "email": email, "phone": phone, "location": location, "college": college,
+        "college_tier": college_tier, "employment_gap_months": employment_gap_months,
+    }
+    if correcting:
+        repositories.candidates.correct_application(conn, ctx, candidate_id, core, identity)
+    else:
+        repositories.candidates.create_candidate(
+            conn, ctx, candidate_id, job_id=job_id, assessment_score=0.0, assessment_skill_evidence="{}", **core)
+        repositories.candidates.create_identity(
+            conn, ctx, candidate_id, job_id=job_id, zip_code="unknown", **identity)
+        link_token = passwords.new_token()
+        repositories.applicants.set_link(conn, ctx, candidate_id, passwords.token_id(link_token))
 
-    link_token = passwords.new_token()
-    repositories.applicants.set_link(conn, ctx, candidate_id, passwords.token_id(link_token))
-
-    # Log timeline events
     repositories.timeline.log_event(
-        conn, ctx, candidate_id, "Resume Submitted", "Complete", f"Resume parsed. Detected {len(cand_parsed['skills'])} skills and {cand_parsed['years_experience']}y experience.", actor=actors.candidate())
-    repositories.timeline.log_event(
-        conn, ctx, candidate_id, "Identity Masked", "Active", "Identity attributes isolated in vault. Blind screening ID assigned.", actor=actors.SYSTEM)
-    repositories.timeline.log_event(
-        conn, ctx, candidate_id, "Assessment Pending", "In Progress", "Awaiting role-specific technical assessment submission.", actor=actors.SYSTEM)
+        conn, ctx, candidate_id, "Resume Corrected" if correcting else "Resume Submitted", "Complete",
+        f"Resume parsed. Detected {len(cand_parsed['skills'])} skills and {cand_parsed['years_experience']}y experience.",
+        actor=actors.candidate())
+    if not correcting:
+        repositories.timeline.log_event(
+            conn, ctx, candidate_id, "Identity Masked", "Active", "Identity attributes isolated in vault. Blind screening ID assigned.", actor=actors.SYSTEM)
+        repositories.timeline.log_event(
+            conn, ctx, candidate_id, "Assessment Pending", "In Progress", "Awaiting role-specific technical assessment submission.", actor=actors.SYSTEM)
 
     # Submission is never blocked -- the flag is recorded for the recruiter.
     if integrity["status"] == "LOW_CONFIDENCE":
@@ -2353,6 +2427,19 @@ def get_own_application(request: Request):
     return get_candidate_status(request.state.applicant)
 
 
+@app.delete("/application")
+def erase_own_application(request: Request):
+    """The applicant withdraws, and what GlassBox holds about them is deleted."""
+    candidate_id = request.state.applicant
+    conn = get_conn()
+    try:
+        repositories.erasure.erase_application(conn, default_org_context(), candidate_id, actors.candidate())
+        conn.commit()
+    finally:
+        conn.close()
+    return {"status": "erased", "application": candidate_id}
+
+
 @app.get("/candidate/status/{candidate_id}")
 def get_candidate_status(candidate_id: str):
     """Returns application progress for the candidate dashboard."""
@@ -2567,8 +2654,7 @@ async def ai_analyze_resume_endpoint(
     2. Isolates and strips all PII (Name, Email, Phone, Location, College, ZIP).
     3. Sends sanitized text to Gemini LLM to extract structured evidence.
     4. Validates structured JSON via Pydantic (ResumeAnalysisResponse).
-    5. Updates candidate_core in SQLite with structured evidence without storing PII.
-    6. Returns structured candidate profile.
+    5. Returns the reading for a person to look at. Nothing is stored or scored.
     """
     raw_text = resume_text or ""
     cand_id = candidate_id
@@ -2589,16 +2675,10 @@ async def ai_analyze_resume_endpoint(
 
     elif resume_file:
         content = await read_upload(resume_file)
-        if resume_file.filename.lower().endswith(".pdf"):
-            try:
-                doc = pymupdf.open(stream=content, filetype="pdf")
-                for page in doc:
-                    raw_text += page.get_text() + "\n"
-                doc.close()
-            except Exception as e:
-                raise HTTPException(400, f"PDF extraction error: {str(e)}")
-        else:
-            raw_text = content.decode("utf-8", errors="ignore")
+        try:
+            raw_text = resume_files.read(content, resume_file.filename).text
+        except Exception as e:
+            raise HTTPException(400, f"The file could not be read: {e}")
 
     if not raw_text.strip():
         raise HTTPException(400, "No resume content provided. Please provide candidate_id, resume_text, or resume_file.")
@@ -2628,25 +2708,7 @@ async def ai_analyze_resume_endpoint(
     except Exception as e:
         raise HTTPException(500, f"AI resume analysis error: {str(e)}")
 
-    # 4. If candidate exists in DB, persist structured evidence into candidate_core
-    if cand_id:
-        conn = get_conn()
-        stored = repositories.candidates.get_candidate(conn, default_org_context(), cand_id)
-        stored_sources = stored["evidence_sources"] if stored else None
-        extracted_skills = [s.name for s in ai_response.skills]
-        evidence_snippets = [p.evidence for p in ai_response.projects if p.evidence] + [s.evidence for s in ai_response.skills if s.evidence]
-        total_exp = sum(e.duration_years for e in ai_response.experience) if ai_response.experience else 3.0
-        
-        repositories.candidates.update_extracted_profile(
-            conn, default_org_context(), cand_id,
-            skills=json.dumps(extracted_skills), years_experience=total_exp,
-            evidence_snippets=json.dumps(evidence_snippets),
-            evidence_sources=evidence_sources.merge(
-                stored_sources, [], evidence_snippets,
-                evidence_sources.gemini(os.getenv("GEMINI_MODEL", "gemini-1.5-flash")), _clean_evidence_snippets))
-        conn.commit()
-        conn.close()
-
+    # Never saved: Gemini's reading must not change anyone's skills, experience or score.
     return ai_response.model_dump() if hasattr(ai_response, "model_dump") else ai_response.dict()
 
 
@@ -2690,7 +2752,7 @@ def ai_match_candidate_endpoint(req: CandidateMatchRequest):
 # reports whether the outputs moved.
 #
 # Everything happens in memory. The audit never writes to candidate_core and
-# never calls /reanalyze or /ai/analyze-resume: those mutate production records.
+# never calls /reanalyze, which updates the stored record.
 # Gemini is not used -- the audited pipeline is the deterministic local one.
 # ---------------------------------------------------------------------------
 
@@ -2717,7 +2779,8 @@ def _evaluate_resume_text(text, *, candidate_id, stored_row, jd, criteria, peers
     functions. Assessment evidence is taken from the stored record because it
     comes from the assessment, not from the resume text.
     """
-    parsed = extract_candidate_from_text(text, candidate_id=candidate_id, candidate_name="Candidate")
+    parsed = extract_candidate_from_text(
+        text, candidate_id=candidate_id, candidate_name="Candidate", job_skills=jd.required_skills)
 
     candidate = Candidate(
         id=candidate_id,
@@ -3373,7 +3436,11 @@ def reanalyze_candidate_ai(candidate_id: str):
     new_qualifications = ai_analyze_resume_text(sanitized_resume)
     
     # Extract newly identified skills or updated competencies
-    new_skills = [s["name"] for s in new_qualifications.get("skills", [])]
+    # Read the same way as an application. The resume has not changed, so a skill
+    # already credited is never dropped: that used to cost strong candidates a third
+    # of their score.
+    have = {s.lower() for s in old_skills}
+    new_skills = old_skills + [s for s in skills_in(sanitized_resume, jd.required_skills) if s.lower() not in have]
     # Only sentences actually found in the resume. ai_analyze_resume_text() falls
     # back to generic placeholder projects (confidence "Medium") when no sentence
     # matches its verb list; those are not evidence and must never be stored.
@@ -3666,6 +3733,11 @@ def rank(job_id: Optional[str] = None):
 
     ranked_results = rank_candidates(candidates, jd, criteria)
     cand_records = load_candidate_records_dict()
+    conn = get_conn()
+    ctx = default_org_context()
+    identities = {r["candidate_id"]: repositories.candidates.get_candidate_identity(conn, ctx, r["candidate_id"])
+                  for r in ranked_results}
+    conn.close()
 
     enriched = []
     for r in ranked_results:
@@ -3686,10 +3758,7 @@ def rank(job_id: Optional[str] = None):
         blind_label = f"Candidate #{cid_num}"
 
         # Check if candidate has been explicitly revealed in audit vault
-        conn = get_conn()
-        audit_row = repositories.candidates.get_candidate_identity(
-            conn, default_org_context(), r["candidate_id"])
-        conn.close()
+        audit_row = identities[r["candidate_id"]]
         is_revealed = bool(audit_row["identity_revealed"]) if audit_row else False
         revealed_name = audit_row["name"] if (audit_row and is_revealed) else None
 
@@ -3914,7 +3983,8 @@ def _compile_audit_report(job_id: str) -> Dict[str, Any]:
                 # An override is a recruiter decision that departs from the recommendation.
                 "is_override": not o["close_call"] and bool(o["ai_recommended"]) != bool(o["recruiter_decision"]),
                 "close_call": bool(o["close_call"]),
-                "replaced": o["row_id"] not in latest_ids,
+                "replaced": o["row_id"] not in latest_ids and not o["withdrawn"],
+                "withdrawn": bool(o["withdrawn"]),
             }
             for o in overrides_by_candidate.get(cid, [])
         ]
@@ -4023,7 +4093,8 @@ def _compile_audit_report(job_id: str) -> Dict[str, Any]:
             "total_override_events": len(override_rows),
             "overrides_occurred": override_count,
             "close_calls": len(latest_rows) - len(counted_rows),
-            "replaced_decisions": len(override_rows) - len(latest_rows),
+            "replaced_decisions": len(override_rows) - len(latest_rows) - sum(o["withdrawn"] for o in override_rows),
+            "withdrawn_decisions": sum(o["withdrawn"] for o in override_rows),
             "identities_revealed": sum(1 for c in candidates if c["identity_revealed"]),
             "verifications_requested": sum(1 for c in candidates if c["verification"]["requested"]),
             "linkedin_confirmed": sum(
@@ -4118,6 +4189,7 @@ def _audit_report_html(report: Dict[str, Any]) -> str:
         ("Overrides (decision differed from recommendation)", "overrides_occurred"),
         ("Too close to call (not counted as overrides)", "close_calls"),
         ("Replaced by a later decision (not counted)", "replaced_decisions"),
+        ("Undone by deselecting (not counted)", "withdrawn_decisions"),
         ("Identities revealed", "identities_revealed"),
         ("Verifications requested", "verifications_requested"),
         ("LinkedIn sign-in confirmed", "linkedin_confirmed"),
@@ -4175,7 +4247,7 @@ def _audit_report_html(report: Dict[str, Any]) -> str:
                     f'<tr><td>{e(o["created_at"])}</td>'
                     f'<td>{"Too close to call" if o["close_call"] else "Advance" if o["ai_recommended"] else "Do not advance"}</td>'
                     f'<td>{"Advance" if o["recruiter_decision"] else "Do not advance"}'
-                    f'{" (override)" if o["is_override"] else ""}{" (replaced later)" if o["replaced"] else ""}</td>'
+                    f'{" (override)" if o["is_override"] else ""}{" (replaced later)" if o["replaced"] else ""}{" (undone)" if o["withdrawn"] else ""}</td>'
                     f'<td>{e(o["proxy_group"])}</td><td>{e(o["reason"])}</td></tr>'
                 )
             parts.append("</table>")
@@ -4498,37 +4570,51 @@ def xray(candidate_id: str):
 @app.post("/override")
 def log_override(event: OverrideIn):
     """Records a recruiter's decision next to what the system had recommended."""
-    facts = decision_facts(event.candidate_id)
-    close_call = facts["close_call"]
-    is_override = not close_call and event.recruiter_decision != facts["ai_recommended"]
-    reason = (event.reason or "").strip()
-    saved_reason = reason or (NO_RECOMMENDATION if close_call else "No reason given" if is_override
-                              else "Agreed with system recommendation")
-
+    message = (event.applicant_message or "").strip()
+    if message and len(message) < MIN_OVERRIDE_REASON:
+        raise HTTPException(status_code=422, detail="Write the applicant a full sentence, or leave their message empty")
     conn = get_conn()
     ctx = default_org_context()
-    repositories.overrides.insert_event(
-        conn, ctx, candidate_id=event.candidate_id, recruiter_decision=event.recruiter_decision,
-        reason=saved_reason, **facts)
+    try:
+        saved = record_decision(conn, ctx, event.candidate_id, event.recruiter_decision, event.reason)
+        if message:
+            repositories.timeline.log_event(
+                conn, ctx, event.candidate_id, OUTCOME_SHARED, "Advanced" if event.recruiter_decision else "Not advanced", message)
+        conn.commit()
+    finally:
+        conn.close()
+    return {"status": "logged", "candidate_id": event.candidate_id, "recruiter_decision": event.recruiter_decision, **saved}
 
-    # Log timeline event
-    action = "Advanced" if event.recruiter_decision else "Rejected"
+
+def record_decision(conn, ctx, candidate_id: str, advance: bool, reason: Optional[str]) -> Dict[str, Any]:
+    """Save one decision with what was true at the time. The caller commits."""
+    facts = decision_facts(candidate_id)
+    close_call = facts["close_call"]
+    is_override = not close_call and advance != facts["ai_recommended"]
+    reason = (reason or "").strip()
+    if is_override and len(reason) < MIN_OVERRIDE_REASON:
+        raise HTTPException(status_code=422, detail="Say why in your own words before going against the recommendation")
+    saved_reason = reason or (NO_RECOMMENDATION if close_call else "Agreed with system recommendation")
+    repositories.overrides.insert_event(
+        conn, ctx, candidate_id=candidate_id, recruiter_decision=advance, reason=saved_reason, **facts)
+
+    action = "Advanced" if advance else "Rejected"
     override_text = (f" ({NO_RECOMMENDATION})" if close_call
                      else f" (Override: {saved_reason})" if is_override else f" (Concurred with recommendation: {reason})" if reason else " (Concurred with recommendation)")
     repositories.timeline.log_event(
-        conn, ctx, event.candidate_id, "Recruiter Decision", "Logged", f"Recruiter decision: {action}{override_text}.")
+        conn, ctx, candidate_id, "Recruiter Decision", "Logged", f"Recruiter decision: {action}{override_text}.")
+    return {"is_override": is_override, "close_call": close_call, "reason": saved_reason}
 
-    conn.commit()
-    conn.close()
 
-    return {
-        "status": "logged",
-        "candidate_id": event.candidate_id,
-        "is_override": is_override,
-        "close_call": close_call,
-        "recruiter_decision": event.recruiter_decision,
-        "reason": saved_reason,
-    }
+def ensure_decision(conn, ctx, candidate_id: str, advance: bool) -> None:
+    """Every way of selecting or rejecting someone goes on the same record.
+
+    Nothing is added if the latest decision already says the same. Otherwise it is
+    recorded now, and refused if it goes against the recommendation unexplained.
+    """
+    latest = [d for d in repositories.overrides.list_latest_decisions(conn, ctx) if d["candidate_id"] == candidate_id]
+    if not latest or bool(latest[-1]["recruiter_decision"]) != advance:
+        record_decision(conn, ctx, candidate_id, advance, "")
 
 
 @app.get("/overrides")
@@ -4659,7 +4745,8 @@ def identity_reveal_audit():
         conn, ctx, "close_call = 0 AND ai_recommended = 1 AND recruiter_decision = 0", latest_only=True)
 
     total_events = repositories.overrides.count_events(conn, ctx, latest_only=True)
-    replaced = repositories.overrides.count_events(conn, ctx) - total_events
+    withdrawn = repositories.overrides.count_events(conn, ctx, "withdrawn = 1")
+    replaced = repositories.overrides.count_events(conn, ctx) - total_events - withdrawn
     agreements = repositories.overrides.count_events(
         conn, ctx, "close_call = 0 AND ai_recommended = recruiter_decision", latest_only=True)
     overrides_total = repositories.overrides.count_events(
@@ -4676,6 +4763,7 @@ def identity_reveal_audit():
         "total_overrides": overrides_total,
         "total_close_calls": close_calls,
         "total_replaced_decisions": replaced,
+        "total_withdrawn_decisions": withdrawn,
         "total_screened_blind": total_screened,
         "total_identities_revealed": total_revealed,
         "post_reveal_overrides": post_reveal_overrides,
@@ -4870,6 +4958,7 @@ async def bulk_upload_candidates(
             raise HTTPException(400, f"Invalid candidates JSON: {str(e)}")
 
     if files:
+        bulk_jd = load_jd_for_job("job_001")  # where candidate_core files them
         for file in files:
             next_idx = max(next_idx, next_candidate_index(conn))
             cid = f"C{next_idx:02d}"
@@ -4878,27 +4967,19 @@ async def bulk_upload_candidates(
             cand_name = filename.rsplit(".", 1)[0].replace("_", " ").title()
 
             content = await read_upload(file)
-            extracted_text = ""
-
-            if filename.lower().endswith(".pdf"):
-                try:
-                    doc = pymupdf.open(stream=content, filetype="pdf")
-                    for page in doc:
-                        extracted_text += page.get_text() + "\n"
-                    doc.close()
-                except Exception as e:
-                    extracted_text = f"Error reading PDF: {str(e)}"
-            else:
-                try:
-                    extracted_text = content.decode("utf-8", errors="ignore")
-                except Exception:
-                    extracted_text = "Plain text resume"
+            hidden_text = ""
+            try:
+                extracted_text, hidden_text = resume_files.read(content, filename)
+            except Exception as e:
+                extracted_text = f"Error reading PDF: {e}"
 
             # Same pre-check as the single-upload path, before skill extraction.
             integrity = check_parsing_integrity(extracted_text, filename)
 
-            cand_dict = extract_candidate_from_text(extracted_text, candidate_id=cid, candidate_name=cand_name)
-            integrity = note_extraction_gaps(integrity, cand_dict["extraction_gaps"])
+            cand_dict = extract_candidate_from_text(
+                extracted_text, candidate_id=cid, candidate_name=cand_name, job_skills=bulk_jd.required_skills if bulk_jd else ())
+            integrity = note_extraction_gaps(
+                integrity, [w for w in [resume_files.warning(hidden_text)] if w] + cand_dict["extraction_gaps"])
             cursor = conn.cursor()
             repositories.candidates.create_candidate(
                 conn, ctx, cid,
@@ -5269,6 +5350,8 @@ def toggle_candidate_selection(req: SelectionToggleRequest):
     # If candidate is already in active selected status, clicking toggle deselects them
     if existing and existing["status"] in ("SELECTED", "FINAL_INTERVIEW", "FINAL_REVIEW"):
         repositories.selections.delete_selection(conn, ctx, existing["id"])
+        # Decisions are filed under the job the person applied to.
+        repositories.overrides.withdraw_latest(conn, ctx, candidate_job_id(req.candidate_id), req.candidate_id)
         repositories.timeline.log_event(
             conn, ctx, req.candidate_id, "Candidate Deselected", "Audited", f"{blind_label} deselected from final review pool.")
         conn.commit()
@@ -5282,11 +5365,13 @@ def toggle_candidate_selection(req: SelectionToggleRequest):
         }
     else:
         # If candidate was REJECTED/DECLINED or not selected, selecting marks them as SELECTED
+        try:
+            ensure_decision(conn, ctx, req.candidate_id, True)
+        except HTTPException:
+            conn.close()
+            raise
         repositories.selections.upsert_decision(
             conn, ctx, j_id, req.candidate_id, "SELECTED", "Selected for Review")
-        
-        # Clear any prior negative override for this candidate so status updates cleanly
-        repositories.overrides.delete_for_candidate_decision(conn, ctx, req.candidate_id, 0)
 
         repositories.timeline.log_event(
             conn, ctx, req.candidate_id, "Candidate Selected", "Complete", f"{blind_label} selected by recruiter for final review pool.")
@@ -5315,6 +5400,13 @@ def update_candidate_selection_status(req: SelectionStatusRequest):
     else:
         j_id = repositories.jobs.first_job_id(conn, ctx)
 
+    try:
+        if req.status != "REJECTED" and req.status not in ADVANCED_STATUSES:
+            raise HTTPException(422, "Status must be REJECTED or one of " + ", ".join(ADVANCED_STATUSES))
+        ensure_decision(conn, ctx, req.candidate_id, req.status != "REJECTED")
+    except HTTPException:
+        conn.close()
+        raise
     repositories.selections.upsert_decision(
         conn, ctx, j_id, req.candidate_id, req.status, req.final_decision or req.status)
 
@@ -6207,6 +6299,7 @@ def get_verification_timeline_endpoint(req_id: int):
 # ---------------------------------------------------------------------------
 
 REVIEW_REQUESTED = "Human Review Requested"
+OUTCOME_SHARED = "Outcome Shared"
 REVIEW_COMPLETED = "Human Review Completed"
 ADVANCED_STATUSES = ("SELECTED", "FINAL_INTERVIEW", "FINAL_REVIEW")
 
@@ -6222,6 +6315,16 @@ def get_audit_ledger(limit: int = Query(50, ge=1, le=500)):
         "subject": r["subject"], "actor": r["actor_label"], "actor_kind": r["actor_kind"],
         "detail": json.loads(r["detail"]), "entry_hash": r["entry_hash"],
     } for r in rows]}
+
+
+@app.get("/audit-ledger/export")
+def export_audit_ledger():
+    """The whole ledger, to keep outside GlassBox. The /check-log page rechecks it offline."""
+    conn = get_conn()
+    entries = repositories.ledger.export_entries(conn, default_org_context())
+    conn.close()
+    return JSONResponse({"format": "glassbox-audit-log", "version": 1, "entries": entries},
+                        headers={"Content-Disposition": 'attachment; filename="glassbox-audit-log.json"'})
 
 
 @app.get("/audit-ledger/verify")
@@ -6291,6 +6394,21 @@ def get_impact_ratios(job_id: str, request: Request):
     }
 
 
+def shared_outcome(conn, ctx, candidate_id, selection) -> Optional[Dict[str, Any]]:
+    """What a recruiter told this applicant, unless the decision has changed since."""
+    outcome = None
+    for e in repositories.timeline.list_for_candidate(conn, ctx, candidate_id):
+        if e["step_name"] in ("Recruiter Decision", "Candidate Deselected"):
+            outcome = None
+        elif e["step_name"] == OUTCOME_SHARED:
+            outcome = {"advanced": e["status"] == "Advanced", "message": e["description"], "at": e["created_at"]}
+    now = selection["status"] if selection else None
+    if outcome and now and (now == "REJECTED" and outcome["advanced"]
+                            or now in ("SELECTED", "FINAL_INTERVIEW", "FINAL_REVIEW") and not outcome["advanced"]):
+        return None
+    return outcome
+
+
 @app.get("/candidate/{candidate_id}/explanation")
 def get_candidate_explanation(candidate_id: str):
     """How this candidate's result was reached, in plain language. Contains no PII."""
@@ -6303,6 +6421,9 @@ def get_candidate_explanation(candidate_id: str):
     submitted = repositories.candidates.get_assessment_submission(conn, ctx, candidate_id) is not None
     decision = repositories.selections.find_for_candidate(conn, ctx, candidate_id, row["job_id"])
     reviews = open_review_requests(conn, ctx)
+    outcome = shared_outcome(conn, ctx, candidate_id, decision)
+    answers = [e["description"] for e in repositories.timeline.list_for_candidate(conn, ctx, candidate_id)
+               if e["step_name"] == REVIEW_COMPLETED]
     conn.close()
 
     target = next((c for c in load_candidates_from_db(row["job_id"]) if c.id == candidate_id), None)
@@ -6314,6 +6435,8 @@ def get_candidate_explanation(candidate_id: str):
         "candidate_id": candidate_id, "role_title": jd.title,
         **explanation.explain(target, jd, load_evaluation_criteria(), assessment_done=done),
         "decision_recorded": decision is not None,
+        "outcome": outcome,
+        "review_answer": answers[-1] if answers else None,
         "review_requested": any(r["candidate_id"] == candidate_id for r in reviews),
         "decided_by": "People make every decision. The score only orders applications for reading.",
     }

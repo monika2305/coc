@@ -394,8 +394,6 @@ destructive = [
     ("delete selection", lambda: repositories.selections.delete_selection(
         conn, A, api.get_conn().execute(
             "SELECT id FROM candidate_selection WHERE candidate_id='B77'").fetchone()["id"])),
-    ("delete overrides for candidate", lambda: repositories.overrides.delete_for_candidate_decision(
-        conn, A, "B77", 0)),
     ("clear overrides", lambda: repositories.overrides.clear_events(conn, A)),
 
     ("reveal identity", lambda: repositories.candidates.reveal_identity(conn, A, "B77")),

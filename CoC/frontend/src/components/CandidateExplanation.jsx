@@ -37,6 +37,15 @@ export default function CandidateExplanation({ candidateId }) {
 
   return (
     <section className="text-left border-t border-line pt-6 mt-2 space-y-6 text-sm text-soft">
+      {data.outcome && (
+        <div className={`border-l-2 pl-4 py-1 ${data.outcome.advanced ? "border-good" : "border-line-strong"}`}>
+          <h4 className="text-lg font-semibold text-ink">
+            {data.outcome.advanced ? "You are moving forward" : "You are not moving forward this time"}
+          </h4>
+          <p className="mt-1 text-base whitespace-pre-line">{data.outcome.message}</p>
+          <p className="mt-2 text-xs text-mute">Written by a person on the hiring team. If something in it is wrong, ask for a review below.</p>
+        </div>
+      )}
       <div>
         <h4 className="text-base font-semibold text-ink">How your application was read</h4>
         <p className="mt-1">{data.decided_by}</p>
@@ -77,6 +86,13 @@ export default function CandidateExplanation({ candidateId }) {
           {data.not_used.map((n) => <li key={n}>{n}</li>)}
         </ul>
       </div>
+
+      {data.review_answer && !data.review_requested && (
+        <div className="border-l-2 border-line-strong pl-4">
+          <h5 className="font-semibold text-ink">Answer to your review</h5>
+          <p className="mt-1 whitespace-pre-line">{data.review_answer}</p>
+        </div>
+      )}
 
       {data.review_requested ? (
         <p role="status" className="p-3 rounded-lg bg-good-tint text-good">Your request for a human review is recorded. The hiring team can see it.</p>

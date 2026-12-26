@@ -6,6 +6,7 @@ None of them has a code path that omits the organization filter.
 """
 import re
 
+from . import ledger
 from .base import require_org
 
 CORE_TABLE = "candidate_core"
@@ -93,6 +94,12 @@ def next_candidate_index(conn, ctx) -> int:
         m = re.fullmatch(r"C(\d+)", row["id"] or "")
         if m:
             highest = max(highest, int(m.group(1)))
+    # An erased application's number is never given to someone else: the log and
+    # the decisions kept about it would seem to be about the new person.
+    for entry in ledger.list_since_clear(conn, ctx, ledger.EVENT_ERASED):
+        m = re.fullmatch(r"C(\d+)", entry["subject"])
+        if m:
+            highest = max(highest, int(m.group(1)))
     return highest + 1
 
 
@@ -152,6 +159,16 @@ def update_extracted_profile(conn, ctx, candidate_id, *, skills, years_experienc
         (skills, years_experience, evidence_snippets, evidence_sources, org_id, candidate_id),
     )
     return cursor.rowcount
+
+
+def correct_application(conn, ctx, candidate_id, core, identity) -> None:
+    """Replace what an applicant sent, keeping their id, link and reveal state."""
+    org_id = require_org(ctx)
+    for table, key, values in (("candidate_core", "id", core), ("candidate_audit", "candidate_id", identity)):
+        conn.execute(
+            "UPDATE %s SET %s WHERE organization_id = ? AND %s = ?"
+            % (table, ", ".join("%s = ?" % column for column in values), key),
+            (*values.values(), org_id, candidate_id))
 
 
 def update_assessment(conn, ctx, candidate_id, *, assessment_score,

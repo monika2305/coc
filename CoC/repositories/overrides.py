@@ -19,8 +19,20 @@ from .base import require_org
 
 # One person is one observation: deciding on them again replaces the earlier
 # decision in every statistic. The earlier one stays in the table and the ledger.
+# If the latest was undone, nobody holds a decision on that person, so none counts.
 _LATEST = ("row_id IN (SELECT MAX(row_id) FROM override_events"
-           " GROUP BY organization_id, job_id, candidate_id)")
+           " GROUP BY organization_id, job_id, candidate_id) AND withdrawn = 0")
+
+
+def withdraw_latest(conn, ctx, job_id, candidate_id) -> int:
+    """Mark the latest decision on someone as undone. It stays in the history."""
+    org_id = require_org(ctx)
+    return conn.execute(
+        """UPDATE override_events SET withdrawn = 1
+           WHERE organization_id = ? AND row_id = (
+               SELECT MAX(row_id) FROM override_events
+               WHERE organization_id = ? AND job_id = ? AND candidate_id = ?)""",
+        (org_id, org_id, job_id, candidate_id)).rowcount
 
 
 def insert_event(conn, ctx, *, candidate_id, ai_rank, ai_recommended, recruiter_decision,
@@ -89,22 +101,6 @@ def count_events(conn, ctx, where_sql="", params=(), latest_only=False):
         sql += " AND " + where_sql
     row = conn.execute(sql, (org_id,) + tuple(params)).fetchone()
     return int(row["c"]) if row else 0
-
-
-def delete_for_candidate_decision(conn, ctx, candidate_id, recruiter_decision):
-    """Remove this organization's override rows for one candidate + decision value."""
-    org_id = require_org(ctx)
-    cursor = conn.cursor()
-    cursor.execute(
-        """DELETE FROM override_events
-           WHERE organization_id = ? AND candidate_id = ? AND recruiter_decision = ?""",
-        (org_id, candidate_id, recruiter_decision),
-    )
-    if cursor.rowcount:
-        # Re-selecting someone drops the earlier rejection from the statistics.
-        # The ledger keeps the fact that it existed.
-        ledger.append(conn, ctx, "OVERRIDE_WITHDRAWN", candidate_id, {"events": cursor.rowcount})
-    return cursor.rowcount
 
 
 def clear_events(conn, ctx):

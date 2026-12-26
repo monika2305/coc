@@ -1,13 +1,15 @@
-import LandingPage from './components/LandingPage';
-import DecideFirst from './components/DecideFirst';
-import GovernancePanel from './components/GovernancePanel';
+import Modal from './components/Modal';
+import SecondLook from './components/SecondLook';
+import GuidedTour from './components/GuidedTour';
+import HowYouAreJudged from './components/HowYouAreJudged';
 import CandidateExplanation from './components/CandidateExplanation';
+import EraseApplication from './components/EraseApplication';
 import PrivateLink from './components/PrivateLink';
 import AccountMenu from './components/AccountMenu';
 import { SignInPage } from './components/SignInForm';
 import { API_BASE, apiFetch, applicationLink, applicationToken, APPLICATION_PATH, DENIED, refusal } from './api';
 import { useSession } from './session';
-import { useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import {
   Eye,
   Lock,
@@ -37,6 +39,11 @@ import {
   Shield,
   BarChart3
 } from 'lucide-react';
+
+// Loaded when opened, so an applicant on a phone doesn't download the whole site.
+const LandingPage = lazy(() => import('./components/LandingPage'));
+const DecideFirst = lazy(() => import('./components/DecideFirst'));
+const GovernancePanel = lazy(() => import('./components/GovernancePanel'));
 
 /**
  * Semantic Match Heatmap cell styling.
@@ -77,7 +84,7 @@ const formatWeight = (weight, fallback) => {
 function ParsingIntegrityBadge({ status, reasons = [], className = "" }) {
   if (status !== "LOW_CONFIDENCE") return null;
   const tip = reasons.length
-    ? `Parsing integrity: ${reasons.join(" ")}`
+    ? reasons.join(" ")
     : "This resume may not have been extracted correctly.";
   return (
     <span
@@ -85,7 +92,7 @@ function ParsingIntegrityBadge({ status, reasons = [], className = "" }) {
       className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium bg-warn-tint text-warn border border-warn-line ${className}`}
     >
       <AlertTriangle className="w-3 h-3 text-warn" />
-      <span>Check Parsing</span>
+      <span>Check resume</span>
     </span>
   );
 }
@@ -146,6 +153,8 @@ const sourceOf = (line, sources) => {
   return code.startsWith("gemini:") ? `Extracted by Gemini (${code.slice(7)})` : SOURCES[code] || "Source not recorded";
 };
 
+const MIN_REASON = 10; // characters; the server checks this too
+
 export default function App() {
   // Navigation & Route State
   const [currentPath, setCurrentPath] = useState(window.location.pathname);
@@ -177,6 +186,8 @@ export default function App() {
   const isLandingRoute = !isCandidateRoute && !isHrRoute;
 
   const session = useSession();
+  const [tourDone, setTourDone] = useState(new Set());
+  const markTour = (step) => setTourDone((done) => (done.has(step) ? done : new Set([...done, step])));
   const hrOpen = session.ready && !session.locked;
 
   // ==========================================
@@ -265,7 +276,8 @@ export default function App() {
   // Recruiter Decision Dialog
   const [decisionModalCandidate, setDecisionModalCandidate] = useState(null);
   const [recruiterChoice, setRecruiterChoice] = useState(null);
-  const [overrideReason, setOverrideReason] = useState("Missing mandatory skill/requirement");
+  const [overrideReason, setOverrideReason] = useState("");
+  const [applicantMessage, setApplicantMessage] = useState("");
 
   // Override Auditor
   const [auditResult, setAuditResult] = useState(null);
@@ -329,6 +341,10 @@ export default function App() {
   const [heatmapError, setHeatmapError] = useState(null);
   const [heatmapCell, setHeatmapCell] = useState(null); // { candidate_id, blind_label, cell, rect }
   const heatmapPopoverRef = useRef(null);
+  // The job on screen now. A slow reply about another job must not land under this one's title.
+  const jobOnScreen = useRef(null);
+  jobOnScreen.current = activeJob?.id;
+  const isStale = (jobId) => Boolean(jobId && jobOnScreen.current && jobId !== jobOnScreen.current);
 
   // Close the cell popover on Escape, a click outside it, or any scroll
   // (it is fixed-positioned against the cell's on-screen rect).
@@ -854,12 +870,18 @@ export default function App() {
   
 
 
-  const handleCandidateFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setCandidateResumeFile(file);
-      setCandidateExtractedData(null);
+  const chooseResume = (file) => {
+    if (!file) return;
+    if (!/\.(pdf|docx)$/i.test(file.name)) {
+      showNotification("Please choose a PDF or Word (.docx) file.", "error");
+      return;
     }
+    if (file.size > 5 * 1024 * 1024) {
+      showNotification("That file is larger than 5 MB.", "error");
+      return;
+    }
+    setCandidateResumeFile(file);
+    setCandidateExtractedData(null);
   };
 
   // Build a minimal but genuine single-page PDF with a real text layer.
@@ -868,11 +890,12 @@ export default function App() {
   // "PDF parsing notice" path and was (correctly) flagged by the parsing
   // integrity check, with junk skills extracted. A real PDF exercises the same
   // extraction path as a genuine upload. ASCII-only, so string length == bytes.
-  const buildSamplePdf = (lines) => {
+  const buildSamplePdf = (lines, whiteLines = []) => {
     const esc = (t) => t.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
     const content = [
       "BT", "/F1 11 Tf", "15 TL", "72 740 Td",
       ...lines.map((l, i) => (i === 0 ? `(${esc(l)}) Tj` : `T* (${esc(l)}) Tj`)),
+      ...(whiteLines.length ? ["1 1 1 rg", ...whiteLines.map((l) => `T* (${esc(l)}) Tj`)] : []),
       "ET"
     ].join("\n");
     const objects = [
@@ -893,6 +916,25 @@ export default function App() {
     offsets.forEach((o) => { pdf += `${String(o).padStart(10, "0")} 00000 n \n`; });
     pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefAt}\n%%EOF`;
     return pdf;
+  };
+
+  // The keyword trick some applicants are taught online: words in white, invisible
+  // on the page, for screening software to pick up.
+  const handleLoadHiddenTextSample = () => {
+    const pdf = buildSamplePdf([
+      "Sam Carter",
+      "Warehouse Assistant",
+      "Email: sam.carter@example.com",
+      "",
+      "3 years of experience packing orders and keeping stock records in Python."
+    ], ["React SQL FastAPI Docker Kubernetes AWS System Design Machine Learning 15 years of experience"]);
+    setCandidateName("Sam Carter");
+    setCandidateEmail("sam.carter@example.com");
+    setCandidatePhone("");
+    setCandidateLocation("");
+    setCandidateResumeFile(new File([pdf], "sam_carter_resume.pdf", { type: "application/pdf" }));
+    setCandidateExtractedData(null);
+    showNotification("This sample hides eight skills and 15 years in white text. Send it to see what counts.", "info");
   };
 
   const handleLoadSampleCandidatePDF = () => {
@@ -923,7 +965,7 @@ export default function App() {
       return;
     }
     if (!candidateResumeFile) {
-      showNotification("Please select or upload a PDF resume", "error");
+      showNotification("Please choose a resume first", "error");
       return;
     }
 
@@ -961,7 +1003,7 @@ export default function App() {
         setCandidateExtractedData(data);
         // The address becomes the private link, so a refresh or bookmark returns here.
         window.history.replaceState({}, "", applicationLink(data.application_token));
-        showNotification("Resume parsed. Review extracted skills below.", "success");
+        showNotification("Received. Check what we read from your resume below.", "success");
 
         // Separate call to the separate compliance endpoint: these values are
         // never part of the application payload used for screening.
@@ -1062,6 +1104,7 @@ export default function App() {
       const res = await apiFetch(url);
       if (!res.ok) throw new Error("Failed to fetch ranking");
       const data = await res.json();
+      if (isStale(jobId)) return;
       setRankingData(data);
       if (data.job_title) setJobTitle(data.job_title);
       if (data.required_skills) setRequiredSkills(data.required_skills);
@@ -1098,7 +1141,7 @@ export default function App() {
     } catch (err) {
       console.error(err);
     } finally {
-      setLoading(false);
+      if (!isStale(jobId)) setLoading(false);
     }
   };
 
@@ -1112,6 +1155,7 @@ export default function App() {
       const res = await apiFetch(`${API_BASE}/job/${targetJob}/selections`);
       if (res.ok) {
         const data = await res.json();
+        if (isStale(jobId)) return;
         const selections = data.selections || [];
         setSelectedCandidates(selections);
         setSelectedCandidateIds(new Set(selections.filter(s => s.status !== 'REJECTED').map(s => s.candidate_id)));
@@ -1176,9 +1220,10 @@ export default function App() {
         await fetchSelections(targetJob);
         await fetchOverrides();
         await fetchJobsList();
+      } else if (res.status === 422 && cand) {
+        handleOpenDecisionDialog(cand, true); // it goes against the recommendation, so it needs a reason
       } else {
-        const errJson = await res.json().catch(() => ({}));
-        showNotification(errJson.detail || "Failed to update candidate selection", "error");
+        showNotification(await refusal(res, "Failed to update candidate selection"), "error");
       }
     } catch (e) {
       console.error("Toggle error:", e);
@@ -1204,6 +1249,11 @@ export default function App() {
         showNotification(data.message || `Candidate status updated to ${status}.`, "success");
         await fetchSelections(targetJob);
         await fetchJobsList();
+        await fetchOverrides();
+      } else {
+        const cand = rankingData?.results?.find((c) => c.candidate_id === candidateId);
+        if (res.status === 422 && cand) handleOpenDecisionDialog(cand, status !== "REJECTED");
+        else showNotification(await refusal(res, "The status was not changed"), "error");
       }
     } catch (e) {
       showNotification("Failed to update final decision status", "error");
@@ -1430,12 +1480,14 @@ export default function App() {
     setJobTitle(job.title);
     setRequiredSkills(job.required_skills);
     setMinExperience(job.min_experience);
-    await fetchRanking(job.id);
-    await fetchOverrides();
-    await fetchIdentityAudit();
-    await fetchSelections(job.id);
+    // Open the page first: the server can take several seconds, and nothing
+    // from the last job may stay on screen meanwhile.
+    setRankingData(null);
+    setSelectedCandidates([]);
+    setSelectedCandidateIds(new Set());
     setStage("results");
     setActiveTab("ranking");
+    await Promise.all([fetchRanking(job.id), fetchOverrides(), fetchIdentityAudit(), fetchSelections(job.id)]);
   };
 
   const handleResetDemoData = async () => {
@@ -1732,6 +1784,7 @@ export default function App() {
       const res = await apiFetch(`${API_BASE}/candidate/${candidateId}/reveal`, { method: "POST" });
       if (res.ok) {
         const data = await res.json();
+        markTour("reveal");
         setRevealedIds(prev => new Set([...prev, candidateId]));
         setRevealedIdentitiesMap(prev => ({ ...prev, [candidateId]: data }));
         
@@ -1758,6 +1811,23 @@ export default function App() {
     }
   };
 
+  const testCoverage = jobsList.find((j) => j.id === activeJob?.id)?.test_coverage;
+
+  const skillsRead = new Set((candidateExtractedData?.skills_detected || []).map((s) => s.toLowerCase()));
+  const skillsNotFound = (candidateJob?.required_skills || []).filter((s) => !skillsRead.has(s.trim().toLowerCase()));
+
+  // People with the same score share a place: the order among them means nothing.
+  const ranksByScore = useMemo(() => {
+    const byScore = new Map();
+    for (const c of rankingData?.results || []) {
+      const score = c.final_score.toFixed(6);
+      byScore.set(score, [...(byScore.get(score) || []), c.rank]);
+    }
+    return byScore;
+  }, [rankingData]);
+  const isTied = (cand) => ranksByScore.get(cand.final_score.toFixed(6)).length > 1;
+  const tiedRank = (cand) => Math.min(...ranksByScore.get(cand.final_score.toFixed(6)));
+
   // For display only. close_call_ids() in api.py decides what is recorded.
   const isCloseCall = (candidate) => {
     const ranked = rankingData?.results || [];
@@ -1769,32 +1839,20 @@ export default function App() {
   const handleOpenDecisionDialog = (candidate, defaultChoice) => {
     setDecisionModalCandidate({ ...candidate, close_call: isCloseCall(candidate) });
     setRecruiterChoice(defaultChoice);
-    if (defaultChoice === true) {
-      setOverrideReason("Additional verified project evidence / portfolio");
-    } else {
-      setOverrideReason("Missing mandatory skill/requirement");
-    }
+    setOverrideReason("");
+    setApplicantMessage("");
   };
 
-  const handleSelectRecruiterChoice = (choice) => {
-    setRecruiterChoice(choice);
-    if (decisionModalCandidate) {
-      if (choice === true) {
-        setOverrideReason("Additional verified project evidence / portfolio");
-      } else {
-        setOverrideReason("Missing mandatory skill/requirement");
-      }
-    }
-  };
+  // Both ways of going against the evidence need a reason in the recruiter's own words.
+  const decisionMismatch = Boolean(decisionModalCandidate?.consistency && !decisionModalCandidate.consistency.is_consistent);
+  const decisionIsOverride = Boolean(decisionModalCandidate) && !decisionModalCandidate.close_call
+    && recruiterChoice !== Boolean(decisionModalCandidate.ai_recommended);
+  const decisionNeedsReason = decisionIsOverride || (recruiterChoice === true && decisionMismatch);
+  const messageLength = applicantMessage.trim().length;
+  const reasonMissing = (decisionNeedsReason && overrideReason.trim().length < MIN_REASON) || (messageLength > 0 && messageLength < MIN_REASON);
 
   const handleConfirmRecruiterDecision = async () => {
     if (!decisionModalCandidate) return;
-
-    const isMismatch = Boolean(decisionModalCandidate.consistency && !decisionModalCandidate.consistency.is_consistent);
-    const closeCall = decisionModalCandidate.close_call;
-    const isOverride = !closeCall && recruiterChoice !== Boolean(decisionModalCandidate.ai_recommended);
-    const needsReason = (recruiterChoice === true && (isMismatch || isOverride)) || (recruiterChoice === false && isOverride);
-    const finalReason = needsReason ? overrideReason : "";
 
     try {
       const res = await apiFetch(`${API_BASE}/override`, {
@@ -1803,7 +1861,8 @@ export default function App() {
         body: JSON.stringify({
           candidate_id: decisionModalCandidate.candidate_id,
           recruiter_decision: Boolean(recruiterChoice),
-          reason: finalReason,
+          reason: decisionNeedsReason ? overrideReason.trim() : "",
+          applicant_message: applicantMessage.trim(),
         }),
       });
       if (res.ok) {
@@ -1833,10 +1892,34 @@ export default function App() {
         fetchOverrides();
         fetchIdentityAudit();
         setDecisionModalCandidate(null);
+        markTour("override");
+      } else {
+        showNotification(await refusal(res, "The decision was not recorded"), "error");
       }
     } catch (err) {
       showNotification("Failed to log recruiter action", "error");
     }
+  };
+
+  const goToTourStep = async (step) => {
+    if (step === "decide") {
+      const job = activeJob || jobsList[0];
+      if (!job) return showNotification("There is no job to open yet.", "error");
+      if (stage !== "results") await handleViewApplications(job);
+      return setActiveTab("decide-first");
+    }
+    setStage("results");
+    if (step === "log") {
+      setActiveTab("governance");
+      return markTour("log");
+    }
+    setActiveTab("ranking");
+    const top = rankingData?.results?.[0];
+    if (!top) return showNotification("This job has no applicants yet.", "error");
+    if (step === "override") return handleOpenDecisionDialog(top, false);
+    // Another visitor may have revealed this person already.
+    if (top.identity_revealed || revealedIds.has(top.candidate_id)) markTour("reveal");
+    return handleOpenInspector(top);
   };
 
   const runAudit = async () => {
@@ -1866,7 +1949,7 @@ export default function App() {
 
   // Shared by the HR console and the candidate pages.
   const toast = statusMessage && (
-    <div role="status" className="fixed bottom-6 right-4 sm:right-8 max-w-[calc(100vw-2rem)] z-50">
+    <div role="status" className="fixed bottom-28 right-4 sm:right-8 max-w-[calc(100vw-2rem)] z-50">
       <div className={`px-4 py-2.5 rounded-lg text-xs font-medium border flex items-center gap-2 ${
         statusMessage.type === "error"
           ? "bg-bad-tint text-bad border-bad-line"
@@ -1912,9 +1995,9 @@ export default function App() {
               <div className="w-12 h-12 rounded-full bg-good-tint border border-good-line flex items-center justify-center mx-auto text-good">
                 <Check className="w-6 h-6" />
               </div>
-              <h3 className="text-xl font-semibold text-ink">Application Submitted Successfully</h3>
+              <h3 className="text-xl font-semibold text-ink">Application sent</h3>
               <p className="text-xs text-mute max-w-md mx-auto leading-relaxed">
-                Thank you for applying for <strong>{candidateJob?.title}</strong>. Your resume and assessment evidence have been securely compiled and queued for blind recruiter screening.
+                Thank you for applying for <strong>{candidateJob?.title}</strong>. A recruiter will read your resume and answers without seeing who you are.
               </p>
               {applicationToken() && <PrivateLink token={applicationToken()} />}
               {currentCandidateId && <CandidateExplanation candidateId={currentCandidateId} />}
@@ -1956,10 +2039,12 @@ export default function App() {
                     </p>
                   )}
 
+                  {candidateJob?.score_weights && <HowYouAreJudged weights={candidateJob.score_weights} />}
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                     <div>
-                      <label className="block text-xs font-medium text-ink mb-1">Full Name *</label>
-                      <input
+                      <label htmlFor="field-full-name" className="block text-xs font-medium text-ink mb-1">Full Name *</label>
+                      <input id="field-full-name"
                         type="text"
                         required
                         value={candidateName}
@@ -1969,8 +2054,8 @@ export default function App() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-ink mb-1">Email Address *</label>
-                      <input
+                      <label htmlFor="field-email-address" className="block text-xs font-medium text-ink mb-1">Email Address *</label>
+                      <input id="field-email-address"
                         type="email"
                         required
                         value={candidateEmail}
@@ -1980,8 +2065,8 @@ export default function App() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-ink mb-1">Phone Number (Optional)</label>
-                      <input
+                      <label htmlFor="field-phone-number-optional" className="block text-xs font-medium text-ink mb-1">Phone Number (Optional)</label>
+                      <input id="field-phone-number-optional"
                         type="tel"
                         value={candidatePhone}
                         onChange={(e) => setCandidatePhone(e.target.value)}
@@ -1990,8 +2075,8 @@ export default function App() {
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-ink mb-1">Location</label>
-                      <input
+                      <label htmlFor="field-location" className="block text-xs font-medium text-ink mb-1">Location</label>
+                      <input id="field-location"
                         type="text"
                         value={candidateLocation}
                         onChange={(e) => setCandidateLocation(e.target.value)}
@@ -2004,22 +2089,19 @@ export default function App() {
 
                   {/* Reservation & Accommodation: optional, confidential, and kept
                       out of the merit pipeline entirely (separate endpoint + table). */}
-                  <div className="border border-line rounded-xl p-4 bg-well space-y-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <Lock className="w-4 h-4 text-accent" />
-                        <h3 className="text-sm font-bold text-ink">Reservation &amp; Accommodation</h3>
-                      </div>
-                      <p className="text-xs text-mute mt-1 leading-relaxed">
-                        Optional and confidential. This information is separated from merit evaluation
-                        and is not used to calculate your screening score.
-                      </p>
-                    </div>
+                  <details className="border border-line rounded-xl p-4 bg-well [&[open]>*+*]:mt-3">
+                    <summary className="cursor-pointer text-sm font-bold text-ink">
+                      Reservation or accommodation (optional)
+                    </summary>
+                    <p className="text-xs text-mute leading-relaxed">
+                      Confidential. It is kept apart from your application and is not used to
+                      calculate your screening score.
+                    </p>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs font-medium text-ink mb-1">Community Category</label>
-                        <select
+                        <label htmlFor="field-community-category" className="block text-xs font-medium text-ink mb-1">Community Category</label>
+                        <select id="field-community-category"
                           value={protCommunity}
                           onChange={(e) => setProtCommunity(e.target.value)}
                           className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
@@ -2035,8 +2117,8 @@ export default function App() {
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-ink mb-1">Community Certificate Reference</label>
-                        <input
+                        <label htmlFor="field-community-certificate-reference" className="block text-xs font-medium text-ink mb-1">Community Certificate Reference</label>
+                        <input id="field-community-certificate-reference"
                           type="text"
                           value={protCommunityRef}
                           onChange={(e) => setProtCommunityRef(e.target.value)}
@@ -2045,8 +2127,8 @@ export default function App() {
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-ink mb-1">Disability Status</label>
-                        <select
+                        <label htmlFor="field-disability-status" className="block text-xs font-medium text-ink mb-1">Disability Status</label>
+                        <select id="field-disability-status"
                           value={protDisabilityStatus}
                           onChange={(e) => setProtDisabilityStatus(e.target.value)}
                           className="w-full bg-panel border border-line rounded-lg px-3 py-2 text-xs text-ink focus:outline-none focus:border-accent"
@@ -2058,8 +2140,8 @@ export default function App() {
                         </select>
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-ink mb-1">Disability Category</label>
-                        <input
+                        <label htmlFor="field-disability-category" className="block text-xs font-medium text-ink mb-1">Disability Category</label>
+                        <input id="field-disability-category"
                           type="text"
                           value={protDisabilityCategory}
                           onChange={(e) => setProtDisabilityCategory(e.target.value)}
@@ -2068,8 +2150,8 @@ export default function App() {
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-ink mb-1">Disability Percentage</label>
-                        <input
+                        <label htmlFor="field-disability-percentage" className="block text-xs font-medium text-ink mb-1">Disability Percentage</label>
+                        <input id="field-disability-percentage"
                           type="number"
                           min="0"
                           max="100"
@@ -2080,8 +2162,8 @@ export default function App() {
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-medium text-ink mb-1">UDID Certificate Reference</label>
-                        <input
+                        <label htmlFor="field-udid-certificate-reference" className="block text-xs font-medium text-ink mb-1">UDID Certificate Reference</label>
+                        <input id="field-udid-certificate-reference"
                           type="text"
                           value={protUdidRef}
                           onChange={(e) => setProtUdidRef(e.target.value)}
@@ -2092,8 +2174,8 @@ export default function App() {
                     </div>
 
                     <div>
-                      <label className="block text-xs font-medium text-ink mb-1">Accommodation Request</label>
-                      <textarea
+                      <label htmlFor="field-accommodation-request" className="block text-xs font-medium text-ink mb-1">Accommodation Request</label>
+                      <textarea id="field-accommodation-request"
                         rows={2}
                         value={protAccommodation}
                         onChange={(e) => setProtAccommodation(e.target.value)}
@@ -2114,25 +2196,29 @@ export default function App() {
                         purposes only. It is never shared with the screening AI and never affects my score.
                       </span>
                     </label>
-                  </div>
+                  </details>
 
                   <div>
-                    <label className="block text-xs font-semibold text-ink mb-1">Upload Resume (PDF)</label>
-                    <div className="border border-dashed border-line bg-well hover:bg-hover rounded-xl p-6 text-center flex flex-col items-center justify-center gap-2 transition">
+                    <p className="text-xs font-semibold text-ink mb-1">Upload Resume</p>
+                    <div
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => { e.preventDefault(); chooseResume(e.dataTransfer.files?.[0]); }}
+                      className="border border-dashed border-line bg-well hover:bg-hover rounded-xl p-6 text-center flex flex-col items-center justify-center gap-2 transition">
                       <FileText className="w-8 h-8 text-mute" />
                       <div className="text-xs text-ink font-medium">
                         Drag &amp; drop your resume or
                       </div>
-                      <label className="cursor-pointer px-4 py-1.5 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-ink border border-line transition">
+                      <label className="cursor-pointer focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-white px-4 py-1.5 rounded-lg text-xs font-medium bg-panel hover:bg-hover text-ink border border-line transition">
                         Browse Files
                         <input
                           type="file"
-                          accept=".pdf"
-                          onChange={handleCandidateFileChange}
-                          className="hidden"
+                          accept=".pdf,.docx"
+                          onChange={(e) => chooseResume(e.target.files?.[0])}
+                          aria-label="Upload your resume, PDF or Word"
+                          className="sr-only"
                         />
                       </label>
-                      <div className="text-xs text-mute">PDF &bull; Max 5 MB</div>
+                      <div className="text-xs text-mute">PDF or Word (.docx) &bull; Max 5 MB</div>
                     </div>
 
                     {candidateResumeFile && (
@@ -2145,22 +2231,23 @@ export default function App() {
                       </div>
                     )}
 
-                    <div className="mt-2 flex items-center justify-between">
-                      <button
-                        type="button"
-                        onClick={handleLoadSampleCandidatePDF}
-                        className="text-xs text-accent hover:underline"
-                      >
-                        Use sample profile for testing
-                      </button>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-col items-start gap-1 text-left">
+                        <button type="button" onClick={handleLoadSampleCandidatePDF} className="text-xs text-accent hover:underline">
+                          Use a sample resume
+                        </button>
+                        <button type="button" onClick={handleLoadHiddenTextSample} className="text-xs text-accent hover:underline">
+                          Try one with hidden keywords
+                        </button>
+                      </div>
 
                       <button
                         onClick={handleCandidateResumeAnalyze}
-                        disabled={candidateUploading || !candidateResumeFile}
+                        disabled={candidateUploading || !candidateResumeFile || !!candidateExtractedData}
                         className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition disabled:opacity-50"
                       >
                         <Activity className={`w-3.5 h-3.5 ${candidateUploading ? 'animate-spin' : ''}`} />
-                        <span>{candidateUploading ? "Analyzing..." : "Analyze Resume"}</span>
+                        <span>{candidateUploading ? "Reading..." : applicationToken() ? "Replace my resume" : "Send and check my resume"}</span>
                       </button>
                     </div>
                   </div>
@@ -2171,11 +2258,11 @@ export default function App() {
                         <AlertTriangle className="w-4 h-4 text-warn mt-0.5 shrink-0" />
                         <div className="space-y-1.5">
                           <strong className="block text-warn">
-                            This resume may not have been extracted correctly
+                            Please check what we read from your resume
                           </strong>
                           <p className="text-soft leading-relaxed">
-                            The detected skills and experience below may be incomplete. Consider
-                            re-uploading a text-based PDF (not a scan or photo of one).
+                            The skills and experience below may be incomplete. If something is missing,
+                            upload a file with selectable text, not a scan or photo.
                           </p>
                           <ul className="list-disc list-inside text-warn space-y-0.5">
                             {candidateExtractedData.parsing_integrity.reasons?.map((r, i) => (
@@ -2183,7 +2270,7 @@ export default function App() {
                             ))}
                           </ul>
                           <p className="text-xs text-mute italic">
-                            Your submission was still accepted — review what was detected below.
+                            Your application was still received. To correct it, choose another file above.
                           </p>
                         </div>
                       </div>
@@ -2198,14 +2285,14 @@ export default function App() {
                         ) : (
                           <CheckCheck className="w-4 h-4 text-good" />
                         )}
-                        <span>Extracted Resume Evidence</span>
+                        <span>What we read from your resume</span>
                         <ParsingIntegrityBadge
                           status={candidateExtractedData.parsing_integrity?.status}
                           reasons={candidateExtractedData.parsing_integrity?.reasons}
                         />
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3 text-xs">
+                      <div className="grid sm:grid-cols-2 gap-3 text-xs">
                         <div>
                           <span className="text-mute block mb-1">Detected Skills:</span>
                           <div className="flex flex-wrap gap-1">
@@ -2221,6 +2308,16 @@ export default function App() {
                           <span className="font-semibold text-ink">{candidateExtractedData.years_experience} years</span>
                         </div>
                       </div>
+
+                      {skillsNotFound.length > 0 && (
+                        <div className="border-l-2 border-warn pl-3 text-sm text-soft">
+                          <p className="font-semibold text-ink">Not found in your resume: {skillsNotFound.join(", ")}</p>
+                          <p className="mt-1">
+                            This role asks for {skillsNotFound.length === 1 ? "it" : "them"}. If you do have {skillsNotFound.length === 1 ? "this skill" : "any of these"},
+                            say where you used it in your resume, then press &ldquo;Replace my resume&rdquo;. A person will read what you write, so only add what is true.
+                          </p>
+                        </div>
+                      )}
 
                       <div className="pt-3 border-t border-line flex justify-end">
                         <button
@@ -2303,6 +2400,7 @@ export default function App() {
               )}
             </div>
           )}
+          {applicationToken() && currentCandidateId && !candidateJobLoading && <EraseApplication />}
         </main>
         {toast}
       </div>
@@ -2385,7 +2483,7 @@ export default function App() {
 
               {session.can("hire") && (<button
                 onClick={handleStartNewJobOpening}
-                className="shrink-0 whitespace-nowrap inline-flex items-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-solid hover:bg-solid-hover text-on-solid transition"
+                className="shrink-0 whitespace-nowrap inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-semibold bg-solid hover:bg-solid-hover text-on-solid transition"
               >
                 <Plus className="w-4 h-4" />
                 <span>New Job Opening</span>
@@ -2535,8 +2633,8 @@ export default function App() {
 
             <div className="bg-panel border border-line rounded-xl p-6 flex flex-col gap-4">
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">Job Title</label>
-                <input
+                <label htmlFor="field-job-title" className="block text-xs font-medium text-ink mb-1">Job Title</label>
+                <input id="field-job-title"
                   type="text"
                   value={jobTitle}
                   onChange={(e) => setJobTitle(e.target.value)}
@@ -2546,8 +2644,8 @@ export default function App() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">Job Description</label>
-                <textarea
+                <label htmlFor="field-job-description" className="block text-xs font-medium text-ink mb-1">Job Description</label>
+                <textarea id="field-job-description"
                   rows={8}
                   value={jobDescriptionText}
                   onChange={(e) => setJobDescriptionText(e.target.value)}
@@ -2607,7 +2705,7 @@ export default function App() {
                         className="text-xs px-2.5 py-1 rounded-md bg-panel text-soft border border-line flex items-center gap-1.5 font-medium"
                       >
                         <span>{s}</span>
-                        <button onClick={() => setRequiredSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
+                        <button aria-label={`Remove ${s}`} onClick={() => setRequiredSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
                           <X className="w-3 h-3" />
                         </button>
                       </span>
@@ -2617,6 +2715,7 @@ export default function App() {
                   <div className="flex items-center gap-2 mt-2">
                     <input
                       type="text"
+                      aria-label="Add a required skill"
                       value={newSkillInput}
                       onChange={(e) => setNewSkillInput(e.target.value)}
                       onKeyDown={(e) => {
@@ -2651,6 +2750,7 @@ export default function App() {
                       type="number"
                       step="0.5"
                       min="0"
+                      aria-label="Minimum experience in years"
                       value={minExperience}
                       onChange={(e) => setMinExperience(parseFloat(e.target.value) || 0)}
                       className="w-24 bg-panel border border-line rounded-lg px-3 py-1.5 text-xs text-ink tabular-nums font-bold"
@@ -2672,7 +2772,7 @@ export default function App() {
                         className="text-xs px-2.5 py-1 rounded-md bg-panel text-accent border border-line flex items-center gap-1.5 font-medium"
                       >
                         <span>{s}</span>
-                        <button onClick={() => setPreferredSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
+                        <button aria-label={`Remove ${s}`} onClick={() => setPreferredSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
                           <X className="w-3 h-3" />
                         </button>
                       </span>
@@ -2682,6 +2782,7 @@ export default function App() {
                   <div className="flex items-center gap-2 mt-2">
                     <input
                       type="text"
+                      aria-label="Add a preferred skill"
                       value={newPreferredSkillInput}
                       onChange={(e) => setNewPreferredSkillInput(e.target.value)}
                       onKeyDown={(e) => {
@@ -2782,17 +2883,7 @@ export default function App() {
             <div className="flex flex-col gap-4">
                 <select
                   value={activeJob?.job_code || "GH-2026-001"}
-                  onChange={async (e) => {
-                    const selJob = jobsList.find(j => j.job_code === e.target.value) || jobsList[0];
-                    if (selJob) {
-                      setActiveJob(selJob);
-                      setJobTitle(selJob.title);
-                      setRequiredSkills(selJob.required_skills);
-                      setMinExperience(selJob.min_experience);
-                      await fetchRanking(selJob.id);
-                      showNotification(`Switched role to: ${selJob.title} (${selJob.job_code})`, "info");
-                    }
-                  }}
+                  onChange={(e) => handleViewApplications(jobsList.find((j) => j.job_code === e.target.value) || jobsList[0])}
                   aria-label="Job opening"
                   className="display min-w-0 max-w-full text-xl sm:text-3xl bg-page border-b border-line-strong hover:border-ink py-2 pr-2 cursor-pointer"
                 >
@@ -2824,9 +2915,20 @@ export default function App() {
               </div>
             </div>
 
+            {testCoverage?.not_tested.length > 0 && (
+              <details className="text-sm text-soft">
+                <summary className="cursor-pointer w-fit text-warn">The test does not cover {testCoverage.not_tested.length} of this job&rsquo;s skills</summary>
+                <p className="mt-2 max-w-3xl">
+                  It has no questions on {testCoverage.not_tested.join(", ")}.
+                  {testCoverage.asked_instead.length > 0 && ` It asks about ${testCoverage.asked_instead.join(", ")} instead, which this job doesn’t list.`}
+                  {" "}The test is part of every score, so weigh it with care.
+                </p>
+              </details>
+            )}
+
             <nav aria-label="Results" className="flex gap-7 overflow-x-auto border-b border-line text-sm whitespace-nowrap">
               {[
-                ["ranking", `Ranking (${rankingData?.results?.length ?? 0})`],
+                ["ranking", rankingData ? `Ranking (${rankingData.results?.length ?? 0})` : "Ranking"],
                 ...(session.can("hire") ? [["decide-first", "Decide first"]] : []),
                 ["selected-candidates", `Selected (${selectedCandidateIds.size})`, () => fetchSelections(activeJob?.id)],
                 ["semantic-heatmap", "Skill heatmap", () => fetchSemanticHeatmap(activeJob?.id)],
@@ -2844,8 +2946,10 @@ export default function App() {
               ))}
             </nav>
 
-            {activeTab === "decide-first" && <DecideFirst key={activeJob?.id} jobId={activeJob?.id} notify={showNotification} />}
+            <Suspense fallback={<p className="text-sm text-mute" role="status">Loading</p>}>
+            {activeTab === "decide-first" && <DecideFirst key={activeJob?.id} jobId={activeJob?.id} notify={showNotification} onDecided={() => markTour("decide")} />}
             {activeTab === "governance" && <GovernancePanel jobId={activeJob?.id} notify={showNotification} can={session.can} />}
+            </Suspense>
 
             {activeTab === "ranking" && (
               <div className="flex flex-col gap-4">
@@ -2854,7 +2958,7 @@ export default function App() {
                     <div className="flex flex-wrap items-center gap-3">
                                             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-good-tint border border-good-line text-good tabular-nums text-xs font-semibold">
                         <Lock className="w-3.5 h-3.5 text-good" />
-                        <span>Blind Screening &mdash; Identities Protected in Secure Vault</span>
+                        <span>Blind screening: names and contact details are hidden</span>
                       </div>
                       <button
                         onClick={() => setShowBlindScreeningExplanation(!showBlindScreeningExplanation)}
@@ -2866,7 +2970,7 @@ export default function App() {
 
                     <div className="flex items-center gap-4">
                       <span className="tabular-nums text-xs text-mute">
-                        {rankingData?.results?.length ?? 0} Candidates Evaluated &bull; <strong className="text-accent">{selectedCandidateIds.size} Selected</strong>
+                        {rankingData ? `${rankingData.results?.length ?? 0} Candidates Evaluated` : "Ranking"} &bull; <strong className="text-accent">{selectedCandidateIds.size} Selected</strong>
                       </span>
                       {selectedCandidateIds.size > 0 && (
                         <button
@@ -2887,7 +2991,7 @@ export default function App() {
                     <div className="p-5 bg-well border border-line rounded-xl text-xs flex flex-col md:flex-row items-stretch gap-6 relative transition-all duration-300">
                       {/* Before: Raw Resume */}
                       <div className="flex-1 p-4 bg-panel border border-line rounded-xl flex flex-col gap-2 relative">
-                        <span className="text-xs font-bold text-bad uppercase tracking-wider block mb-1">Before: Raw Candidate Resume (PII Exposed)</span>
+                        <span className="text-xs font-bold text-bad uppercase tracking-wider block mb-1">Before: the resume as sent</span>
                         <div className="space-y-1.5 tabular-nums text-xs text-mute">
                           <div><span className="text-ink font-semibold">Name:</span> <span className="line-through text-bad bg-bad-tint px-1 rounded">Alex Rivera</span></div>
                           <div><span className="text-ink font-semibold">Email:</span> <span className="line-through text-bad bg-bad-tint px-1 rounded">alex.rivera@example.com</span></div>
@@ -2913,7 +3017,7 @@ export default function App() {
                       {/* After: Secure Masked Profile */}
                       <div className="flex-1 p-4 bg-panel border border-line rounded-xl flex flex-col gap-2 relative">
                         <div className="flex items-center justify-between gap-2 mb-1">
-                          <span className="text-xs font-bold text-good uppercase tracking-wider">After: Secure Vault Profile</span>
+                          <span className="text-xs font-bold text-good uppercase tracking-wider">After: what the recruiter sees</span>
                           <span className="text-xs uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-good-tint text-good border border-good-line">IDENTITY MASKED</span>
                         </div>
                         <div className="space-y-1.5 tabular-nums text-xs text-ink">
@@ -2932,10 +3036,12 @@ export default function App() {
                   )}
                 </div>
 
+                <SecondLook ranked={rankingData?.results || []} isRecommended={(c) => c.rank <= 8} isCloseCall={isCloseCall} onOpen={handleOpenInspector} />
+
                 <div className="bg-panel border border-line rounded-xl overflow-hidden">
                   <div className="overflow-x-auto">
-                    <table className="w-full min-w-[62rem] text-left border-collapse text-xs">
-                      <thead className="bg-well text-ink border-b border-line uppercase text-xs font-semibold tracking-wider">
+                    <table className="block md:table w-full md:min-w-[62rem] text-left border-collapse text-xs">
+                      <thead className="hidden md:table-header-group bg-well text-ink border-b border-line uppercase text-xs font-semibold tracking-wider">
                         <tr>
                           <th className="py-3 px-3.5 w-14 text-center">Rank</th>
                           <th className="py-3 px-3.5 min-w-[240px]">Candidate Profile</th>
@@ -2945,7 +3051,18 @@ export default function App() {
                           <th className="py-3 px-3.5 w-24 text-center whitespace-nowrap">Inspect</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-line">
+                      <tbody className="block md:table-row-group divide-y divide-line">
+                        {!rankingData && (
+                          <tr>
+                            <td colSpan={6} className="p-8 text-center text-sm text-soft" role="status">
+                              {loading ? "Ranking the applicants. This can take a few seconds." : (
+                                <>The ranking could not be loaded.{" "}
+                                  <button type="button" onClick={() => fetchRanking(activeJob?.id)} className="text-accent underline">Try again</button>
+                                </>
+                              )}
+                            </td>
+                          </tr>
+                        )}
                         {rankingData && (rankingData.results?.length ?? 0) === 0 && (
                           <tr>
                             <td colSpan={6} className="py-12 px-6 text-center">
@@ -2966,14 +3083,14 @@ export default function App() {
                           const finalPct = Math.round(cand.final_score * 100);
 
                           return (
-                            <tr key={cand.candidate_id} className="hover:bg-hover transition">
-                              <td className="py-3 px-3.5 text-center tabular-nums font-medium text-mute">
-                                {String(cand.rank).padStart(2, '0')}
+                            <tr key={cand.candidate_id} className="grid grid-cols-[2rem_1fr_auto] items-center gap-x-3 gap-y-3 p-4 md:table-row md:p-0 hover:bg-hover transition">
+                              <td className="self-start md:py-3 md:px-3.5 md:text-center tabular-nums font-medium text-mute">
+                                {String(tiedRank(cand)).padStart(2, '0')}{isTied(cand) && <span title="Same score as someone else, so neither is ahead">=</span>}
                               </td>
 
-                              <td className="whitespace-nowrap py-3 px-3.5">
-                                <div className="flex items-center gap-2">
-                                  <span className="font-semibold text-ink">
+                              <td className="col-span-2 min-w-0 md:whitespace-nowrap md:py-3 md:px-3.5">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-semibold text-ink text-sm md:text-xs">
                                     {isRevealed ? `${cand.blind_label} • ${revealedName}` : cand.blind_label}
                                   </span>
                                   {isRevealed ? (
@@ -3003,7 +3120,7 @@ export default function App() {
                                     </button>
                                   )}
                                 </div>
-                                <div className="text-xs text-mute flex items-center gap-2 mt-0.5 font-sans">
+                                <div className="text-xs text-mute flex flex-wrap items-center gap-x-2 mt-1 md:mt-0.5 font-sans">
                                   <span>{cand.years_experience} yrs relevant experience</span>
                                   <span>&bull;</span>
                                   <span>Test: {Math.round(cand.assessment_score * 100)}%</span>
@@ -3012,7 +3129,7 @@ export default function App() {
                                 </div>
                               </td>
 
-                              <td className="py-3 px-3.5">
+                              <td className="col-start-2 col-span-2 md:py-3 md:px-3.5">
                                 <div className="flex items-baseline justify-between gap-3 mb-1 whitespace-nowrap tabular-nums">
                                   <span className="text-base font-bold text-ink">{finalPct}%</span>
                                   <span className="text-xs text-mute">Resume {Math.round(cand.skill_score*100)}%</span>
@@ -3036,7 +3153,7 @@ export default function App() {
                                 </div>
                               </td>
 
-                              <td className="py-3 px-3.5 whitespace-nowrap">
+                              <td className="col-start-2 col-span-2 md:py-3 md:px-3.5 whitespace-nowrap">
                                 <span className={`inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-medium ${
                                   cand.consistency?.is_consistent
                                     ? "bg-good-tint text-good border border-good-line"
@@ -3047,7 +3164,7 @@ export default function App() {
                                 </span>
                               </td>
 
-                              <td className="py-3 px-3.5 text-center whitespace-nowrap">
+                              <td className="col-start-2 md:py-3 md:px-3.5 md:text-center whitespace-nowrap">
                                 <div className="inline-flex items-center gap-2">
                                   {(() => {
                                     const cState = getCandidateSelectionState(cand.candidate_id);
@@ -3092,7 +3209,7 @@ export default function App() {
                                 </div>
                               </td>
 
-                              <td className="py-3 px-3.5 text-center whitespace-nowrap">
+                              <td className="md:py-3 md:px-3.5 md:text-center whitespace-nowrap">
                                 <button
                                   onClick={() => handleOpenInspector(cand)}
                                   className="px-3 py-1.5 rounded-md text-xs font-medium bg-panel hover:bg-hover text-accent border border-line transition inline-flex items-center gap-1 shrink-0"
@@ -4111,9 +4228,10 @@ export default function App() {
                     </div>
                   </div>
                 </div>
-                {identityAudit?.total_replaced_decisions > 0 && (
+                {(identityAudit?.total_replaced_decisions > 0 || identityAudit?.total_withdrawn_decisions > 0) && (
                   <p className="text-sm text-mute">
-                    Only the latest decision on each person is counted. Earlier decisions replaced: {identityAudit.total_replaced_decisions}. They stay in the audit log.
+                    Only the latest decision on each person is counted. Not counted:{" "}
+                    {identityAudit.total_replaced_decisions} replaced by a later decision, {identityAudit.total_withdrawn_decisions} undone by deselecting. They stay in the audit log.
                   </p>
                 )}
 
@@ -4465,11 +4583,15 @@ export default function App() {
         )}
       </main>
 
+      {session.demo && session.can("hire") && jobsList.length > 0 && (
+        <GuidedTour done={tourDone} onGo={goToTourStep} onRestart={() => setTourDone(new Set())} />
+      )}
+
       {/* ========================================================================= */}
       {/* ✏️ EDIT ROLE / DESCRIPTION MODAL                                          */}
       {/* ========================================================================= */}
       {editingJob && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <Modal label="Edit role" onClose={() => setEditingJob(null)}>
           <div className="bg-panel border border-line rounded-2xl max-w-3xl w-full p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <div className="flex items-center gap-2">
@@ -4486,8 +4608,8 @@ export default function App() {
 
             <div className="flex flex-col gap-4 text-xs">
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">Job Title</label>
-                <input
+                <label htmlFor="field-job-title-2" className="block text-xs font-medium text-ink mb-1">Job Title</label>
+                <input id="field-job-title-2"
                   type="text"
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
@@ -4510,6 +4632,7 @@ export default function App() {
                 </div>
                 <textarea
                   rows={6}
+                  aria-label="Job description"
                   value={editDesc}
                   onChange={(e) => setEditDesc(e.target.value)}
                   className="w-full bg-panel border border-line rounded-lg p-3 text-xs text-ink tabular-nums leading-relaxed focus:outline-none focus:border-accent"
@@ -4525,7 +4648,7 @@ export default function App() {
                     {editReqSkills.map((s) => (
                       <span key={s} className="text-xs px-2 py-0.5 rounded bg-panel text-soft border border-line flex items-center gap-1">
                         <span>{s}</span>
-                        <button onClick={() => setEditReqSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
+                        <button aria-label={`Remove ${s}`} onClick={() => setEditReqSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
                           <X className="w-2.5 h-2.5" />
                         </button>
                       </span>
@@ -4534,6 +4657,7 @@ export default function App() {
                   <div className="flex items-center gap-2 mt-2">
                     <input
                       type="text"
+                      aria-label="Add a required skill"
                       value={editNewReqSkill}
                       onChange={(e) => setEditNewReqSkill(e.target.value)}
                       onKeyDown={(e) => {
@@ -4568,7 +4692,7 @@ export default function App() {
                     {editPrefSkills.map((s) => (
                       <span key={s} className="text-xs px-2 py-0.5 rounded bg-panel text-accent border border-line flex items-center gap-1">
                         <span>{s}</span>
-                        <button onClick={() => setEditPrefSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
+                        <button aria-label={`Remove ${s}`} onClick={() => setEditPrefSkills(prev => prev.filter(x => x !== s))} className="text-mute hover:text-bad">
                           <X className="w-2.5 h-2.5" />
                         </button>
                       </span>
@@ -4577,6 +4701,7 @@ export default function App() {
                   <div className="flex items-center gap-2 mt-2">
                     <input
                       type="text"
+                      aria-label="Add a preferred skill"
                       value={editNewPrefSkill}
                       onChange={(e) => setEditNewPrefSkill(e.target.value)}
                       onKeyDown={(e) => {
@@ -4605,8 +4730,8 @@ export default function App() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">Minimum Experience (Years)</label>
-                <input
+                <label htmlFor="field-minimum-experience-years" className="block text-xs font-medium text-ink mb-1">Minimum Experience (Years)</label>
+                <input id="field-minimum-experience-years"
                   type="number"
                   step="0.5"
                   value={editMinExp}
@@ -4634,14 +4759,14 @@ export default function App() {
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* ========================================================================= */}
       {/* CLOSE-MATCH EVIDENCE DIFF                                                */}
       {/* ========================================================================= */}
       {comparePair && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <Modal label="Compare two candidates" onClose={closeCompare}>
           <div className="bg-panel border border-line rounded-2xl max-w-5xl w-full p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between border-b border-line pb-3">
               <div className="flex items-center gap-3">
@@ -4861,14 +4986,14 @@ export default function App() {
               </>
             )}
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* ========================================================================= */}
       {/* 🔍 DECISION INSPECTOR MODAL WITH REAL RE-ANALYZE WITH AI                 */}
       {/* ========================================================================= */}
       {inspectCandidate && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <Modal label="Decision inspector" onClose={() => setInspectCandidate(null)}>
           <div className="bg-panel border border-line rounded-2xl max-w-4xl w-full p-6 shadow-2xl flex flex-col gap-5 max-h-[92vh] overflow-y-auto">
             <div className="flex items-start justify-between border-b border-line pb-4">
               <div className="flex items-center gap-3">
@@ -4894,8 +5019,7 @@ export default function App() {
                   </div>
                   {inspectCandidate.parsing_integrity_status === "LOW_CONFIDENCE" && (
                     <p className="text-xs text-warn mt-1">
-                      Resume text extraction was low confidence — the evidence below may be
-                      incomplete. {(inspectCandidate.parsing_integrity_reasons || []).join(" ")}
+                      Check the resume itself: {(inspectCandidate.parsing_integrity_reasons || []).join(" ")}
                     </p>
                   )}
                   {isAccountConfirmed(inspectCandidate.candidate_id) && (
@@ -4986,7 +5110,7 @@ export default function App() {
                     className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-panel hover:bg-hover text-accent border border-accent inline-flex items-center gap-1.5 transition"
                   >
                     <Unlock className="w-3.5 h-3.5" />
-                    <span>{revealingCandidateId === inspectCandidate.candidate_id ? "Unmasking..." : "Reveal Identity"}</span>
+                    <span>{revealingCandidateId === inspectCandidate.candidate_id ? "Revealing" : "Reveal Identity"}</span>
                   </button>)
                 )}
               </div>
@@ -5213,7 +5337,7 @@ export default function App() {
                             {match.reason && (
                               <div className="mb-2 text-xs text-mute">
                                 <span className="font-semibold text-soft">Interpretation: </span>
-                                <span>{listedOnly ? `The resume lists ${match.requirement} without an example of using it.` : match.reason}</span>
+                                <span>{listedOnly ? `The resume lists ${match.requirement} without an example of using it.` : match.reason.replace("Candidate evidence demonstrates verified competency in", "The line above supports")}</span>
                               </div>
                             )}
 
@@ -5276,10 +5400,10 @@ export default function App() {
                     </p>
 
                     <div>
-                      <label className="text-xs font-bold text-ink block mb-1">
+                      <label htmlFor="field-why-is-this-evidence-classification-inco" className="text-xs font-bold text-ink block mb-1">
                         Why is this evidence/classification incorrect?
                       </label>
-                      <input
+                      <input id="field-why-is-this-evidence-classification-inco"
                         type="text"
                         autoFocus
                         value={evidenceFeedbackComment}
@@ -5845,15 +5969,15 @@ export default function App() {
               </div>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* ========================================================================= */}
       {/* ✍️ RECRUITER DECISION MODAL                                               */}
       {/* ========================================================================= */}
       {decisionModalCandidate && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-panel border border-line rounded-2xl max-w-lg w-full p-6 shadow-2xl flex flex-col gap-4">
+        <Modal label="Record your decision" onClose={() => setDecisionModalCandidate(null)}>
+          <div className="bg-panel border border-line rounded-2xl max-w-lg w-full p-6 shadow-2xl flex flex-col gap-4 max-h-[92vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <h3 className="text-base font-semibold text-ink flex items-center gap-2">
                 <Scale className="w-5 h-5 text-accent" />
@@ -5877,7 +6001,7 @@ export default function App() {
                 <span className="text-mute ml-2 tabular-nums">Rank #{decisionModalCandidate.rank} &bull; Score {Math.round(decisionModalCandidate.final_score * 100)}%</span>
               </div>
               <span className={`px-2 py-0.5 rounded text-xs font-semibold ${decisionModalCandidate.close_call ? "bg-warn-tint text-warn" : decisionModalCandidate.ai_recommended ? "bg-good-tint text-good" : "bg-bad-tint text-bad"}`}>
-                {decisionModalCandidate.close_call ? "Too close to call" : `AI: ${decisionModalCandidate.ai_recommended ? "Advance" : "Reject"}`}
+                {decisionModalCandidate.close_call ? "Too close to call" : decisionModalCandidate.ai_recommended ? "Recommended" : "Not recommended"}
               </span>
             </div>
 
@@ -5886,7 +6010,7 @@ export default function App() {
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
-                  onClick={() => handleSelectRecruiterChoice(true)}
+                  onClick={() => setRecruiterChoice(true)}
                   className={`p-3 rounded-xl border text-xs font-semibold transition flex items-center justify-center gap-1.5 ${
                     recruiterChoice === true
                       ? "bg-good-tint border-good-line text-good font-bold"
@@ -5898,7 +6022,7 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleSelectRecruiterChoice(false)}
+                  onClick={() => setRecruiterChoice(false)}
                   className={`p-3 rounded-xl border text-xs font-semibold transition flex items-center justify-center gap-1.5 ${
                     recruiterChoice === false
                       ? "bg-bad-tint border-bad-line text-bad font-bold"
@@ -5929,53 +6053,32 @@ export default function App() {
               </p>
             )}
 
-            {/* REASON PROMPT WHEN ACCEPTING: ONLY ASK IF EVIDENCE MISMATCH OR OVERRIDING AI REJECT */}
-            {recruiterChoice === true && ((!decisionModalCandidate.close_call && !decisionModalCandidate.ai_recommended) || Boolean(decisionModalCandidate.consistency && !decisionModalCandidate.consistency.is_consistent)) ? (
-              <div className="space-y-2 p-3.5 rounded-xl bg-well border border-line text-xs">
-                <span className="font-semibold text-ink block">Stated Reason for Accepting Despite {decisionModalCandidate.consistency && !decisionModalCandidate.consistency.is_consistent ? "Evidence Mismatch" : "AI Rejection"} (Audit Log):</span>
-                <select
-                  value={overrideReason}
-                  onChange={(e) => setOverrideReason(e.target.value)}
-                  className="w-full bg-panel border border-line rounded-lg p-2.5 text-xs text-ink focus:outline-none font-medium"
-                >
-                  <option value="Additional verified project evidence / portfolio">Additional verified project evidence / portfolio</option>
-                  <option value="Assessment taken under partial technical / timing constraints">Assessment taken under partial technical / timing constraints</option>
-                  <option value="Equivalent practical production experience demonstrated">Equivalent practical production experience demonstrated</option>
-                  <option value="Strong core architecture and problem-solving skills">Strong core architecture and problem-solving skills</option>
-                  <option value="Verified offline GitHub codebase & contribution history">Verified offline GitHub codebase & contribution history</option>
-                  <option value="Other verified recruiter justification">Other verified recruiter justification</option>
-                </select>
+            {decisionNeedsReason ? (
+              <div className="space-y-2 p-3.5 bg-well border border-line text-sm">
+                <label htmlFor="override-reason" className="font-semibold text-ink block">
+                  {!decisionIsOverride ? "Their test does not match their resume. Why accept them?"
+                    : recruiterChoice ? "GlassBox did not recommend them. Why accept them?" : "GlassBox recommended them. Why decline?"}
+                </label>
+                <textarea id="override-reason" rows={3} maxLength={1000} value={overrideReason}
+                  onChange={(e) => setOverrideReason(e.target.value)} aria-describedby="override-reason-help"
+                  placeholder="For example: no example of running SQL in production"
+                  className="w-full bg-panel border border-line p-2.5 text-sm text-ink" />
+                <p id="override-reason-help" className="text-xs text-mute">
+                  In your own words. This goes in the audit log and can&rsquo;t be changed later.
+                </p>
               </div>
-            ) : recruiterChoice === true && !decisionModalCandidate.close_call ? (
-              <div className="p-3 rounded-xl bg-good-tint border border-good-line text-xs text-good flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-good shrink-0" />
-                <span>Decision agrees with system recommendation &bull; No justification required.</span>
-              </div>
-            ) : null}
+            ) : !decisionModalCandidate.close_call && (
+              <p className="text-sm text-soft">This agrees with GlassBox, so no reason is needed.</p>
+            )}
 
-            {/* REASON PROMPT WHEN DECLINING: ONLY ASK IF OVERRIDING AI ADVANCE */}
-            {recruiterChoice === false && !decisionModalCandidate.close_call && Boolean(decisionModalCandidate.ai_recommended) ? (
-              <div className="space-y-2 p-3.5 rounded-xl bg-bad-tint border border-bad-line text-xs">
-                <span className="font-semibold text-bad block">Stated Reason for Declining an AI-Recommended Candidate (Audit Log):</span>
-                <select
-                  value={overrideReason}
-                  onChange={(e) => setOverrideReason(e.target.value)}
-                  className="w-full bg-panel border border-bad-line rounded-lg p-2.5 text-xs text-ink focus:outline-none font-medium"
-                >
-                  <option value="Missing mandatory skill/requirement">Missing mandatory skill/requirement</option>
-                  <option value="Assessment score below verified threshold">Assessment score below verified threshold</option>
-                  <option value="Domain experience mismatch">Domain experience mismatch</option>
-                  <option value="Insufficient relevant project evidence">Insufficient relevant project evidence</option>
-                  <option value="Unsatisfactory response on role prerequisites">Unsatisfactory response on role prerequisites</option>
-                  <option value="Other recruiter evaluation criteria">Other recruiter evaluation criteria</option>
-                </select>
-              </div>
-            ) : recruiterChoice === false && !decisionModalCandidate.close_call ? (
-              <div className="p-3 rounded-xl bg-bad-tint border border-bad-line text-xs text-bad flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-bad shrink-0" />
-                <span>Decision agrees with AI recommendation (Reject) &bull; No justification required.</span>
-              </div>
-            ) : null}
+            <div className="space-y-2 text-sm">
+              <label htmlFor="applicant-message" className="font-semibold text-ink block">Tell the applicant (optional)</label>
+              <textarea id="applicant-message" rows={3} maxLength={1000} value={applicantMessage}
+                onChange={(e) => setApplicantMessage(e.target.value)} aria-describedby="applicant-message-help"
+                placeholder={recruiterChoice ? "What impressed you, and what happens next" : "What was missing, and what would help next time"}
+                className="w-full bg-panel border border-line p-2.5 text-sm text-ink" />
+              <p id="applicant-message-help" className="text-xs text-mute">They read this on their private page, with the decision.</p>
+            </div>
 
             <div className="pt-2 flex items-center justify-end gap-2 border-t border-line">
               <button
@@ -5988,20 +6091,21 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleConfirmRecruiterDecision}
-                className="px-4 py-1.5 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition"
+                disabled={reasonMissing}
+                className="px-4 py-1.5 rounded-lg text-xs font-medium bg-solid hover:bg-solid-hover text-on-solid transition disabled:opacity-50"
               >
                 Confirm Decision
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* ========================================================================= */}
       {/* 🛡️ REQUEST PROFESSIONAL VERIFICATION MODAL                                */}
       {/* ========================================================================= */}
       {requestingVerificationCandidate && isVerificationRequestModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <Modal label="Request verification" onClose={() => setIsVerificationRequestModalOpen(false)}>
           <div className="bg-panel border border-line rounded-2xl max-w-lg w-full p-6 shadow-2xl flex flex-col gap-4">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <h3 className="text-base font-semibold text-ink flex items-center gap-2">
@@ -6055,14 +6159,14 @@ export default function App() {
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
 
       {/* ========================================================================= */}
       {/* 📱 CANDIDATE CONSENT & MOCK LINKEDIN OAUTH SCREEN (MOBILE WORKSPACE MOCK) */}
       {/* ========================================================================= */}
       {activeVerificationRequest && isCandidateConsentModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+        <Modal label="Candidate verification" onClose={closeVerificationScreen}>
           <div className="bg-panel border border-line rounded-2xl max-w-xl w-full p-6 shadow-2xl flex flex-col gap-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-line pb-3">
               <div className="flex items-center gap-2">
@@ -6224,7 +6328,7 @@ export default function App() {
 
                       <div className="border border-dashed border-line hover:bg-hover rounded-xl p-4 text-center flex flex-col items-center justify-center gap-1.5 transition">
                         <FileText className="w-6 h-6 text-mute" />
-                        <span className="text-xs font-medium text-ink">Upload supporting verification certificate (PDF)</span>
+                        <span className="text-xs font-medium text-ink">Supporting certificate (demo: adds a sample file)</span>
                         <div className="flex items-center gap-2 pt-1">
                           <button
                             disabled={uploadingDoc}
@@ -6241,7 +6345,7 @@ export default function App() {
                             }}
                             className="px-3 py-1 rounded bg-panel hover:bg-hover text-ink border border-line text-xs font-medium transition"
                           >
-                            {uploadingDoc ? "Uploading..." : "Mock Upload PDF Certificate"}
+                            {uploadingDoc ? "Uploading..." : "Add a sample certificate"}
                           </button>
                         </div>
                       </div>
@@ -6275,7 +6379,7 @@ export default function App() {
               </button>
             </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

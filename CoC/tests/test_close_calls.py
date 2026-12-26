@@ -52,7 +52,7 @@ check("A4 exactly 2 points away counts as close, 3 does not",
       api.close_call_ids(edge) == {"6", "7", "8", "9"}, api.close_call_ids(edge))
 
 
-def decide(r, advance, reason="A reason", **extra):
+def decide(r, advance, reason="A clear reason", **extra):
     return hr.post("/override", json={"candidate_id": r["candidate_id"], "recruiter_decision": advance,
                                       "reason": reason, **extra}).json()
 
@@ -117,12 +117,16 @@ check("D1 upgraded in place, earlier decisions still counted",
 print("== E. the browser cannot write the facts")
 first, last = ranked[0], ranked[-1]
 set_gap(first["candidate_id"], 8)
-decide(first, False, "", ai_rank=20, ai_recommended=False, proxy_group="no_gap",
+decide(first, False, "No SQL in production", ai_rank=20, ai_recommended=False, proxy_group="no_gap",
        revealed_at_decision=True, job_id="job_002")
 saved = hr.get("/overrides").json()[0]
 check("E1 false values are ignored", (saved["ai_rank"], saved["ai_recommended"], saved["proxy_group"],
       saved["revealed_at_decision"], saved["job_id"]) == (1, 1, "has_gap", 0, "job_001"), saved)
-check("E2 an override with no reason says so", saved["reason"] == "No reason given", saved)
+count = len(hr.get("/overrides").json())
+refused = [hr.post("/override", json={"candidate_id": first["candidate_id"], "recruiter_decision": False, "reason": text}).status_code
+           for text in ("", "   ", "no", "          x")]
+check("E2 going against the recommendation needs a written reason", refused == [422] * 4
+      and len(hr.get("/overrides").json()) == count, refused)
 conn = api.get_conn()
 conn.execute("UPDATE candidate_audit SET identity_revealed = 1 WHERE candidate_id = ?", (last["candidate_id"],))
 conn.commit()
@@ -180,6 +184,71 @@ conn.commit()
 conn.close()
 check("F6 another organization's decision on the same id replaces nothing",
       hr.get("/identity-audit").json() == now)
+
+print("== F. every way of deciding goes on the record")
+weak, strong = next(r for r in reversed(ranked) if r["candidate_id"] != last["candidate_id"]), sure[1]
+W, S = weak["candidate_id"], strong["candidate_id"]
+
+
+def about(candidate_id):
+    return [d for d in hr.get("/overrides").json() if d["candidate_id"] == candidate_id]
+
+
+def toggle(candidate_id):
+    return hr.post("/candidate/selection/toggle", json={"candidate_id": candidate_id, "job_id": "job_001"})
+
+
+def set_status(candidate_id, status):
+    return hr.post("/candidate/selection/update-status", json={"candidate_id": candidate_id, "job_id": "job_001", "status": status})
+
+
+refused = toggle(W).status_code, set_status(W, "FINAL_INTERVIEW").status_code
+chosen = [x["candidate_id"] for x in hr.get("/job/job_001/selections").json()["selections"]]
+check("F1 quick select cannot skip the reason", refused == (422, 422) and not about(W) and W not in chosen, refused)
+decide(weak, True, "Great portfolio call")
+check("F2 with a reason it goes through, once", toggle(W).status_code == 200 and len(about(W)) == 1, about(W))
+decide(strong, False, "No example of SQL")
+before = len(about(S))
+r = toggle(S)
+check("F3 selecting someone you rejected keeps the rejection", r.status_code == 200 and len(about(S)) == before + 1
+      and any(not d["recruiter_decision"] and d["reason"] == "No example of SQL" for d in about(S)), about(S))
+check("F4 rejecting them later needs a reason too", set_status(S, "REJECTED").status_code == 422)
+check("F5 moving them on adds nothing twice", set_status(S, "FINAL_INTERVIEW").status_code == 200 and len(about(S)) == before + 1)
+check("F6 a made-up status is refused", set_status(S, "HIRED").status_code == 422)
+check("F7 the log is intact", hr.get("/audit-ledger/verify").json()["intact"])
+
+print("== G. undoing a decision")
+COUNTS = ("total_decisions", "total_agreements", "total_overrides", "total_close_calls")
+
+
+def counts():
+    d = hr.get("/identity-audit").json()
+    return [d[k] for k in COUNTS], d["total_withdrawn_decisions"], d["total_replaced_decisions"]
+
+
+P = next(r for r in ranked[:8] if not about(r["candidate_id"]))["candidate_id"]
+start = counts()
+toggle(P)
+during = counts()
+toggle(P)
+after = counts()
+check("G1 selecting counts one decision", during[0][0] == start[0][0] + 1, (start, during))
+check("G2 undoing it takes that decision out of every count", after[0] == start[0] and after[2] == start[2], (start, after))
+check("G3 and says one was undone, so nothing is hidden", after[1] == start[1] + 1 and len(about(P)) == 1, after)
+entry = next(c for c in hr.get("/job/job_001/audit-report/preview").json()["candidates"] if c["candidate_id"] == P)["overrides"]
+check("G4 the report marks it undone, not replaced", [(o["withdrawn"], o["replaced"]) for o in entry] == [(True, False)], entry)
+toggle(P)
+check("G5 selecting again records a new decision", counts()[0][0] == start[0][0] + 1 and len(about(P)) == 2, counts())
+conn = api.get_conn()
+conn.execute("INSERT INTO override_events (organization_id, candidate_id, job_id, ai_rank, ai_recommended, "
+             "recruiter_decision, proxy_group) VALUES ('org_b', ?, 'job_001', 1, 1, 1, 'x')", (P,))
+conn.commit()
+toggle(P)
+left = conn.execute("SELECT withdrawn FROM override_events WHERE organization_id = 'org_b' AND candidate_id = ? "
+                    "ORDER BY row_id DESC", (P,)).fetchone()["withdrawn"]
+conn.close()
+check("G6 another organization's decision is not undone", left == 0 and counts()[0] == start[0], left)
+check("G7 the log is still intact", hr.get("/audit-ledger/verify").json()["intact"])
 
 print("\n%d checks, %d failed" % (checks, failures))
 sys.exit(1 if failures else 0)

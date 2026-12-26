@@ -29,6 +29,7 @@ GENESIS_HASH = "0" * 64
 EVENT_OPENED = "LEDGER_OPENED"
 EVENT_CLEARED = "WORKSPACE_CLEARED"
 EVENT_TIMELINE = "TIMELINE"
+EVENT_ERASED = "APPLICATION_ERASED"
 
 _CREATE = """
     CREATE TABLE IF NOT EXISTS audit_ledger (
@@ -142,6 +143,13 @@ def list_entries(conn, ctx, limit=50):
         (org_id, int(limit))).fetchall()
 
 
+def export_entries(conn, ctx):
+    """Every entry exactly as it was hashed, oldest first, so anyone can recheck it."""
+    org_id = require_org(ctx)
+    return [dict(r) for r in conn.execute(
+        "SELECT * FROM audit_ledger WHERE organization_id = ? ORDER BY seq", (org_id,))]
+
+
 def list_since_clear(conn, ctx, event_type):
     """Entries of one type since the workspace was last cleared, oldest first."""
     org_id = require_org(ctx)
@@ -173,8 +181,11 @@ def verify(conn, ctx, anchor_seq=None, anchor_hash=None):
 
     # Timeline rows sealed since the last sanctioned clear must still be intact.
     cleared_at = max((e["seq"] for e in entries if e["event_type"] == EVENT_CLEARED), default=0)
+    # An applicant's own history goes when they erase their application. The erasure
+    # is itself an entry, so a deletion without one still shows.
+    erased_at = {e["subject"]: e["seq"] for e in entries if e["event_type"] == EVENT_ERASED}
     sealed = {e["timeline_id"]: e for e in entries
-              if e["timeline_id"] is not None and e["seq"] > cleared_at}
+              if e["timeline_id"] is not None and e["seq"] > max(cleared_at, erased_at.get(e["subject"], 0))}
     rows = {r["id"]: r for r in conn.execute(
         "SELECT * FROM candidate_timeline WHERE organization_id = ?", (org_id,))}
     for tid, e in sealed.items():

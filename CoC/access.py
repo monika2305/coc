@@ -51,6 +51,7 @@ _TABLE = {
     """,
     CANDIDATE: """
         GET  /application
+        DELETE /application
         POST /candidate/assessment/submit
         GET  /candidate/status/{candidate_id}
         GET  /candidate/{candidate_id}/explanation
@@ -82,6 +83,7 @@ _TABLE = {
         GET  /identity-audit
         GET  /audit-ledger
         GET  /audit-ledger/verify
+        GET  /audit-ledger/export
         GET  /review-requests
         GET  /job/{job_id}/decide-first
         GET  /ai/feedback

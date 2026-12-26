@@ -178,8 +178,11 @@ python manage_users.py list
 ### Tests
 Each suite is a standalone script using its own temporary database:
 ```bash
-python tests/test_accountability.py
+pip install -r tests/requirements.txt      # once; includes the language model's libraries
+python tests/run_all.py                    # everything, plus the ranking snapshots
+python tests/test_accountability.py        # one suite
 ```
+GitHub runs the same command on every push (`.github/workflows/tests.yml`).
 
 ### Prerequisites
 - **Python**: Version 3.10 or 3.11

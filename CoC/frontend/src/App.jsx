@@ -9,6 +9,7 @@ import AccountMenu from './components/AccountMenu';
 import { SignInPage } from './components/SignInForm';
 import { API_BASE, apiFetch, applicationLink, applicationToken, APPLICATION_PATH, DENIED, refusal } from './api';
 import { useSession } from './session';
+import WakingServer from './components/WakingServer';
 import { lazy, Suspense, useState, useEffect, useMemo, useRef } from 'react';
 import {
   Eye,
@@ -293,6 +294,7 @@ export default function App() {
   // ==========================================
   const [candidateJob, setCandidateJob] = useState(null);
   const [candidateJobLoading, setCandidateJobLoading] = useState(false);
+  const [candidateUnreachable, setCandidateUnreachable] = useState(false);
   const [candidateJobNotFound, setCandidateJobNotFound] = useState(false);
   const [candidateStage, setCandidateStage] = useState("apply-form");
 
@@ -799,7 +801,8 @@ export default function App() {
 
   useEffect(() => {
     if (isCandidateRoute) {
-      fetchCandidateJobDetails(candidateJobIdParam);
+      // Once the server is awake, so a sleeping one is not taken for a missing job.
+      if (session.ready) fetchCandidateJobDetails(candidateJobIdParam);
     } else if (hrOpen) {
       // /verification/:id renders the HR portal behind the modal, so it loads
       // the same dashboard data as the root route.
@@ -808,7 +811,7 @@ export default function App() {
       fetchOverrides();
       fetchIdentityAudit();
     }
-  }, [isCandidateRoute ? `apply:${candidateJobIdParam}` : `hr:${hrOpen}`]);
+  }, [isCandidateRoute ? `apply:${candidateJobIdParam}:${session.ready}` : `hr:${hrOpen}`]);
 
   // Pasting another private link changes only the "#" part, which does not reload.
   useEffect(() => {
@@ -832,11 +835,13 @@ export default function App() {
   const fetchCandidateJobDetails = async (jobIdOrCode) => {
     setCandidateJobLoading(true);
     setCandidateJobNotFound(false);
+    setCandidateUnreachable(false);
     try {
       let idToFetch = jobIdOrCode || "GH-2026-001";
       // A private link: reopen the application where it was left.
       if (window.location.pathname === APPLICATION_PATH) {
         const own = await apiFetch(`${API_BASE}/application`);
+        if (own.status >= 500) throw new Error("Server not available");
         if (!own.ok) {
           setCandidateLinkInvalid(own.status === 401);
           setCandidateJobNotFound(true);
@@ -848,6 +853,7 @@ export default function App() {
         setCandidateStage(application.stages.assessment_completed ? "submitted" : "assessment");
       }
       const res = await apiFetch(`${API_BASE}/job/${idToFetch}`);
+      if (res.status >= 500) throw new Error("Server not available");
       if (!res.ok) {
         setCandidateJobNotFound(true);
         return;
@@ -861,7 +867,7 @@ export default function App() {
         setCandidateAssessmentQuestions(aData.questions || []);
       }
     } catch (e) {
-      setCandidateJobNotFound(true);
+      setCandidateUnreachable(true);
     } finally {
       setCandidateJobLoading(false);
     }
@@ -1975,11 +1981,15 @@ export default function App() {
         </header>
 
         <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-8 py-8 flex flex-col gap-6">
-          {candidateJobLoading ? (
-            <div className="p-12 text-center text-xs text-mute bg-panel border border-line rounded-xl">
-              <RefreshCw className="w-5 h-5 animate-spin text-accent mx-auto mb-2" />
-              <span>Loading job opening details...</span>
+          {!session.ready || candidateUnreachable ? (
+            <div className="p-6 sm:p-10 bg-panel border border-line rounded-xl">
+              <WakingServer
+                failed={session.failed || candidateUnreachable}
+                onRetry={() => (session.ready ? fetchCandidateJobDetails(candidateJobIdParam) : session.tryAgain())}
+              />
             </div>
+          ) : candidateJobLoading || (!candidateJob && !candidateJobNotFound) ? (
+            <p role="status" className="p-12 text-center text-sm text-mute bg-panel border border-line rounded-xl">Loading the job</p>
           ) : candidateJobNotFound ? (
             <div className="p-12 text-center bg-panel border border-line rounded-xl space-y-3">
               <AlertTriangle className="w-8 h-8 text-warn mx-auto" />
@@ -2414,7 +2424,15 @@ export default function App() {
     return <LandingPage onNavigate={navigate} />;
   }
 
-  if (!session.ready) return <p className="workspace p-8 text-sm text-mute" role="status">{session.waking ? "Waking the server. This can take up to a minute." : "Loading GlassBox"}</p>;
+  if (!session.ready) {
+    return (
+      <main className="workspace min-h-screen bg-page text-ink flex flex-col justify-center gap-8 p-6 sm:p-12 font-sans">
+        <h1 className="display text-xl">GlassBox</h1>
+        <WakingServer failed={session.failed} onRetry={session.tryAgain} />
+        <button onClick={() => navigate("/")} className="self-start text-sm text-accent hover:underline">Back to the landing page</button>
+      </main>
+    );
+  }
   if (session.locked) return <SignInPage demo={session.demo} onHome={() => navigate("/")} />;
 
   // =========================================================================

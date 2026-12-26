@@ -1,0 +1,11 @@
+# Only the server goes up. The website in frontend/ is its own Vercel project.
+.env
+.env.*
+*.db
+*.db-*
+frontend
+tests
+docs
+__pycache__
+.claude
+.vercel

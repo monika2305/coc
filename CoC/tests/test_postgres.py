@@ -193,6 +193,19 @@ try:
     with psycopg.connect(URL, autocommit=True) as admin:
         admin.execute("SELECT pg_terminate_backend(%s)", (pid,))
     check("E2 a server that went to sleep is reconnected to", scalar("SELECT COUNT(*) FROM candidate_core") == 32)
+    os.environ["GLASSBOX_PUBLIC_DEMO"] = "on"
+
+    def start_demo():
+        try:
+            demo_mode.start(api.get_conn, CTX, lambda: None)
+        except Exception as error:
+            errors.append(repr(error))
+
+    starts = [threading.Thread(target=start_demo) for _ in range(4)]
+    [s.start() for s in starts]
+    [s.join() for s in starts]
+    check("E3 servers starting together make each demo account once",
+          errors == [] and scalar("SELECT COUNT(*) FROM users") == len(demo_mode.EMAILS), errors)
 finally:
     for database in postgres._databases.values():
         database.pool.close()

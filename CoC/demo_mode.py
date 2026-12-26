@@ -77,6 +77,7 @@ def start(get_conn, ctx, load_sample_data):
     try:
         if not enabled(conn, ctx):
             return "[GlassBox demo] The public demo is ignored because a real account exists."
+        conn.execute("BEGIN IMMEDIATE")  # two servers may start together: the second waits, then finds them made
         existing = {member["email"] for member in repositories.accounts.list_members(conn, ctx)}
         for role, email in EMAILS.items():
             if email not in existing:

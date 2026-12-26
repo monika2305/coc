@@ -21,7 +21,7 @@ Software often helps decide who gets an interview, and the person turned down ra
 
 ## Try it in two minutes
 
-1. Open the [demo](https://coc-orpin.vercel.app/hr). The free server sleeps when idle, so the first visit can take up to a minute.
+1. Open the [demo](https://coc-orpin.vercel.app/hr).
 2. Choose **Recruiter**, then **Start the tour**.
 3. Open a job's application link, choose **Try one with hidden keywords**, and see what GlassBox says about the hidden words.
 
@@ -49,7 +49,7 @@ Built with FastAPI, SQLite, React and Tailwind. [The full guide](CoC/README.md) 
 
 ## What it is not
 
-- It is a prototype, and not ready for real applicants. The demo server loses its data whenever it restarts.
+- It is a prototype, and not ready for real applicants. Applications visitors add to the demo are erased after about a week.
 - Its fairness checks are signals for a person to look into. They do not prove or rule out discrimination, and they are not an independent audit.
 - It finds that a resume names a skill, not that the claim is true.
 - It never hires or rejects anyone. A person does.

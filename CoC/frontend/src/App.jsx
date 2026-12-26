@@ -882,8 +882,8 @@ export default function App() {
       showNotification("Please choose a PDF or Word (.docx) file.", "error");
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      showNotification("That file is larger than 5 MB.", "error");
+    if (file.size > 4 * 1024 * 1024) {
+      showNotification("That file is larger than 4 MB.", "error");
       return;
     }
     setCandidateResumeFile(file);
@@ -2228,7 +2228,7 @@ export default function App() {
                           className="sr-only"
                         />
                       </label>
-                      <div className="text-xs text-mute">PDF or Word (.docx) &bull; Max 5 MB</div>
+                      <div className="text-xs text-mute">PDF or Word (.docx) &bull; Max 4 MB</div>
                     </div>
 
                     {candidateResumeFile && (

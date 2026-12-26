@@ -5275,7 +5275,7 @@ def get_system_evaluation():
     """
     Quantitative Evaluation Benchmark for GlassBox:
     Calculates Accuracy, Precision, Recall, F1, FPR, FNR, 3-Class Confusion Matrix,
-    Error Categorization, and NDCG Ranking Quality against independent human ground truth.
+    Error Categorization, and NDCG Ranking Quality against a fixed set of reference labels.
     Strictly zero candidate PII exposed.
     """
     conn = get_conn()

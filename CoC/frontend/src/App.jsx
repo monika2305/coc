@@ -3271,7 +3271,7 @@ export default function App() {
                         </span>
                       </div>
                       <h4 className="text-sm font-bold text-ink mt-0.5">
-                        Independent Ground-Truth Evaluation{evaluationData?.dataset_size ? ` (${evaluationData.dataset_size} pairs, ${evaluationData.candidates_evaluated} profiles)` : ""}
+                        Compared with reference labels{evaluationData?.dataset_size ? ` (${evaluationData.dataset_size} pairs, ${evaluationData.candidates_evaluated} profiles)` : ""}
                       </h4>
                     </div>
                     <span className="text-xs tabular-nums px-3 py-1 rounded-full bg-well text-mute border border-line font-semibold">
@@ -3306,7 +3306,7 @@ export default function App() {
                   </div>
 
                   <p className="text-xs text-mute leading-relaxed">
-                    Evaluates requirement semantic classification and final deterministic ranking against independently annotated human ground-truth. Semantic similarity percentages represent vector cosine match; final candidate ranking is strictly computed by the locked 50/30/20 deterministic engine.
+                    Evaluates requirement semantic classification and final deterministic ranking against a fixed set of reference labels. Semantic similarity percentages represent vector cosine match; final candidate ranking is strictly computed by the locked 50/30/20 deterministic engine.
                   </p>
                 </div>
 

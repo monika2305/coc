@@ -2071,14 +2071,14 @@ def update_job(job_id: str, req: JobUpdateIn):
 # CANDIDATE-FACING APIS
 # ---------------------------------------------------------------------------
 
-MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+MAX_UPLOAD_BYTES = 4 * 1024 * 1024  # Vercel refuses requests over 4.5 MB itself
 
 
 async def read_upload(upload: UploadFile) -> bytes:
     """Read an uploaded file, refusing one larger than MAX_UPLOAD_BYTES."""
     content = await upload.read(MAX_UPLOAD_BYTES + 1)
     if len(content) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, f"{upload.filename} is larger than the 5 MB limit.")
+        raise HTTPException(413, f"{upload.filename} is larger than the 4 MB limit.")
     return content
 
 

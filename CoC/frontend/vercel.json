@@ -6,7 +6,7 @@
     }
   ],
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "https://glassbox-xgpl.onrender.com/$1" },
+    { "source": "/api/(.*)", "destination": "https://glassbox-api.vercel.app/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

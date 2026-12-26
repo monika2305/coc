@@ -202,7 +202,7 @@ check("D7 bulk upload flags it for a person", bool(flag), flag)
 if flag and up.status_code == 200:
     a = sql("SELECT assessment_score FROM candidate_core WHERE id = ?", (flag[0]["candidate_id"],))
     check("D8 nobody is given an assessment score they did not earn", a[0][0] == 0.0, a[0][0])
-big = local.post("/candidates/bulk", files={"files": ("r.txt", io.BytesIO(b"x" * (5 * 1024 * 1024 + 1)), "text/plain")})
+big = local.post("/candidates/bulk", files={"files": ("r.txt", io.BytesIO(b"x" * (4 * 1024 * 1024 + 1)), "text/plain")})
 check("D9 oversized uploads are refused", big.status_code == 413, big.status_code)
 
 for text, want in (

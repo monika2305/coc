@@ -2471,7 +2471,7 @@ def erase_own_application(request: Request):
         conn.commit()
     finally:
         conn.close()
-    return {"status": "erased", "application": candidate_id}
+    return {"status": "erased", "application": candidate_id, "recovery_copies": bool(DATABASE_SERVER)}
 
 
 @app.get("/candidate/status/{candidate_id}")

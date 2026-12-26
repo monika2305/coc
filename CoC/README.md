@@ -80,7 +80,7 @@ RECRUITER OVERRIDE AUDITOR (Fisher's Exact Test & Divergence Tracking)
     - Limit: text hidden under a photograph, or white text over a dark picture that a scan covers, may not be caught.
 12. **Applicants Keep Control** (`repositories/erasure.py`):
     - Before applying, they are told what software does and what a person does. From their private link they can replace a wrong resume, ask for a human review, or erase everything held about them.
-    - Erasing also removes the text from the database file. What stays, under the application number only: a recruiter's decision with its reason, and the ledger's step names and hashes. The erasure is a ledger entry, so history deleted any other way still shows.
+    - Erasing also removes the text from the SQLite file. A Postgres provider may keep recovery history a little longer (up to 6 hours on Neon's free plan, December 2026), and the applicant is told. What stays, under the application number only: a recruiter's decision with its reason, and the ledger's step names and hashes. The erasure is a ledger entry, so history deleted any other way still shows.
 13. **A Log You Can Check Without Us** (`frontend/src/checkLog.js`):
     - The whole audit log can be saved as a file. The public `/check-log` page recalculates every seal in the reader's own browser, with nothing sent to the server.
     - Limit: a log rebuilt from scratch passes unless it is compared with a hash saved earlier, such as the one printed in each audit report. The page says so.
@@ -136,7 +136,7 @@ npm run dev
 
 Optional: edit a row of `candidate_timeline` with any SQLite tool, press **Check again**, and the changed event is named.
 
-To start fresh, sign in as **Admin** and press **Load Demo**. It loads 32 invented applicants: 20 for the backend job and 12 for the machine learning job.
+To start fresh, sign in as **Admin** and press **Load Demo** (on a server with permanent data, run `python manage_users.py reload-demo` instead). It loads 32 invented applicants: 20 for the backend job and 12 for the machine learning job.
 
 ---
 
@@ -180,6 +180,7 @@ Each suite is a standalone script using its own temporary database:
 ```bash
 pip install -r tests/requirements.txt      # once; includes the language model's libraries
 python tests/run_all.py                    # everything, plus the ranking snapshots
+python tests/run_all.py postgresql://...   # the same on a spare Postgres server
 python tests/test_accountability.py        # one suite
 ```
 GitHub runs the same command on every push (`.github/workflows/tests.yml`).
@@ -194,11 +195,16 @@ Set `GLASSBOX_PUBLIC_DEMO=on` on a server that holds only invented data. Visitor
 
 On Vercel the site reaches the API through its own `/api` address, which `frontend/vercel.json` forwards to the Render server. Change the address there if the server moves. The sign-in cookie needs this, because browsers drop it when the page and the API are on different sites. All visitors then reach the server through Vercel, so people who are not signed in share one request limit.
 
+### Keeping data on a host that wipes its disk
+Set `DATABASE_URL` to a Postgres address (version 14 or newer) and restart. GlassBox creates its tables on first start; data in a SQLite file is not copied over. Remove the setting to go back to SQLite. `postgres.py` translates between the two, so the tables and queries are written once, and GitHub runs the tests on both. Pick a database in the same region as the server: the ranking page makes about 30 database calls.
+
+In a public demo with permanent data, visitors cannot clear the workspace, and applications they add are erased after a week, at the next restart. To start again with only the sample data, run `python manage_users.py reload-demo` with the same `DATABASE_URL`.
+
 ### Environment Variables & Settings
 The application relies on a `.env` file at the backend root directory (`CoC/`) to read configurations:
 - `GEMINI_API_KEY`: Google Gemini API credentials (obtained from [Google AI Studio](https://aistudio.google.com/)).
 - `GEMINI_MODEL`: Specifies which Google Gemini model to query (defaults to `gemini-1.5-flash`). Supported models include `gemini-1.5-flash`, `gemini-1.5-pro`, and `gemini-3.6-flash`.
-- `DATABASE_URL`: Location of the SQLite local database file (defaults to `sqlite:///clearhire.db`).
+- `DATABASE_URL`: Where data is kept. A SQLite file by default (`sqlite:///clearhire.db`), or a Postgres server (`postgresql://...`), described below.
 - `ALLOWED_ORIGINS`: Comma-separated allowed CORS domains (defaults to the local frontend, `http://localhost:5173` and `http://127.0.0.1:5173`).
 - `VITE_API_BASE_URL` (Frontend): Client environment variable pointing to the running backend URL (defaults to `http://localhost:8000`). Ignored on Vercel.
 

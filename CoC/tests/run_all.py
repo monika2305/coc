@@ -48,6 +48,10 @@ def main():
             if code:
                 failed.append(name)
                 print(output, flush=True)
+                if os.getenv("GITHUB_ACTIONS"):  # shown on the run's page without opening the log
+                    short = "\n".join([line for line in output.splitlines() if line.startswith("FAIL")][:15]) or ""
+                    print("::error title=%s::%s" % (name, (short + "\n" + output[-1500:]).replace("%", "%25")
+                                                    .replace("\r", "").replace("\n", "%0A")), flush=True)
     print("\n%d suites, %d checks, %d suites failed" % (len(suites), checks, len(failed)))
     if failed:
         print("FAILED: " + ", ".join(failed))

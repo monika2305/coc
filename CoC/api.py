@@ -101,7 +101,9 @@ db_url_env = (os.getenv("DATABASE_URL") or "").strip()
 DATABASE_SERVER = db_url_env if db_url_env.startswith(("postgres://", "postgresql://")) else None
 if DATABASE_SERVER:
     import postgres
-if db_url_env and not DATABASE_SERVER:
+
+    DB_PATH = None
+elif db_url_env:
     if db_url_env.startswith("sqlite:///"):
         DB_PATH = Path(db_url_env.replace("sqlite:///", ""))
     else:
@@ -178,6 +180,10 @@ app.include_router(sign_in.build_router(lambda: get_conn(), lambda: default_org_
 # SQLite Setup & Schema (Separating Decision Features from Identity/Audit)
 # ---------------------------------------------------------------------------
 
+def on_server() -> bool:
+    return bool(DATABASE_SERVER) and postgres.chosen(DATABASE_SERVER, DB_PATH)
+
+
 def get_conn(path=None):
     """The single SQLite connection factory for the whole application.
 
@@ -194,7 +200,7 @@ def get_conn(path=None):
     and verifies integrity before committing -- see
     repositories.identity_migration.
     """
-    if DATABASE_SERVER and path is None:
+    if path is None and on_server():
         return postgres.connect(DATABASE_SERVER)
     conn = sqlite3.connect(path or DB_PATH)
     conn.row_factory = sqlite3.Row
@@ -206,7 +212,7 @@ def get_conn(path=None):
 
 
 def init_db():
-    if DATABASE_SERVER:
+    if on_server():
         # The tables are defined once, below. Build them empty in memory and copy them.
         template = get_conn(":memory:")
         _create_tables(template)
@@ -1617,12 +1623,12 @@ def health():
                 conn, default_org_context())
         finally:
             conn.close()
-        checks["database"] = {"ok": True, "detail": "Postgres connection OK" if DATABASE_SERVER else f"SQLite connection OK ({DB_PATH.name})"}
+        checks["database"] = {"ok": True, "detail": "Postgres connection OK" if on_server() else f"SQLite connection OK ({DB_PATH.name})"}
     except Exception as e:
         checks["database"] = {
             "ok": False,
             # Exception type only — the message can contain absolute paths.
-            "detail": f"{'Postgres' if DATABASE_SERVER else 'SQLite'} unavailable ({type(e).__name__})",
+            "detail": f"{'Postgres' if on_server() else 'SQLite'} unavailable ({type(e).__name__})",
         }
 
     # Loader helpers touch the DB too; keep them from breaking the endpoint.
@@ -1660,7 +1666,7 @@ def health():
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "brand": "Glass Box",
         "team": "ArchiTechs",
-        "db_path": "postgres" if DATABASE_SERVER else str(DB_PATH),
+        "db_path": "postgres" if on_server() else str(DB_PATH),
         "candidate_count": len(candidates),
         "override_event_count": override_count,
         "identities_revealed_count": revealed_count,
@@ -2471,7 +2477,7 @@ def erase_own_application(request: Request):
         conn.commit()
     finally:
         conn.close()
-    return {"status": "erased", "application": candidate_id, "recovery_copies": bool(DATABASE_SERVER)}
+    return {"status": "erased", "application": candidate_id, "recovery_copies": on_server()}
 
 
 @app.get("/candidate/status/{candidate_id}")

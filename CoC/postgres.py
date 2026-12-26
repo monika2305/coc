@@ -37,7 +37,12 @@ _WRITES = ("INSERT", "UPDATE", "DELETE")
 
 
 def is_url(value) -> bool:
-    return str(value or "").startswith(SCHEMES)
+    return str(value or "").strip().startswith(SCHEMES)
+
+
+def chosen(url, path) -> bool:
+    """A SQLite file picked explicitly wins, so no test can reach a real server by accident."""
+    return bool(url) and path is None
 
 
 def _outside_quotes(sql, change):
@@ -50,8 +55,8 @@ def translate(sql, has_params):
     """A SQLite statement as Postgres writes it. INSERT OR ... is finished in _insert."""
     if has_params:
         sql = sql.replace("%", "%%")
-    sql = re.sub(r"datetime\('now',\s*\?\)",
-                 lambda m: _STAMP % "(now() AT TIME ZONE 'utc') + %s::interval", sql)
+    sql = re.sub(r"datetime\('now',\s*(\?|'[^']*')\)", lambda m: _STAMP % (
+        "(now() AT TIME ZONE 'utc') + %s::interval" % m.group(1).replace("?", "%s")), sql)
     sql = re.sub(r"datetime\(([\w.]+)\)", r"substr(replace(\1, 'T', ' '), 1, 19)", sql)
     sql = re.sub(r"SELECT name FROM sqlite_master WHERE type = 'table'",
                  "SELECT tablename AS name FROM pg_tables WHERE schemaname = current_schema()", sql)
@@ -300,10 +305,12 @@ class Connection:
         if table:
             tables, keys = self._database.catalog(self._raw)
             kind = _row_type(["cid", "name", "type", "notnull", "dflt_value", "pk"])
-            return [kind((i, c[0], c[1], int(c[2]), c[3], int(c[0] in keys.get(table.group(1), ()))))
+            return [kind((i, c[0], c[1], int(c[2]), c[3] and re.sub(r"::[\w ]+$", "", c[3]), int(c[0] in keys.get(table.group(1), ()))))
                     for i, c in enumerate(tables.get(table.group(1), ()))]
         if re.match(r"PRAGMA foreign_keys\b", sql, re.I):
             return [_row_type(["foreign_keys"])((1,))]  # always enforced
+        if re.match(r"PRAGMA foreign_key_check\b", sql, re.I):
+            return []  # so there is never anything to find
         raise sqlite3.OperationalError("%s has no equivalent on Postgres" % sql)
 
     def commit(self):

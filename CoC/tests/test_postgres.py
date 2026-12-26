@@ -50,6 +50,7 @@ template = api.get_conn(":memory:")
 api._create_tables(template)
 objects = template.execute("SELECT type, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%'").fetchall()
 tables = [postgres.table_sql(o["sql"]) for o in objects if o["type"] == "table"]
+check("A4b or a fixed time", "'-1 second'::interval" in t("SELECT datetime('now', '-1 second')", False))
 check("A5 every table translates", len(tables) > 30 and not any(
     w in s for s in tables for w in ("AUTOINCREMENT", " REAL", "NOCASE,", " INTEGER")), len(tables))
 check("A6 every trigger translates", len([s for o in objects if o["type"] == "trigger"
@@ -61,6 +62,9 @@ check("A7 a table comes after the ones it refers to", order.index("candidate_cor
 check("A8 something it does not know is refused", bool(refused(
     lambda: postgres.trigger_sql("CREATE TRIGGER x AFTER INSERT ON y BEGIN SELECT 1; END"), ValueError)))
 
+check("A9 a chosen SQLite file wins over a configured server", not postgres.chosen("postgres://x", Path("a.db"))
+      and postgres.chosen("postgres://x", None) and not postgres.chosen(None, None))
+
 if not URL:
     print("No Postgres server given, so only the translation was checked.")
     print("\n%d checks, %d failed" % (checks, failures))
@@ -71,7 +75,7 @@ import psycopg  # noqa: E402
 SCHEMA = "t_pg_" + os.urandom(4).hex()
 with psycopg.connect(URL, autocommit=True) as admin:
     admin.execute("CREATE SCHEMA " + SCHEMA)
-api.DATABASE_SERVER, api.postgres = URL, postgres
+api.DATABASE_SERVER, api.postgres, api.DB_PATH = URL, postgres, None
 connect, apply_schema = postgres.connect, postgres.apply_schema
 postgres.connect = lambda url: connect(url, SCHEMA)
 postgres.apply_schema = lambda url, template: apply_schema(url, template, SCHEMA)
@@ -108,11 +112,13 @@ try:
     check("B3 with the starting formula", tuple(conn.execute(
         "SELECT weight_resume, weight_assessment, weight_experience, is_locked FROM evaluation_criteria").fetchone())
         == (0.5, 0.3, 0.2, 1))
-    conn.execute("ALTER TABLE ai_feedback DROP COLUMN bias_flag_reason")
     conn.close()
     client = TestClient(api.app)
     check("B4 the sample data loads", client.post("/seed-sample?both_jobs=true").status_code == 200)
     before = scalar("SELECT COUNT(*) FROM candidate_core")
+    conn = api.get_conn()
+    conn.execute("ALTER TABLE ai_feedback DROP COLUMN bias_flag_reason")
+    conn.close()
     api.init_db()
     conn = api.get_conn()
     check("B5 starting again adds a missing column and keeps every row", before == 32

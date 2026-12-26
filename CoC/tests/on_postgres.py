@@ -7,6 +7,7 @@ tests stay apart. The schemas are dropped at the end.
 """
 import hashlib
 import os
+import re
 import runpy
 import sys
 from pathlib import Path
@@ -37,6 +38,33 @@ def schema():
 
 postgres.connect = lambda url: connect(url, schema())
 postgres.apply_schema = lambda url, template: apply_schema(url, template, schema())
+
+postgres.chosen = lambda url, path: True  # use the server although the test picked a file
+
+import demo_mode  # noqa: E402
+
+demo_mode.keeps_data = lambda: False  # the tests reload the demo as they do on SQLite
+
+set_env, pragma, translate = os._Environ.__setitem__, postgres.Connection._pragma, postgres.translate
+
+
+def keep_url(env, key, value):
+    if key != "DATABASE_URL":
+        set_env(env, key, value)
+
+
+def index_list(self, sql):
+    """Only tests ask for a table's indexes."""
+    table = re.match(r"PRAGMA index_list\((\w+)\)$", sql)
+    if table:
+        return self._raw.execute("SELECT indexname AS name FROM pg_indexes "
+                                 "WHERE schemaname = current_schema() AND tablename = %s", table.groups()).fetchall()
+    return pragma(self, sql)
+
+
+os._Environ.__setitem__ = keep_url
+postgres.Connection._pragma = index_list
+postgres.translate = lambda sql, has: translate(re.sub(r"^(DROP TRIGGER \w+)$", r"\1 ON audit_ledger", sql), has)
 
 sys.argv = sys.argv[1:]
 code = 0

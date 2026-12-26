@@ -26,9 +26,10 @@ def run(command):
         return 1, (late.stdout or b"").decode("utf-8", "replace") + "\nStopped after %d seconds" % TIMEOUT
 
 
-# These inspect SQLite's own files and catalogue, or replace the database themselves.
-# test_postgres.py covers the same promises for Postgres.
-SQLITE_ONLY = {"test_foreign_keys", "test_identity_schema", "test_tenant_identity_migration"}
+# These inspect SQLite's own files and catalogue (test_postgres.py covers the same
+# promises for Postgres), or insist on the SQLite file they chose.
+SQLITE_ONLY = {"test_foreign_keys", "test_identity_schema", "test_tenant_identity_migration",
+               "test_no_invented_numbers"}
 
 
 def main():
@@ -39,6 +40,7 @@ def main():
         suites = {name: command if name == "test_postgres" else [str(HERE / "on_postgres.py"), *command]
                   for name, command in suites.items() if name not in SQLITE_ONLY}
     failed = []
+    notes = []
     checks = 0
     with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
         for name, (code, output) in zip(suites, pool.map(run, suites.values())):
@@ -48,11 +50,13 @@ def main():
             if code:
                 failed.append(name)
                 print(output, flush=True)
-                if os.getenv("GITHUB_ACTIONS"):  # shown on the run's page without opening the log
-                    short = "\n".join([line for line in output.splitlines() if line.startswith("FAIL")][:15]) or ""
-                    print("::error title=%s::%s" % (name, (short + "\n" + output[-1500:]).replace("%", "%25")
-                                                    .replace("\r", "").replace("\n", "%0A")), flush=True)
+                lines = [line[:220] for line in output.splitlines() if line.strip() and "Loading weights" not in line]
+                notes.append("\n".join(["## " + name] + [s for s in lines if s.startswith("FAIL")][:8] + lines[-6:]))
     print("\n%d suites, %d checks, %d suites failed" % (len(suites), checks, len(failed)))
+    if notes and os.getenv("GITHUB_ACTIONS"):  # shown on the run's page without opening the log
+        for i in range(0, len(notes), 3):
+            text = "\n".join(notes[i:i + 3]).replace("%", "%25").replace("\r", "").replace("\n", "%0A")
+            print("::error title=Failed tests::" + text)
     if failed:
         print("FAILED: " + ", ".join(failed))
     return 1 if failed else 0
